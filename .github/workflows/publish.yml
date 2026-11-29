@@ -26,11 +26,11 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # Exchanges the job's OIDC token for a pub.dev token and stores it where
       # `pub publish` reads it, for Flutter's Dart as well.
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
 
       # The Flutter the monorepo's CI analyzes and tests the package on
       # (.github/workflows/ci.yml in toden-sdks), so a release is judged by the
@@ -39,7 +39,7 @@ jobs:
       # and the analyze gate below failed the publish on that one notice.
       # Bump this with ci.yml.
       - name: Setup Flutter (3.44.8, as CI)
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: '3.44.8'
 
