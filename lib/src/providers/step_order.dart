@@ -1,3 +1,4 @@
+import '../config/bank_account.dart';
 import '../config/address_collection.dart';
 import '../config/business_application.dart';
 import '../config/id_selection_layout.dart';
@@ -46,6 +47,21 @@ bool countryOnIdTypeStep(VerificationConfig config, VerificationState state) =>
         applicantSelfCountry(state) != null) &&
     state.multiIdSlots.isEmpty;
 
+/// Where "Change country" takes an applicant whose document was issued in
+/// another country than the one picked (config/document_capture_check.dart):
+/// the flow's own country step on the separate layout, else the ID-type step
+/// when it carries the country row. Null when the country is locked (one
+/// country, a KYB applicant who named theirs on the key-people step, or a
+/// later check of a multi-ID run, whose country the first check settled):
+/// the notice then offers the retake alone.
+VerificationStep? countryChangeStep(VerificationConfig config, VerificationState state) {
+  if (state.multiIdSlots.isNotEmpty) return null;
+  if (buildStepOrder(config, state).contains(VerificationStep.countrySelect)) {
+    return VerificationStep.countrySelect;
+  }
+  return countryOnIdTypeStep(config, state) ? VerificationStep.idType : null;
+}
+
 /// The self-selected key person's ID-issuing country (uppercase ISO-2), when
 /// the applicant picked themselves AND that entry carries one. The applicant
 /// leg then SKIPS the country-select step — they already answered "where was
@@ -88,15 +104,19 @@ bool hasNfcStep(VerificationConfig config, VerificationState state) {
   return nfc.selects(effectiveCountry(config, state), cfg.key);
 }
 
-/// The ID composites this attempt has committed — one per ID, multi-ID
-/// included. What the supporting-documents step is resolved against: a NIN
+/// The ID composites this attempt verifies (one per ID: on a multi-ID run the
+/// committed slots and the ID still being captured). What the
+/// supporting-documents step is resolved against: a NIN
 /// slip is asked for because the person used their NIN, so the question can
 /// only be answered once an ID is chosen.
 List<String> verifiedIdComposites(VerificationConfig config, VerificationState state) =>
     verifiedIdsFor(
       country: effectiveCountry(config, state),
       idType: state.selectedIdType?.key,
-      multiIdTypes: [for (final slot in state.multiIdSlots) slot.idType],
+      multiIdTypes: [
+        for (final slot in state.multiIdSlots) slot.idType,
+        for (final slot in state.multiIdHeldSlots) slot.idType,
+      ],
     );
 
 /// Whether the supporting-documents step has anything to ask for right now.
@@ -126,10 +146,12 @@ bool requiresCaptureFor(VerificationConfig config, VerificationState state) {
 /// the server config hasn't loaded.
 bool livenessEnabledFor(VerificationConfig config, VerificationState state) {
   if (!config.enableLiveness || !config.enableSelfie) return false;
-  final cfg = state.selectedIdType;
-  if (cfg == null) return true;
+  // While an ID reopened by Go back is retaken, the selfie still follows the
+  // last ID, which is the last one held behind it.
+  final key = state.multiIdHeldSlots.lastOrNull?.idType ?? state.selectedIdType?.key;
+  if (key == null) return true;
   final features = state.serverConfig
-      .featuresFor(effectiveCountry(config, state), cfg.key);
+      .featuresFor(effectiveCountry(config, state), key);
   if (features == null) return true; // server config not loaded — assume on
   return features.livenessCheck;
 }
@@ -172,6 +194,8 @@ List<VerificationStep> _fullStepOrder(VerificationConfig config, VerificationSta
 
   final hasAddressCollection =
       hasAddressCollectionStep(config.addressCollection);
+  // The workflow's bank account step (config/bank_account.dart).
+  final hasBankAccount = bankAccountStepFor(config.bankAccount) != null;
 
   // Scoped flows: the scope's headline section IS the flow, whoever it is
   // about. A scoped BUSINESS workflow (address, questionnaire, contact) runs
@@ -241,6 +265,10 @@ List<VerificationStep> _fullStepOrder(VerificationConfig config, VerificationSta
       // officer list — which the key-people step is a confirmation of — is what
       // should still be in mind when they get to naming people.
       if (hasBusinessDocumentsStep(business)) VerificationStep.businessDocuments,
+      // The company's bank account, checked against its registered name:
+      // company details, so it stays in the company section, after the
+      // paperwork. Mirrors the RN SDK's businessSectionSteps.
+      if (hasBankAccount) VerificationStep.bankAccount,
       // The questionnaire BEFORE key people: its questions are about the
       // COMPANY (volumes, source of funds), so they belong with the company
       // section — and naming the directors hands the application over to other
@@ -293,6 +321,9 @@ List<VerificationStep> _fullStepOrder(VerificationConfig config, VerificationSta
     // Which of the four apply is `addressStepsFor` (address_step_order.dart),
     // read here and by the flow itself so the two cannot disagree.
     if (hasAddressCollection) ...addressStepsFor(config, state),
+    // Where the person is paid, once everything about who they are is captured
+    // (the builder rail's "Bank & Wallet" stage, before its "Final Steps").
+    if (hasBankAccount) VerificationStep.bankAccount,
     if (hasQuestionnaire) VerificationStep.questionnaire,
     VerificationStep.submitted,
   ];

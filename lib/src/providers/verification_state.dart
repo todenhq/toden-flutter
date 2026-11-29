@@ -1,3 +1,4 @@
+import '../config/bank_account.dart';
 import '../config/address_book.dart';
 import '../config/address_collection.dart';
 import '../config/business.dart';
@@ -11,6 +12,8 @@ import '../services/api_service.dart';
 import '../services/nfc_reader.dart';
 import '../services/mrz_parser.dart';
 import '../config/multi_id.dart';
+import '../config/document_capture_preview.dart';
+import '../config/repeat_refusal.dart' show RepeatRefusal;
 import '../config/session_declined.dart' show SessionDeclined;
 
 // ─── KYC flow step ────────────────────────────────────────────────────────────
@@ -48,6 +51,10 @@ enum VerificationStep {
   addressCollection,
   addressEntrance,
   addressReview,
+  // The bank account the person names, checked against their verified name
+  // (config/bank_account.dart). After the identity and address steps, before
+  // the questionnaire; on a business flow after the company's documents.
+  bankAccount,
   questionnaire,
   // Business (KYB) application section. businessDetails is always present in a
   // business flow; the rest are added only when the workflow configures them.
@@ -114,6 +121,33 @@ class VerificationMediaIds {
             clearProofOfAddress ? null : (proofOfAddress ?? this.proofOfAddress),
         addressPhoto:
             clearAddressPhoto ? null : (addressPhoto ?? this.addressPhoto),
+      );
+
+  /// These ids with the ID document's set to exactly what is passed: an id
+  /// left out is CLEARED, which [copyWith] cannot do (null there means keep).
+  /// The selfie, its liveness uploads, the Proof of Address and the entrance
+  /// photo belong to the run, not to an ID, and are kept.
+  ///
+  /// The one way a document is swapped in or out of the working capture (a
+  /// multi-ID commit or uncommit, another ID picked, a new capture), so no
+  /// path can keep another ID's photo or drop a run-level upload. Building on
+  /// copyWith left an ID with no back side holding the previous ID's back.
+  VerificationMediaIds withDocument({
+    String? front,
+    String? back,
+    String? frontVideo,
+    String? backVideo,
+  }) =>
+      VerificationMediaIds(
+        documentFront: front,
+        documentBack: back,
+        documentFrontVideo: frontVideo,
+        documentBackVideo: backVideo,
+        selfie: selfie,
+        livenessVideo: livenessVideo,
+        livenessDepth: livenessDepth,
+        proofOfAddress: proofOfAddress,
+        addressPhoto: addressPhoto,
       );
 
   bool get hasAny =>
@@ -251,6 +285,13 @@ class VerificationState {
   /// that screen; nothing in the flow clears it (config/session_declined.dart).
   final SessionDeclined? sessionDeclined;
 
+  /// Set once the server refuses a repeat for someone already verified on
+  /// this workflow, or whose verification is still being checked (409
+  /// `already_verified` / `verification_pending`, from the session start or
+  /// the submission). Non-null replaces the whole flow with that screen;
+  /// nothing in the flow clears it (config/repeat_refusal.dart).
+  final RepeatRefusal? repeatRefusal;
+
   /// A KYB application whose business half already committed, resumed before
   /// the applicant's own verification went through. The business submission
   /// replays its request id rather than sending a second application the
@@ -284,6 +325,21 @@ class VerificationState {
   /// mediaIds, so stepping back into it restores what was captured.
   final int multiIdSlotIndex;
   final List<MultiIdSlot> multiIdSlots;
+
+  /// Multi-ID: the IDs committed AFTER the one reopened by Go back from a
+  /// refused photo ([VerificationNotifier.goBackAfterRefusal]), in order. They
+  /// stay committed while the reopened ID is retaken, and its commit puts them
+  /// back behind it, so the run returns to the step after the IDs with every
+  /// ID in place. Dropped if the reopened ID is changed or the applicant steps
+  /// back past it: a different pick can change what the later IDs may be. In
+  /// memory only.
+  final List<MultiIdSlot> multiIdHeldSlots;
+
+  /// Multi-ID: the review of the ID being captured, handed over by the capture
+  /// screen as it leaves, so Back into this ID reopens on it rather than the
+  /// camera. Moved into the ID's slot on commit and back out on uncommit. In
+  /// memory only, never saved with the progress; null on a single-ID run.
+  final DocumentCapturePreview? documentPreview;
   final UserData? userData;
   final VerificationMediaIds mediaIds;
 
@@ -363,6 +419,11 @@ class VerificationState {
   /// + optional device fix). On a KYB flow this is the business premises.
   /// Submitted under `address` on /verify. Null until placed.
   final AddressState? address;
+
+  /// The bank account the person named (config/bank_account.dart); null until
+  /// they do, or when they skipped an optional step. Never saved with session
+  /// progress: an account number is not left on a resumable record.
+  final BankAccountEntry? bankAccount;
 
   /// A saved address picked from the person's Toden address book instead of
   /// capturing one. Replaces [address] on the submission. Never saved to
@@ -487,6 +548,7 @@ class VerificationState {
     this.sessionUrl,
     this.sessionCancelledMessage,
     this.sessionDeclined,
+    this.repeatRefusal,
     this.resumedApplication,
     this.businessCheck = const BusinessCheckState(),
     this.selectedCountry,
@@ -495,6 +557,8 @@ class VerificationState {
     this.idNumber,
     this.multiIdSlotIndex = 0,
     this.multiIdSlots = const [],
+    this.multiIdHeldSlots = const [],
+    this.documentPreview,
     this.userData,
     this.mediaIds = const VerificationMediaIds(),
     this.selfieImage,
@@ -516,6 +580,7 @@ class VerificationState {
     this.poaCountry,
     this.supportingDocuments = const [],
     this.address,
+    this.bankAccount,
     this.addressBookReuse,
     this.addressPhotoPreview,
     this.addressIntroSeen = false,
@@ -560,6 +625,7 @@ class VerificationState {
     String? sessionUrl,
     String? sessionCancelledMessage,
     SessionDeclined? sessionDeclined,
+    RepeatRefusal? repeatRefusal,
     ResumedApplication? resumedApplication,
     BusinessCheckState? businessCheck,
     String? selectedCountry,
@@ -568,6 +634,9 @@ class VerificationState {
     String? idNumber,
     int? multiIdSlotIndex,
     List<MultiIdSlot>? multiIdSlots,
+    List<MultiIdSlot>? multiIdHeldSlots,
+    DocumentCapturePreview? documentPreview,
+    bool clearDocumentPreview = false,
     UserData? userData,
     VerificationMediaIds? mediaIds,
     VerificationSubmissionResult? submissionResult,
@@ -590,6 +659,9 @@ class VerificationState {
     // Starting the address over must null the pin, which `?? this` cannot
     // express — the same explicit-flag pattern as clearSelectedIdType.
     bool clearAddress = false,
+    BankAccountEntry? bankAccount,
+    // Skipping an optional bank step must null the entry, which `?? this` cannot express.
+    bool clearBankAccount = false,
     AddressBookReuse? addressBookReuse,
     bool clearAddressBookReuse = false,
     String? addressPhotoPreview,
@@ -637,6 +709,8 @@ class VerificationState {
     // Picking a new country invalidates the selected ID; copyWith can't null a
     // field via `?? this`, so this explicit flag clears it (and its number).
     bool clearSelectedIdType = false,
+    // Another ID picked: its number is not this one's.
+    bool clearIdNumber = false,
     bool clearNfcChipData = false,
     // Removing the PoA upload also clears the kind it was labelled with.
     bool clearPoaDocumentType = false,
@@ -653,15 +727,21 @@ class VerificationState {
         sessionCancelledMessage:
             sessionCancelledMessage ?? this.sessionCancelledMessage,
         sessionDeclined: sessionDeclined ?? this.sessionDeclined,
+        repeatRefusal: repeatRefusal ?? this.repeatRefusal,
         resumedApplication: resumedApplication ?? this.resumedApplication,
         businessCheck: businessCheck ?? this.businessCheck,
         selectedCountry: selectedCountry ?? this.selectedCountry,
         countryAutoPicked: countryAutoPicked ?? this.countryAutoPicked,
         selectedIdType:
             clearSelectedIdType ? null : (selectedIdType ?? this.selectedIdType),
-        idNumber: clearSelectedIdType ? null : (idNumber ?? this.idNumber),
+        idNumber: clearSelectedIdType || clearIdNumber ? null : (idNumber ?? this.idNumber),
         multiIdSlotIndex: multiIdSlotIndex ?? this.multiIdSlotIndex,
         multiIdSlots: multiIdSlots ?? this.multiIdSlots,
+        multiIdHeldSlots: multiIdHeldSlots ?? this.multiIdHeldSlots,
+        // The review belongs to the picked ID, so clearing the ID clears it.
+        documentPreview: clearDocumentPreview || clearSelectedIdType
+            ? null
+            : (documentPreview ?? this.documentPreview),
         userData: userData ?? this.userData,
         mediaIds: mediaIds ?? this.mediaIds,
         selfieImage: clearSelfieImage ? null : (selfieImage ?? this.selfieImage),
@@ -686,6 +766,7 @@ class VerificationState {
         poaCountry: poaCountry ?? this.poaCountry,
         supportingDocuments: supportingDocuments ?? this.supportingDocuments,
         address: clearAddress ? null : (address ?? this.address),
+        bankAccount: clearBankAccount ? null : (bankAccount ?? this.bankAccount),
         addressBookReuse: clearAddressBookReuse
             ? null
             : (addressBookReuse ?? this.addressBookReuse),

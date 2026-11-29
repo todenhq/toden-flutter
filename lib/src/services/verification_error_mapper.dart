@@ -1,5 +1,6 @@
 import '../config/verification_config.dart';
 import '../config/business_document_groups.dart';
+import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
 import 'api_service.dart';
@@ -113,6 +114,18 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
           code: kSessionDeclinedCode,
           message: sessionDeclinedFor(error)!.message,
           details: error.details,
+        );
+      // The workflow refuses a repeat: already verified, or still being
+      // checked. Terminal too, and the app hears which verification already
+      // exists (config/repeat_refusal.dart).
+      case kAlreadyVerifiedCode:
+      case kVerificationPendingCode:
+        final refusal = repeatRefusalFrom(error)!;
+        return VerificationError(
+          code: refusal.code,
+          message: repeatRefusalText(refusal),
+          details: error.details,
+          verificationId: refusal.verificationId,
         );
       case 'insufficient_credits':
         return VerificationError(

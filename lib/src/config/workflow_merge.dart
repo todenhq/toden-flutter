@@ -7,6 +7,7 @@ import 'nfc_config.dart';
 import 'address_collection.dart';
 import 'proof_of_address.dart';
 import 'questionnaire.dart';
+import 'bank_account.dart';
 import 'supporting_documents.dart';
 import '../providers/step_resubmit.dart';
 import 'multi_id.dart';
@@ -68,6 +69,11 @@ VerificationConfig mergeWorkflowIntoConfig(
       ? AddressCollectionConfig.fromJson(rawAddress.cast<String, dynamic>())
       : null;
 
+  final rawBank = flow.raw['bankAccount'];
+  final bankAccount = rawBank is Map
+      ? WorkflowBankAccountConfig.fromJson(rawBank.cast<String, dynamic>())
+      : null;
+
   final rawEmail = flow.raw['emailVerification'];
   final emailVerification = rawEmail is Map
       ? EmailVerificationConfig.fromJson(rawEmail.cast<String, dynamic>())
@@ -110,6 +116,7 @@ VerificationConfig mergeWorkflowIntoConfig(
     proofOfAddress: proofOfAddress,
     supportingDocuments: supportingDocuments,
     addressCollection: addressCollection,
+    bankAccount: bankAccount,
     resubmit: resubmit,
     emailVerification: emailVerification,
     phoneVerification: phoneVerification,

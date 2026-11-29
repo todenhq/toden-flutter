@@ -4,6 +4,7 @@ import 'business.dart';
 import 'contact_verification.dart';
 import 'nfc_config.dart';
 import 'address_collection.dart';
+import 'bank_account.dart';
 import 'proof_of_address.dart';
 import 'questionnaire.dart';
 import 'supporting_documents.dart';
@@ -757,6 +758,10 @@ class VerificationConfig {
   /// is the business premises. Normally set by a resolved workflow.
   final AddressCollectionConfig? addressCollection;
 
+  /// The bank account step (config/bank_account.dart). Null or disabled = no
+  /// step. Set by a resolved workflow.
+  final WorkflowBankAccountConfig? bankAccount;
+
   /// A reviewer sent this attempt back to redo specific steps.
   ///
   /// Never set by a consumer and never part of a published workflow — it is
@@ -848,6 +853,7 @@ class VerificationConfig {
     this.proofOfAddress,
     this.supportingDocuments,
     this.addressCollection,
+    this.bankAccount,
     this.emailVerification,
     this.phoneVerification,
     this.nfc,
@@ -910,6 +916,7 @@ class VerificationConfig {
     ProofOfAddressConfig? proofOfAddress,
     SupportingDocumentsConfig? supportingDocuments,
     AddressCollectionConfig? addressCollection,
+    WorkflowBankAccountConfig? bankAccount,
     EmailVerificationConfig? emailVerification,
     PhoneVerificationConfig? phoneVerification,
     NfcConfig? nfc,
@@ -972,6 +979,7 @@ class VerificationConfig {
         proofOfAddress: proofOfAddress ?? this.proofOfAddress,
         supportingDocuments: supportingDocuments ?? this.supportingDocuments,
         addressCollection: addressCollection ?? this.addressCollection,
+        bankAccount: bankAccount ?? this.bankAccount,
         emailVerification: emailVerification ?? this.emailVerification,
         phoneVerification: phoneVerification ?? this.phoneVerification,
         nfc: nfc ?? this.nfc,
@@ -1034,6 +1042,17 @@ class VerificationError {
   ///                                  step with `declineOnLastAttempt`); it
   ///                                  cannot continue. Reported once, beside
   ///                                  the SDK's own declined screen
+  ///   • 'already_verified'         — the workflow refuses a repeat and this
+  ///                                  person is already approved on it. The
+  ///                                  flow ends on the SDK's own "already
+  ///                                  verified" screen; reported once, with
+  ///                                  [verificationId] naming the existing
+  ///                                  verification
+  ///   • 'verification_pending'     — the workflow refuses a repeat and this
+  ///                                  person's verification on it is still
+  ///                                  being checked. Same screen, neutral
+  ///                                  words; reported once, with
+  ///                                  [verificationId]
   ///   • 'unknown'                  — anything else
   ///
   /// Voice guidance is text-to-speech *output* — it never records audio, and a
@@ -1043,11 +1062,18 @@ class VerificationError {
   final String message;
 
   /// For 'insufficient_credits': { required, balance, currency }.
+  /// For 'already_verified' / 'verification_pending': { verificationId, status }.
   final Map<String, dynamic>? details;
+
+  /// The verification this error is about, when the server named one. Set for
+  /// 'already_verified' and 'verification_pending': the verification that
+  /// already exists, so the app can update its own records. Null otherwise.
+  final String? verificationId;
 
   const VerificationError({
     required this.code,
     required this.message,
     this.details,
+    this.verificationId,
   });
 }

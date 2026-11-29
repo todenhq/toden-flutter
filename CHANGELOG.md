@@ -1,3 +1,41 @@
+## 4.6.0
+
+No breaking API changes. Three things to check in your integration:
+
+- `VerificationError.code` gains `already_verified` and `verification_pending`, and the exported `VerificationStep` enum gains `bankAccount`: check exhaustive `switch` statements on them.
+- `onClose` is now called exactly once per close. It used to be called two or three times for one close, so drop any workaround that ignored the repeats.
+- Closing mid-flow now asks "Leave verification?" first, so `onClose` is called when the person picks Leave rather than on the X.
+
+**Deploy note for Toden:** the new screen needs the server release that lets a workflow refuse a repeat verification. Until then the server never sends these refusals and nothing changes. The bank account step appears only when the server serves the workflow's bank account step, which it does only while bank account verification is on for the organisation. A refused photo names its ID on a multi-ID flow only with a server that sends it; against an older server Go back reopens the last ID, as before.
+
+### Added
+
+- **A screen for someone already verified.** A workflow can refuse a second verification for a person already verified on it (on by default in Live). When `/session/start` or the submission answers `409 already_verified`, the flow ends at once on a screen that says "You're already verified" and one Close button, instead of walking the person through every capture step and refusing them at the end with "Submission Failed". When the earlier verification is still being checked (`409 verification_pending`), the screen says "We're still checking your details" instead. `onError` fires once with the new code `already_verified` or `verification_pending`, and the new optional `VerificationError.verificationId` (also in `details['verificationId']`) names the earlier verification so your app can update its own records. A session cancelled or declined first keeps its own screen. The words are the text keys `general.alreadyVerified.title`, `general.alreadyVerified.description`, `general.verificationPending.title` and `general.verificationPending.description`. The screen is drawn like the success screen: a badge, the heading, a short description in the SDK's own words, and one Close button at the bottom. While the earlier verification is still being checked, the badge shows an ID card with a slowly turning arc (still when reduced motion is on), and a short track shows where it is: details received, being checked, then the result. The server's own sentence is not repeated on the screen; it reaches your app as the `onError` message.
+
+- **A document from another country is caught at the scan step.** After a document photo uploads, the capture check now also reads the document's machine-readable zone for the country that issued it. When that zone (read with every check digit valid) names another country than the one picked, the review says "This document isn't from {country}. Use a document issued in {country}, or change the country you picked." with the picked country's name, instead of the verification being declined later as `document_country_mismatch`. This problem is shown first, and there is no "Continue anyway" past it. The main button is "Change country", which goes back to where the country is picked (the country step, or the ID type step when that step carries the country); the retake button sits under it. A workflow that locks the country (one country, a business applicant who named theirs on the key people step, or a later ID in a multi-ID check) offers the retake alone. An unclear answer, or a server without the check, changes nothing.
+
+- **A bank account step.** When the workflow has the bank account step, the flow asks for the account the person, or the business, is paid into, and the server checks with the bank that the account is held in the verified name (on a business flow, the registered name). It covers Nigeria, Kenya and South Africa. On a person's flow it comes after the identity and address steps and before the questionnaire; on a business flow it comes in the business section, after the company documents; on a multi-ID flow it comes once, after the last ID and the selfie, and the account goes with the one submission. The step opens on "Country of the bank account" with the country's flag and a Change button, offering the workflow's countries (all three by default) and starting on the ID's or registry's country when it is one of them; with one country offered it is shown, not picked. The bank is picked from a searchable sheet showing each bank's logo in a ring of its own colour, or a bank icon where there is none. The fields under it come from the server for that country and holder: the account number everywhere, and in South Africa also the account type and the holder's ID number (a person) or company registration number (a business). That number is not asked when the person's South African national ID, or a South African registry, already gives it. Each field is checked before the person can continue ("Enter the account number."), and changing the country clears the bank and every field. An optional step offers Skip for now. A refusal about the account at submission brings the person back to this step. In Sandbox the real bank lists are shown, and the account number's last four digits choose the answer: 0000 matches, 1111 is a close match, 2222 is someone else's, 3333 does not exist and 9999 cannot be checked. The consent screen lists the step as "Confirm your bank account" ("Confirm the business's bank account" on a business flow), and the step is `VerificationStep.bankAccount`. The step looks as it does in the web SDK, and its words are the SDK's own and cannot be reworded in the workflow editor.
+
+- **"Leave verification?" before closing mid-flow.** The header X, the selfie camera's X, the photo camera's X, the drag down on the sheet, and the system back or a tap on the backdrop on the flow's first step now ask first, in a bottom sheet. Keep going is the main answer, and the question's own X, its backdrop, a drag and the system back mean Keep going too. Over the photo camera the question opens on the camera, so Keep going returns to it still running. Leave closes the flow as the X used to, and `onClose` is called once. The drag down on the sheet now follows the finger and closes when released far or fast enough, asking first mid-flow (it used to close the sheet outright). The line under the question says the person's progress is saved and they can come back to finish, or, when no session started, that it will not be saved. It does not ask on the consent screen, once submitted, on a screen that ends the flow, or with `disableClose`. While the question is up over the selfie check, the check waits: its timer stops, no frame is judged, and a lost face or a movement under the question cannot fail it, so stopping to read the question can no longer end in "Time's up" or count against `maxLivenessAttempts`. Keep going restarts the current challenge with its full time (a face that left or changed meanwhile starts the check again from positioning, never a failure), and Leave records no failed attempt. The header X is now labelled for screen readers. The words are the web SDK's, word for word, and cannot be reworded in the workflow editor.
+
+### Changed
+
+- **`phone_numbers_parser` 9.2.3 or later.** The SDK formats phone numbers with that version's API, so an app that pins an older 9.x needs to allow 9.2.3.
+- **Text fields and selects look like the web's.** A text field now sits on the page's own colour instead of a grey fill that made it look disabled, stands 48px like a select, and starts its text where the select beside it does. A closed select keeps that 48px height, so picking a value with a logo no longer makes it taller. Its arrow is the web's up-and-down arrows, and the rows in its sheet are as tight as the web's (at least 44px, 8px above and below). The country cards on the business details and bank account steps line up with the fields under them.
+
+### Fixed
+
+- **A searchable select stays above the keyboard.** Filtering a long list (the banks) down to a few results shrank the sheet and sank it behind the keyboard, so the results were out of sight until the keyboard closed. The sheet now keeps its full height and rides above the keyboard.
+- **A submission tries the session once more.** The session starts when the flow opens, and the flow carries on if that fails, so a submission could go out without one: a business application that verifies its applicant was then refused at the last step with words about a session the person never saw. The submission now tries to start the session once more, and where the flow cannot go on without one it says so before anything is sent.
+- **Each ID on a multi-ID flow submits only its own documents.** Back into an earlier ID could leave the next ID's back photo and recording (and chip read) in place, so an ID with no back side was submitted with them. Each ID now carries exactly its own documents, and the entrance photo is kept when Back goes into an ID from after the address step.
+- **Picking a different ID drops the last one's evidence.** The earlier ID's photos, recordings, chip read and typed number stayed in the capture, so a number-only ID picked in place of a photographed one was submitted with that photo, and a document ID picked after a number-only one carried its number. Picking a different ID now clears them and keeps the selfie, Proof of Address and entrance photo; picking the same ID again keeps what it captured.
+- **On a multi-ID flow, a refused photo names its ID and Go back reopens it.** Go back after a refused document photo landed on a capture with no ID picked. It now reopens that ID on its camera with the refused side cleared, since its review would send the refused photo again. The IDs before it stay as they were and the ones after it are kept, so Continue returns to the step after the IDs with every ID in order. A refusal that names no ID reopens the last ID. The submitted screen no longer throws an error as it closes after such a refusal.
+- **Back into an ID on a multi-ID flow reopens its review.** Back into the last ID (from the step after the IDs, or from the next ID's picker) opened the camera for a document already captured. It now opens on the review with that ID's photos, and Continue there moves on without uploading again. The photos are held in memory only, never saved with the session's progress.
+- **Back on a multi-ID flow never lands on an empty capture.** With no selfie, Back from the steps after the IDs (bank account, Proof of Address, supporting documents, address, questionnaire) opened a capture screen with no ID picked. Back now steps into the last ID with what it captured.
+- **A supporting document asked for because of the last ID is no longer skipped.** On a multi-ID flow the step after the last ID was worked out without that ID, so a supporting document required only by its type was skipped.
+- **`onClose` is called once per close.** `Verification.show` called it two or three times for one close: the X or a screen's own Close called it, the sheet closing called it again, and the end of the presentation a third time. It is now called exactly once whichever way the flow closes (the X, Leave, a drag down, the system back, a screen's own Close, or your app taking the flow down), and the `Future` `Verification.show` returns still completes.
+- **Android's back no longer closes the flow from the full-screen cameras.** While the selfie camera or the document camera had the whole screen, the system back closed the whole flow at once, with no "Leave verification?" and no step back. It now does what the camera's own Back and X do: it goes back a step where there is one, and otherwise asks "Leave verification?" first (the selfie check waits while the question is up), so Keep going returns to the camera and Leave calls `onClose` once.
+
 ## 4.5.0
 
 No breaking changes: with a legacy publishable key and no provider, every request is exactly what 4.4.0 sent. The native plugin changes, so rebuild the app.
@@ -441,7 +479,7 @@ A multi-region workflow no longer has its ID types narrowed by the host app.
   nothing already means "every granted ID for that country", and leaves the
   top-level list unset. The merge read that unset value as "the flow did not
   define it" and kept the prop, which the picker then falls back to for any
-  country pinning none of its own — so a hardcoded `['bvn','nin','passport']`
+  country pinning none of its own, so a hardcoded `['bvn','nin','passport']`
   reduced a 58-country flow to three Nigerian types, on every country. The prop
   is now dropped at the merge, so a flow that sets its OWN top-level list still
   wins and single-country flows are unchanged.
@@ -455,7 +493,7 @@ A multi-region workflow no longer has its ID types narrowed by the host app.
 Icon and dark-mode corrections found after 3.2.0.
 
 - **The back control draws a long arrow.** 3.2.0 mapped it to Hugeicons'
-  `MoveLeft`, which is a move affordance — an arrow trailing a dot — so it drew
+  `MoveLeft`, which is a move affordance (an arrow trailing a dot), so it drew
   a stray circle. The set has no long-tailed arrow (its longest spans 13.5 of
   the 24-unit viewBox against Lucide's 20), so the glyph is drawn locally in
   `widgets/icons/glyphs.dart`, path for path with the web SDK.
@@ -479,7 +517,7 @@ already use, so a step looks the same whichever surface renders it. Only React
 Native is still on the old set.
 
 Every icon comes through `lib/src/widgets/icons/`, the same shape of boundary the
-web SDK uses, and `MyazaIcons` names each one as Lucide did — so the three SDKs
+web SDK uses, and `MyazaIcons` names each one as Lucide did, so the three SDKs
 stay in lockstep by the NAME a step picks rather than by the glyph. Where the web
 SDK already draws a name, the entry resolves to the *same* drawing: the mapping
 goes through the icon set's own alias table rather than being guessed from the
@@ -499,7 +537,7 @@ Nothing in the public API changes and an existing app needs no code edit.
 `MyazaIcon` draws an SVG, and an SVG fills the box it is given, where Flutter's
 `Icon` draws a font glyph that stays its own size whatever box it is handed. A
 `Container(width: 56, height: 56, child: MyazaIcon(..., size: 28))` passes tight
-constraints, so the glyph silently grew to 56 — about twice what the call site
+constraints, so the glyph silently grew to 56, about twice what the call site
 asked for. Affected every fixed-size container in the SDK, the consent hero
 among them.
 
@@ -510,8 +548,8 @@ structure `Icon` already has.
 
 ### Supporting documents
 
-A new step collects the artefacts an organisation holds **on file** — a NIN slip,
-a signed mandate, a bank letter — as opposed to the identity evidence the
+A new step collects the artefacts an organisation holds **on file** (a NIN slip,
+a signed mandate, a bank letter), as opposed to the identity evidence the
 verification is decided on. It sits after the identity checks and before proof of
 address, because the documents are resolved against the ID the person actually
 verified with.
@@ -615,7 +653,7 @@ Nothing else changes. The chip step already checks for a radio at runtime and
 skips itself when there is none, so a build without the permission behaves
 exactly like a phone with no NFC hardware.
 
-Documentation only — no code change, and no effect on apps that do read chips.
+Documentation only, no code change, and no effect on apps that do read chips.
 Unlike the React Native SDK, Dart has no conditional dependencies, so
 `flutter_nfc_kit` still ships either way; the plugin carries no native library,
 so what it costs is the permission rather than the download size.
@@ -723,7 +761,7 @@ and a review whose entrance image never arrives drops the empty frame.
 
 A workflow can now ask for two or three IDs and get back one verification. The
 applicant picks each in turn, an ID already used disappears from the later
-choices, and one selfie covers the whole run — every ID is matched against it
+choices, and one selfie covers the whole run: every ID is matched against it
 rather than asking for a new one each time. A position strip above the steps
 says which check they are on, because without it a three-ID run is three visits
 to the same-looking screen with nothing distinguishing them.
@@ -747,7 +785,7 @@ applicant they were doing something other than what they were doing.
 Closing the app used to mean starting again. A remount now restores the step,
 the captures and what was typed, and an anonymous mount sends a device id so a
 session can be found again without an account. A partial or older snapshot
-restores less rather than breaking — the flow never fails because progress was
+restores less rather than breaking: the flow never fails because progress was
 saved by a different build.
 
 ### The links the applicant still needs
@@ -794,8 +832,8 @@ polling for results at all.
 
 ### Non-production flows say so
 
-A sandbox flow is pixel-identical to a live one. That is the point — you are
-testing the real thing — and also the hazard: screenshots get mistaken for
+A sandbox flow is pixel-identical to a live one. That is the point (you are
+testing the real thing), and also the hazard: screenshots get mistaken for
 production incidents, testers wonder why a real passport was rejected, and a
 `pk_test_` key shipped to production looks like it works right up until nobody
 is actually verified.
@@ -803,11 +841,11 @@ is actually verified.
 A strip above the header now names the environment. It reads from the
 **server's** config rather than sniffing the API key prefix, because a hosted
 handoff session authenticates with an `hs_` token that carries no environment
-slot — key-sniffing would leave exactly the surface an end user sees unlabelled.
+slot: key-sniffing would leave exactly the surface an end user sees unlabelled.
 Development is labelled too, and differently: it runs the real pipeline against
 staging provider credentials, so "test data only" would be untrue there.
 
-Production flows are unaffected — nothing is drawn.
+Production flows are unaffected: nothing is drawn.
 
 ### `progressStyle: none`
 
@@ -824,18 +862,18 @@ newer server adding a fourth style will not break this SDK.
 ### PACE chip access
 
 The eMRTD reader spoke Basic Access Control only, so passports issued with PACE
-as their sole access protocol — standard across the EU since roughly 2014, and
-spreading — could not be read at all. PACE is now implemented alongside BAC, and
+as their sole access protocol, standard across the EU since roughly 2014, and
+spreading, could not be read at all. PACE is now implemented alongside BAC, and
 the session negotiates: PACE where the chip offers it, BAC where it does not.
 
 Which protocol a read used is reported back rather than inferred. A chip that
 falls back to BAC because it offers nothing else is healthy; one that falls back
 because our PACE attempt broke is a bug, and the protocol alone cannot tell the
-two apart — so the outcome travels with the submission as a diagnostic.
+two apart, so the outcome travels with the submission as a diagnostic.
 
 ### The chip's printed details are parsed, and its photo renders on Android
 
-DG1 — the data page as the chip stores it — is now parsed and shown on the
+DG1, the data page as the chip stores it, is now parsed and shown on the
 success screen, so the read confirms what it actually recovered instead of
 asserting that something was read.
 
@@ -847,15 +885,15 @@ platform could not render.
 
 The header's progress indicator is now configurable:
 
-* `MyazaProgressStyle.steps` (default) — numbered circles, one per step. When a
+* `MyazaProgressStyle.steps` (default): numbered circles, one per step. When a
   flow has more steps than fit, they collapse to a moving window rather than
   shrinking past legibility.
-* `MyazaProgressStyle.bar` — a single thin bar on the header's bottom edge.
+* `MyazaProgressStyle.bar`: a single thin bar on the header's bottom edge.
   Quieter, and unaffected by step count, so it suits long flows.
 
 Both convey the same fraction; the choice is how much room it takes. A published
 workflow can carry the setting, and an unrecognised value falls back to `steps`
-rather than throwing — a newer server adding a third style must not break an
+rather than throwing, a newer server adding a third style must not break an
 older SDK. Mirrors the React Native SDK's `progressStyle`.
 
 ### Also
@@ -870,16 +908,16 @@ The business flow previously stopped at the registry lookup. It now runs the
 whole application section, each part appearing only when the resolved workflow
 configures it:
 
-* **Directors & owners** — name, role, ownership percentage, country and email
+* **Directors & owners**: name, role, ownership percentage, country and email
   per person, with `minEntries` gating Continue.
-* **Supporting documents** — one upload slot per configured document type; every
+* **Supporting documents**: one upload slot per configured document type; every
   required slot must be filled before the step will pass.
-* **Applicant verification** — the submitter declares their role, and can
+* **Applicant verification**: the submitter declares their role, and can
   identify themselves as one of the people they just listed. Picking themselves
   links the two records, so one person is verified once rather than being both a
   key person and a separate applicant. Their own capture leg then runs as an
   ordinary individual verification.
-* **Invite links** — where a director or owner needs their own check, the
+* **Invite links**: where a director or owner needs their own check, the
   success screen hands back their invite links, shareable through the native
   share sheet.
 
@@ -901,7 +939,7 @@ window.
 ### `country` is optional when you launch from a workflow
 
 `MyazaKYCConfig.country` was `required` while its own documentation said a
-`workflowId` mount could omit it — so the documented usage did not compile. A
+`workflowId` mount could omit it, so the documented usage did not compile. A
 workflow user had to invent a country purely to satisfy the constructor, then
 watch the resolved flow overwrite it.
 
@@ -924,8 +962,8 @@ verify payload) now go through it too.
 ### Android document capture rebuilt on native CameraX
 
 The document step no longer drives the camera through the Flutter camera
-plugin on Android. It now runs a single native CameraX session — preview,
-frame analysis and still capture — which fixes the four problems the plugin
+plugin on Android. It now runs a single native CameraX session (preview,
+frame analysis and still capture), which fixes the four problems the plugin
 path had on devices like the Galaxy S24:
 
 * **Faster to open**, and no longer re-initialises the camera between the front
@@ -944,7 +982,7 @@ iOS is unchanged; it keeps the plugin path, which was already stable.
 The eMRTD reader no longer depends on the `dmrtd` package, whose licence does
 not permit redistribution inside a commercial SDK. The Basic Access Control
 handshake, secure messaging and file reading are implemented in the SDK and
-checked against the worked example published in ICAO 9303 Part 11 Appendix D —
+checked against the worked example published in ICAO 9303 Part 11 Appendix D:
 session keys, send-sequence counter and the protected command bytes all match
 the standard exactly.
 
@@ -972,8 +1010,8 @@ issued passports offer the elliptic-curve variants.
 
 ### Full-screen document capture
 
-The camera fills the screen instead of sitting in a fixed box, so the guide —
-and therefore the document — occupies far more of the sensor. Controls moved
+The camera fills the screen instead of sitting in a fixed box, so the guide,
+and therefore the document, occupies far more of the sensor. Controls moved
 in-frame: a back button, the document being captured (flag + type), the live
 framing hint, "upload a photo instead", and the shutter, with the torch beside
 it.
@@ -988,7 +1026,7 @@ it.
   to scan the document a second time.
 * **Chip-read progress on Android.** iOS gets a system NFC sheet from the OS;
   Android had nothing, so the SDK now shows an equivalent sheet with per-step
-  detail — including that the security-data step is the long one.
+  detail, including that the security-data step is the long one.
 * **Automatic chip retry.** The first read attempt routinely failed on Android
   and an immediate retry succeeded with the phone untouched; the reader now
   does that itself instead of asking the user to.
@@ -1006,7 +1044,7 @@ it.
 * **Sandbox and production now share one base URL** (`https://trust.myaza.app`).
   The environment is still derived solely from the API key prefix (`pk_test_…` →
   sandbox, `pk_live_…` → production); only the host the sandbox keys resolve to
-  changed — no integration code changes are required.
+  changed. No integration code changes are required.
 
 ## 2.0.0
 
@@ -1014,7 +1052,7 @@ First release on pub.dev, under the package's final name.
 
 * **Package renamed** to `myaza_kyc_sdk_flutter` (import
   `package:myaza_kyc_sdk_flutter/myaza_kyc_sdk_flutter.dart`).
-* **Environment is derived from the API key prefix** — the `environment` config
+* **Environment is derived from the API key prefix**: the `environment` config
   field is gone. `pk_test_…` → sandbox (`sandbox.trust.myaza.app`),
   `pk_live_…` → production.
 * **Flutter 3.27+ / Dart 3.6+** is now the minimum supported toolchain.
@@ -1023,7 +1061,7 @@ First release on pub.dev, under the package's final name.
 
 ## 1.0.0
 
-Initial public release of the Myaza KYC Flutter SDK — ID capture, document scan,
+Initial public release of the Myaza KYC Flutter SDK: ID capture, document scan,
 and on-device active liveness (Apple Vision on iOS, Google ML Kit on Android),
 talking to the Myaza KYC API.
 
@@ -1031,7 +1069,7 @@ Robustness & UX:
 
 * **Typed errors.** `onError` receives a `KYCError` with a stable `code`
   (`network_error`, `invalid_api_key`, `insufficient_credits`, `upload_failed`,
-  `camera_permission_denied`, `feature_disabled`, `unknown`) — identical to the
+  `camera_permission_denied`, `feature_disabled`, `unknown`), identical to the
   React SDK.
 * **Camera permission.** A denied camera shows a dedicated screen with an
   *Open Settings* action and reports `camera_permission_denied`; document
@@ -1044,7 +1082,7 @@ Robustness & UX:
 * **Lighting.** Live too-dark / too-bright detection during liveness, with
   guidance; auto-capture is discouraged until lighting is acceptable.
 * **Voice guidance.** Spoken liveness instructions (TTS output, no microphone)
-  via `VoiceGuidanceConfig` — toggle with `VoiceGuidanceConfig.off`, or set a
+  via `VoiceGuidanceConfig`: toggle with `VoiceGuidanceConfig.off`, or set a
   voice `language` (e.g. `fr-FR`).
 * **`allowDocumentUpload`.** Hide the device-gallery document option when set to
   `false` (still offered on the permission screen as an escape hatch).

@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import '../config/capture_config.dart';
 import '../config/capture_hints.dart';
 import '../config/document_capture_check.dart';
+import '../config/document_capture_preview.dart';
 import '../config/document_capture_methods.dart';
 import '../config/document_recordings.dart';
 import '../config/document_guide.dart';
@@ -22,7 +23,8 @@ import '../config/verification_config.dart';
 import '../config/silent_capture.dart';
 import '../config/theme.dart';
 import '../providers/camera_provider.dart';
-import '../providers/step_order.dart' show effectiveCountry;
+import '../providers/step_order.dart' show countryChangeStep, effectiveCountry;
+import '../providers/verification_state.dart' show VerificationStep;
 import '../services/document_corner_gate.dart';
 import '../services/document_corners.dart';
 import '../services/document_detection.dart';
@@ -134,6 +136,11 @@ class _DocumentCaptureScreenState
   // problem drops back to the review.
   bool _handingOver = false;
 
+  // Reopened on a review kept from earlier (multi-ID Back, see
+  // config/document_capture_preview.dart): its sides are already uploaded, so
+  // Continue moves on without sending them again. Any retake ends it.
+  bool _restored = false;
+
   // Asked once for the screen: a retake or the next side reuses the answer.
   bool _microphoneAsked = false;
   bool _recordAudio = false;
@@ -237,7 +244,27 @@ class _DocumentCaptureScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _restoreReview();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrime());
+  }
+
+  /// Opens on the review this ID already finished, when one was kept for it:
+  /// Back on a multi-ID flow returns to the photos, exactly as they were left,
+  /// rather than to the camera. Nothing opens the camera until a retake.
+  void _restoreReview() {
+    final preview = documentPreviewToRestore(ref.read(kYCNotifierProvider));
+    if (preview == null) return;
+    _frontBytes = preview.front;
+    _backBytes = preview.back;
+    _frontVideoPath = preview.frontRecording;
+    _backVideoPath = preview.backRecording;
+    _phase = _ScanPhase.review;
+    _ready = true;
+    _restored = true;
+    // The header follows the phase; a provider write must wait for the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(kYCNotifierProvider.notifier).setDocReviewPhase('review');
+    });
   }
 
   /// True while a capture phase is on screen — the phases that need the camera.
@@ -259,7 +286,10 @@ class _DocumentCaptureScreenState
   /// up this is a no-op.
   Future<void> _maybePrime() async {
     if (_uploadOnly) return;
-    if (!_ready && _inCameraPhase) return;
+    // Only a camera phase needs the camera: a restored review opens it on a
+    // retake.
+    if (!_inCameraPhase) return;
+    if (!_ready) return;
     if (await hasCameraPermission()) {
       if (!mounted) return;
       _init();
@@ -1401,6 +1431,7 @@ class _DocumentCaptureScreenState
 
   void _retakeFront() {
     setState(() {
+      _restored = false;
       _frontBytes = null;
       _backBytes = null;
       _frontSource = null;
@@ -1416,6 +1447,7 @@ class _DocumentCaptureScreenState
 
   void _retakeBack() {
     setState(() {
+      _restored = false;
       _backBytes = null;
       _backSource = null;
       _backVideoPath = null;
@@ -1430,6 +1462,11 @@ class _DocumentCaptureScreenState
 
   Future<void> _onContinue() async {
     if (_isUploading || _frontBytes == null) return;
+    // A restored review's sides are already uploaded and their ids restored.
+    if (_restored) {
+      _advance();
+      return;
+    }
 
     setState(() {
       _isUploading = true;
@@ -1582,13 +1619,45 @@ class _DocumentCaptureScreenState
 
   /// Leaves the step. A clean Continue and "Continue anyway" both come through
   /// here, so both take nextStep's route (which also commits a multi-ID check).
-  void _advance() => ref.read(kYCNotifierProvider.notifier).nextStep();
+  void _advance() {
+    final notifier = ref.read(kYCNotifierProvider.notifier);
+    final idType = ref.read(kYCNotifierProvider).selectedIdType;
+    final front = _frontBytes;
+    // Kept on a multi-ID flow only, so Back into this ID reopens this review.
+    if (idType != null && front != null) {
+      notifier.keepDocumentPreview(DocumentCapturePreview(
+        idType: idType.key,
+        front: front,
+        back: _backBytes,
+        frontRecording: _frontVideoPath,
+        backRecording: _backVideoPath,
+      ));
+    }
+    notifier.nextStep();
+  }
 
   /// Advances with photos the capture check could not read. They are already
   /// uploaded and committed, so nothing is uploaded or checked again.
   void _continueAnyway() {
     setState(() => _captureProblems = const []);
     _advance();
+  }
+
+  /// "Change country", or null when the flow locks the country.
+  VoidCallback? _changeCountryAction() {
+    final step = countryChangeStep(
+        ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider));
+    return step == null ? null : () => _changeCountry(step);
+  }
+
+  /// The document was issued in another country than the one picked: back to
+  /// where the country is picked ([countryChangeStep]). Picking another one
+  /// clears the ID type, so the applicant chooses their ID and captures it
+  /// again; the photos here go with this screen. Leaving the step also lowers
+  /// the immersive flag (the provider's `_moveToStep`).
+  void _changeCountry(VerificationStep step) {
+    setState(() => _captureProblems = const []);
+    ref.read(kYCNotifierProvider.notifier).goToStep(step);
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -2010,13 +2079,17 @@ class _DocumentCaptureScreenState
           const SizedBox(height: UiSpacing.sm),
         ],
         // The capture check could not read a side: retake it, or continue
-        // anyway (a detector can miss, so this is never a dead end).
+        // anyway (a detector can miss, so this is never a dead end). A cut-off
+        // document or one from another country has no way through; the
+        // latter offers "Change country" when the flow lets them pick one.
         if (!_isUploading && _captureProblems.isNotEmpty)
           DocumentCaptureCheckNotice(
             problems: _captureProblems,
             uploadOnly: _uploadOnly,
             onRetake: (side) => side == 'back' ? _retakeBack() : _retakeFront(),
             onContinueAnyway: _continueAnyway,
+            country: _specimenCountry() ?? '',
+            onChangeCountry: _changeCountryAction(),
           )
         else if (!_isUploading)
           UiButton(

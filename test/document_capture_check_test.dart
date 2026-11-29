@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/src/config/document_capture_check.dart';
 import 'package:toden_flutter/src/config/theme.dart';
+import 'package:toden_flutter/src/config/verification_config.dart';
+import 'package:toden_flutter/src/providers/step_order.dart';
+import 'package:toden_flutter/src/providers/verification_state.dart';
 import 'package:toden_flutter/src/services/api_service.dart';
 import 'package:toden_flutter/src/widgets/document_capture_check_notice.dart';
 import 'package:toden_flutter/src/widgets/ui_button.dart';
@@ -20,11 +23,28 @@ import 'package:toden_flutter/src/widgets/ui_button.dart';
 const _noFace = CaptureProblemKind.noFace;
 const _noBarcode = CaptureProblemKind.noBarcode;
 const _notComplete = CaptureProblemKind.notComplete;
+const _wrongCountry = CaptureProblemKind.wrongCountry;
 
 DocumentCaptureCheckResult _result(String side,
-        {bool? face, bool? barcode, bool? complete}) =>
+        {bool? face, bool? barcode, bool? complete, bool? country}) =>
     DocumentCaptureCheckResult(
-        side: side, face: face, barcode: barcode, complete: complete);
+        side: side,
+        face: face,
+        barcode: barcode,
+        complete: complete,
+        country: country);
+
+VerificationConfig _config(
+        {List<String> countries = const [], IdSelectionLayout? layout}) =>
+    VerificationConfig(
+      apiKey: 'pk_test_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      country: 'ZA',
+      consentStep: false,
+      countries: [
+        for (final c in countries) WorkflowCountryOption(country: c),
+      ],
+      idSelectionLayout: layout,
+    );
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
@@ -49,6 +69,167 @@ Widget _host(Widget child, {bool reduceMotion = false}) => MaterialApp(
     );
 
 void main() {
+  group('a document from another country', () {
+    test('read off the server answer; an older server leaving it out is null',
+        () {
+      expect(
+          DocumentCaptureCheckResult.fromJson(
+              {'side': 'front', 'country': false}).country,
+          isFalse);
+      expect(
+          DocumentCaptureCheckResult.fromJson(
+              {'side': 'front', 'country': true}).country,
+          isTrue);
+      final older = DocumentCaptureCheckResult.fromJson(
+          {'side': 'front', 'face': null, 'barcode': null, 'complete': true});
+      expect(older.country, isNull);
+      expect(
+          DocumentCaptureCheckResult.fromJson(
+              {'side': 'front', 'country': 'false'}).country,
+          isNull);
+      expect(captureCheckProblems([older]), isEmpty);
+    });
+
+    test('false is raised first, before a cut-off document on either side', () {
+      expect(
+        captureCheckProblems([
+          _result('front', complete: false, face: false),
+          _result('back', country: false, complete: false),
+        ]),
+        const [
+          CaptureProblem('back', _wrongCountry),
+          CaptureProblem('front', _notComplete),
+          CaptureProblem('front', _noFace),
+          CaptureProblem('back', _notComplete),
+        ],
+      );
+    });
+
+    test('true or null never asks for anything', () {
+      expect(
+        captureCheckProblems([
+          _result('front', country: true),
+          _result('back', country: null),
+        ]),
+        isEmpty,
+      );
+      expect(isWrongCountry(const []), isFalse);
+    });
+
+    test('there is no way past it', () {
+      final problems = captureCheckProblems([_result('front', country: false)]);
+      expect(isWrongCountry(problems), isTrue);
+      expect(canContinueAnyway(problems), isFalse);
+      expect(
+          canContinueAnyway(const [
+            CaptureProblem('front', _wrongCountry),
+            CaptureProblem('back', _noBarcode),
+          ]),
+          isFalse);
+    });
+
+    test('the words name the picked country', () {
+      expect(
+        captureProblemMessage(_wrongCountry, country: 'South Africa'),
+        "This document isn't from South Africa. Use a document issued in "
+        'South Africa, or change the country you picked.',
+      );
+      expect(kCaptureCheckChangeCountry, 'Change country');
+    });
+
+    testWidgets('Change country leads, the retake follows, nothing goes past',
+        (tester) async {
+      final retaken = <String>[];
+      var changed = 0;
+      await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
+        problems: const [CaptureProblem('front', _wrongCountry)],
+        uploadOnly: false,
+        country: 'South Africa',
+        onRetake: retaken.add,
+        onContinueAnyway: () {},
+        onChangeCountry: () => changed++,
+      )));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(
+              captureProblemMessage(_wrongCountry, country: 'South Africa')),
+          findsOneWidget);
+      UiButton button(String label) =>
+          tester.widget<UiButton>(find.widgetWithText(UiButton, label));
+      expect(button(kCaptureCheckChangeCountry).variant,
+          UiButtonVariant.primary);
+      expect(button('Retake front').variant, UiButtonVariant.outline);
+      expect(find.widgetWithText(UiButton, kCaptureCheckContinueAnyway),
+          findsNothing);
+
+      await tester.tap(find.widgetWithText(UiButton, kCaptureCheckChangeCountry));
+      await tester.tap(find.widgetWithText(UiButton, 'Retake front'));
+      expect(changed, 1);
+      expect(retaken, ['front']);
+    });
+
+    testWidgets('a locked country offers the retake alone', (tester) async {
+      await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
+        problems: const [CaptureProblem('front', _wrongCountry)],
+        uploadOnly: false,
+        country: 'South Africa',
+        onRetake: (_) {},
+        onContinueAnyway: () {},
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(UiButton, kCaptureCheckChangeCountry),
+          findsNothing);
+      expect(
+          tester
+              .widget<UiButton>(find.widgetWithText(UiButton, 'Retake front'))
+              .variant,
+          UiButtonVariant.primary);
+      expect(find.widgetWithText(UiButton, kCaptureCheckContinueAnyway),
+          findsNothing);
+    });
+
+    testWidgets('Change country is not offered for any other problem',
+        (tester) async {
+      await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
+        problems: const [CaptureProblem('front', _noFace)],
+        uploadOnly: false,
+        onRetake: (_) {},
+        onContinueAnyway: () {},
+        onChangeCountry: () {},
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(UiButton, kCaptureCheckChangeCountry),
+          findsNothing);
+    });
+
+    group('where Change country goes', () {
+      const state = VerificationState();
+
+      test('the country step, on the separate layout', () {
+        expect(
+            countryChangeStep(
+                _config(
+                    countries: ['ZA', 'NG'],
+                    layout: IdSelectionLayout.separate),
+                state),
+            VerificationStep.countrySelect);
+      });
+
+      test('the ID-type step, where the combined layout picks the country', () {
+        expect(countryChangeStep(_config(countries: ['ZA', 'NG']), state),
+            VerificationStep.idType);
+      });
+
+      test('nowhere when the workflow locks the country', () {
+        expect(countryChangeStep(_config(), state), isNull);
+        expect(countryChangeStep(_config(countries: ['ZA']), state), isNull);
+      });
+    });
+  });
+
   group('a document cut off at the frame', () {
     test('false asks for a retake of that side, before the face and barcode',
         () {

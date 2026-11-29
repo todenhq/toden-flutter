@@ -1,7 +1,8 @@
 // A contact code used up, and the session the server declines for it
 // (config/session_declined.dart): the primary action that sends a new code,
 // and the declined screen's titles and bodies, including the one for a
-// liveness check that ran out of attempts (config/liveness_attempts.dart).
+// liveness check that ran out of attempts (config/liveness_attempts.dart),
+// and the screen for a refused repeat (config/repeat_refusal.dart).
 //
 // The KEYS and wording are the web SDK's (i18n/groups/contact-code.ts and
 // general.ts). They are not in the shared customisable-texts vectors yet, so
@@ -25,4 +26,12 @@ const Map<String, String> kContactAttemptsTexts = {
   'general.sessionDeclined.description':
       'This verification has ended. Contact the organisation that sent it if '
           'you need help.',
+  // A repeat the workflow refuses for someone already verified, or still
+  // being checked (config/repeat_refusal.dart).
+  'general.alreadyVerified.title': "You're already verified",
+  'general.alreadyVerified.description':
+      "You've already completed this verification. There's nothing more to do.",
+  'general.verificationPending.title': "We're still checking your details",
+  'general.verificationPending.description':
+      "Your earlier verification is still being checked, so there's no need to start again.",
 };

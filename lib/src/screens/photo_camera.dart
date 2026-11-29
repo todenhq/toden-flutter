@@ -98,6 +98,7 @@ class PhotoCameraTaken extends PhotoCameraPop {
 ///
 /// [allowUpload] false hides Upload (a document the workflow wants
 /// photographed). The X is drawn only when the flow can be closed; tapping it
+/// asks "Leave verification?" over the camera where the flow says so, then
 /// closes the camera, then the flow, through the same handler as the header's.
 Future<PhotoCameraResult> openPhotoCamera(
   BuildContext context, {
@@ -107,6 +108,7 @@ Future<PhotoCameraResult> openPhotoCamera(
   bool allowUpload = true,
 }) async {
   final flowClose = FlowClose.of(context);
+  final confirmLeave = FlowClose.confirmOf(context);
   // The route sits outside the flow, so it is handed the flow's Theme (the
   // workflow's colours) and scope (its texts and providers), as the cropper is.
   final flowTheme = Theme.of(context);
@@ -124,6 +126,7 @@ Future<PhotoCameraResult> openPhotoCamera(
             guideAspect: guideAspect,
             allowUpload: allowUpload,
             canClose: flowClose != null,
+            confirmLeave: confirmLeave,
           ),
         ),
       ),
@@ -188,6 +191,10 @@ class PhotoCameraScreen extends ConsumerStatefulWidget {
   /// Whether the flow can be closed, which draws the X.
   final bool canClose;
 
+  /// Asked before the X closes the flow, over the camera, so Keep going
+  /// returns to it still running. Null closes at once.
+  final Future<bool> Function(BuildContext context)? confirmLeave;
+
   const PhotoCameraScreen({
     super.key,
     required this.title,
@@ -195,6 +202,7 @@ class PhotoCameraScreen extends ConsumerStatefulWidget {
     this.guideAspect,
     this.allowUpload = true,
     this.canClose = false,
+    this.confirmLeave,
   });
 
   @override
@@ -422,8 +430,22 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
     Navigator.of(context).pop(result);
   }
 
-  VoidCallback? get _onClose =>
-      widget.canClose ? () => _leave(const PhotoCameraClosed()) : null;
+  VoidCallback? get _onClose => widget.canClose ? _close : null;
+
+  bool _askingLeave = false;
+
+  Future<void> _close() async {
+    final ask = widget.confirmLeave;
+    if (ask != null) {
+      // A second tap while the question is up changes nothing.
+      if (_askingLeave) return;
+      _askingLeave = true;
+      final leave = await ask(context);
+      _askingLeave = false;
+      if (!leave) return;
+    }
+    _leave(const PhotoCameraClosed());
+  }
 
   VoidCallback? get _onUpload =>
       widget.allowUpload ? () => _leave(const PhotoCameraUpload()) : null;

@@ -1,4 +1,5 @@
 import '../config/address_book.dart';
+import '../config/bank_account.dart';
 import '../config/business_search.dart' show businessSearchQueryParameters;
 import '../config/signature.dart';
 import 'dart:convert';
@@ -28,6 +29,7 @@ part 'api_address.dart';
 part 'api_address_calls.dart';
 part 'api_address_book.dart';
 part 'api_device.dart';
+part 'api_bank_account.dart';
 
 // ─── SDK version ─────────────────────────────────────────────────────────────
 //
@@ -35,7 +37,7 @@ part 'api_device.dart';
 // which SDK versions are in the wild and gate breaking API changes by version.
 // Keep in sync with pubspec.yaml `version`.
 
-const String kSdkVersion = '4.5.0';
+const String kSdkVersion = '4.6.0';
 
 // ─── Exception ────────────────────────────────────────────────────────────────
 
@@ -107,11 +109,19 @@ class DocumentCaptureCheckResult {
   /// server that does not check it (before 2026-11-09).
   final bool? complete;
 
+  /// The document's machine-readable zone, read with every check digit valid,
+  /// names the country the applicant picked. `false` = it names another one
+  /// (the verification would decline it as `document_country_mismatch`).
+  /// The server never says which country it does name. Null from a server
+  /// that does not check it (before 2026-11-27), or when it could not tell.
+  final bool? country;
+
   const DocumentCaptureCheckResult({
     required this.side,
     this.face,
     this.barcode,
     this.complete,
+    this.country,
   });
 
   factory DocumentCaptureCheckResult.fromJson(Map<String, dynamic> json) =>
@@ -121,6 +131,7 @@ class DocumentCaptureCheckResult {
         face: json['face'] is bool ? json['face'] as bool : null,
         barcode: json['barcode'] is bool ? json['barcode'] as bool : null,
         complete: json['complete'] is bool ? json['complete'] as bool : null,
+        country: json['country'] is bool ? json['country'] as bool : null,
       );
 }
 
@@ -436,6 +447,11 @@ class VerifyRequest {
   /// INSTEAD of [address].
   final AddressBookReuse? addressBookReuse;
 
+  /// The bank account step's account (config/bank_account.dart): in a
+  /// country the workflow offers, at a bank from GET /bank-account/banks.
+  /// Sent only when the flow asked and the person entered one.
+  final Map<String, dynamic>? bankAccount;
+
   /// Device Intelligence toggle — when false the server skips analysis + charge.
   final bool? deviceIntelligence;
 
@@ -471,6 +487,7 @@ class VerifyRequest {
     this.supportingDocuments,
     this.address,
     this.addressBookReuse,
+    this.bankAccount,
     this.deviceIntelligence,
     this.contact,
     this.nfc,
@@ -501,6 +518,7 @@ class VerifyRequest {
           'supportingDocuments': supportingDocuments,
         if (address != null && address!.isNotEmpty) 'address': address,
         if (addressBookReuse != null) 'addressBookReuse': addressBookReuse!.toWire(),
+        if (bankAccount != null) 'bankAccount': bankAccount,
         if (deviceIntelligence != null)
           'deviceIntelligence': deviceIntelligence,
         if (contact != null && !contact!.isEmpty) 'contact': contact!.toJson(),
@@ -1388,7 +1406,8 @@ class VerificationApiService {
               side: side,
               face: result.face,
               barcode: result.barcode,
-              complete: result.complete);
+              complete: result.complete,
+              country: result.country);
     } catch (_) {
       // Stops a request the timeout abandoned; harmless on one already done.
       cancel.cancel();
@@ -1912,10 +1931,27 @@ Map<String, dynamic>? errorDetailsFrom(int statusCode, Map<String, dynamic> data
   // 409 session_declined names why (`reasonCode`), which picks the declined
   // screen's words (config/session_declined.dart).
   if (statusCode == 409 && data['reasonCode'] is String) return {'reasonCode': data['reasonCode']};
+  // 409 already_verified / verification_pending names the verification that
+  // already exists and its status, which the app hears through onError
+  // (config/repeat_refusal.dart).
+  if (statusCode == 409 && data['verificationId'] is String) {
+    return {
+      'verificationId': data['verificationId'],
+      if (data['status'] is String) 'status': data['status'],
+    };
+  }
   // 400 invalid_media names the capture it refused (`mediaKey`), which is
   // where Go back lands (config/submit_recovery.dart). Dropped, a bad upload
   // always fell back to the step before submission.
-  if (statusCode == 400 && data['mediaKey'] is String) return {'mediaKey': data['mediaKey']};
+  // On a multi-ID submission it also names the ID (`idCheckIndex`, `side`),
+  // so Go back reopens that ID rather than the last one.
+  if (statusCode == 400 && data['mediaKey'] is String) {
+    return {
+      'mediaKey': data['mediaKey'],
+      if (data['idCheckIndex'] is int) 'idCheckIndex': data['idCheckIndex'],
+      if (data['side'] is String) 'side': data['side'],
+    };
+  }
   // 400 invalid_destination from a work-address-only email step carries
   // `reason: corporate_email_required` (services/contact_errors.dart).
   if (statusCode == 400 && data['reason'] is String) return {'reason': data['reason']};

@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../config/theme.dart';
 import '../config/verification_config.dart';
+import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
 import '../i18n/translate.dart' show defaultTextFn;
@@ -46,6 +47,8 @@ class ErrorView extends StatelessWidget {
       // any path that still lands here from reading as a failed submission.
       kSessionCancelledCode => kSessionCancelledTitle,
       kSessionDeclinedCode => defaultTextFn(kSessionEndedTitleKey),
+      kAlreadyVerifiedCode => defaultTextFn(kAlreadyVerifiedTitleKey),
+      kVerificationPendingCode => defaultTextFn(kVerificationPendingTitleKey),
       _ => 'Submission Failed',
     };
 

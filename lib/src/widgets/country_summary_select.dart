@@ -65,6 +65,11 @@ class CountrySummarySelect extends StatelessWidget {
   /// Settled and not to be changed (a register that has answered).
   final bool disabled;
 
+  /// Space either side of the row. 12 by default, the ID cards' it stacks
+  /// with on the ID step; 16 where it sits above the form fields (the bank
+  /// account step), so the flag lines up with their text.
+  final double horizontalPadding;
+
   const CountrySummarySelect({
     super.key,
     required this.countries,
@@ -74,6 +79,7 @@ class CountrySummarySelect extends StatelessWidget {
     required this.copy,
     this.geoCountry,
     this.disabled = false,
+    this.horizontalPadding = 12,
   });
 
   Future<void> _open(BuildContext context) async {
@@ -105,7 +111,7 @@ class CountrySummarySelect extends StatelessWidget {
     // 16 above and below the 40px flag: the height of the ID cards under it
     // (16 + 40 + 16 and the border), so the two stack as one list.
     final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16),
       child: Row(
         children: [
           _Flag(country: shown),

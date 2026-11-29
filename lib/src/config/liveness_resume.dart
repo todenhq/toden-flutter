@@ -19,6 +19,7 @@ const Set<VerificationStep> _afterLiveness = {
   VerificationStep.addressCollection,
   VerificationStep.addressEntrance,
   VerificationStep.addressReview,
+  VerificationStep.bankAccount,
   VerificationStep.questionnaire,
   VerificationStep.submitted,
 };

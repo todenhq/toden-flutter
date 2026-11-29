@@ -23,7 +23,11 @@ class MultiIdProgress extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.myazaColors;
     final state = ref.watch(kYCNotifierProvider);
-    final slots = state.multiIdSlots;
+    // An ID reopened by Go back leaves a gap at its own place, with the IDs
+    // held behind it after.
+    final List<MultiIdSlot?> slots = state.multiIdHeldSlots.isEmpty
+        ? state.multiIdSlots
+        : [...state.multiIdSlots, null, ...state.multiIdHeldSlots];
 
     String labelFor(String idType) {
       final row = state.serverConfig.idTypes
@@ -60,20 +64,22 @@ class MultiIdProgress extends ConsumerWidget {
                   width: 16,
                   height: 1,
                   margin: const EdgeInsets.symmetric(horizontal: UiSpacing.sm),
-                  color: (i < slots.length || i == plan.index)
+                  color: (slots.elementAtOrNull(i) != null || i == plan.index)
                       ? colors.primary.withValues(alpha: 0.5)
                       : colors.border,
                 ),
               _Chip(
                 index: i,
-                committed: i < slots.length,
+                committed: slots.elementAtOrNull(i) != null,
                 active: i == plan.index,
                 colors: colors,
               ),
               const SizedBox(width: UiSpacing.sm),
               Flexible(
                 child: Text(
-                  i < slots.length ? labelFor(slots[i].idType) : 'ID ${i + 1}',
+                  slots.elementAtOrNull(i)?.idType != null
+                      ? labelFor(slots[i]!.idType)
+                      : 'ID ${i + 1}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: UiTypography.bodySmall.copyWith(

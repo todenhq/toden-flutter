@@ -13,6 +13,7 @@
 library;
 
 import '../services/nfc_reader.dart';
+import 'document_capture_preview.dart';
 
 /// The workflow's multi-ID POLICY.
 class MultiIdConfig {
@@ -45,10 +46,10 @@ class MultiIdConfig {
 
 /// One committed check: the ID, its number, and its uploaded documents.
 ///
-/// [documentFrontPath] / [documentBackPath] are LOCAL device paths kept for the
-/// back journey, so stepping back into a check restores what it captured rather
-/// than asking for a document that is still perfectly good. They never reach
-/// the wire — see [toWire].
+/// [preview] is the capture's review, kept in memory for the back journey, so
+/// stepping back into a check reopens its review rather than asking for a
+/// document that is still perfectly good. It never reaches the wire (see
+/// [toWire]) and is never saved with the session's progress.
 class MultiIdSlot {
   final String idType;
   final String? idNumber;
@@ -67,8 +68,7 @@ class MultiIdSlot {
   /// Serialised by the caller (it is a payload, not a media id).
   final NfcChipData? chipData;
 
-  final String? documentFrontPath;
-  final String? documentBackPath;
+  final DocumentCapturePreview? preview;
 
   const MultiIdSlot({
     required this.idType,
@@ -78,8 +78,7 @@ class MultiIdSlot {
     this.documentFrontVideo,
     this.documentBackVideo,
     this.chipData,
-    this.documentFrontPath,
-    this.documentBackPath,
+    this.preview,
   });
 
   /// The check as the WIRE sees it — an explicit whitelist, not a spread, so a

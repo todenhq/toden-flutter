@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
@@ -21,6 +23,11 @@ class UiSelectOption<T> {
   /// Optional icon/flag shown before the label (field and sheet row alike).
   final Widget? leading;
 
+  /// What the closed field shows before the label instead of [leading], when
+  /// the sheet's is too big for the field (a bank's logo). Mirrors the RN
+  /// SDK's `selectedLeading`.
+  final Widget? selectedLeading;
+
   /// Secondary line under the label, shown in the SHEET only — the collapsed
   /// field stays as short as its label. Currency codes need it: "GHS" and
   /// "GMD" are one letter apart and mean different money.
@@ -30,6 +37,7 @@ class UiSelectOption<T> {
     required this.value,
     required this.label,
     this.leading,
+    this.selectedLeading,
     this.description,
   });
 }
@@ -99,9 +107,12 @@ class UiSelect<T> extends StatelessWidget {
     final label = selected?.label;
 
     final field = Container(
+      // One fixed height, the inputs' (the web select is h-12 too), so the
+      // field never grows when a value with a logo is picked (a bank).
+      height: compact ? null : UiSizing.inputHeight,
       padding: EdgeInsets.symmetric(
         horizontal: UiSpacing.md,
-        vertical: compact ? 12 : UiSpacing.md,
+        vertical: compact ? 12 : 0,
       ),
       decoration: BoxDecoration(
         color: enabled ? colors.background : colors.backgroundSecondary,
@@ -111,8 +122,8 @@ class UiSelect<T> extends StatelessWidget {
       child: Row(
         mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
         children: [
-          if (selected?.leading != null) ...[
-            selected!.leading!,
+          if ((selected?.selectedLeading ?? selected?.leading) case final Widget lead) ...[
+            lead,
             const SizedBox(width: UiSpacing.sm),
           ],
           compact
@@ -127,7 +138,8 @@ class UiSelect<T> extends StatelessWidget {
                   ),
                 ),
           const SizedBox(width: UiSpacing.sm),
-          UiIcon(UiIcons.chevronDown, size: 18, color: colors.textSecondary),
+          // The web SDK's up-and-down arrows at half strength, not a caret.
+          UiIcon(UiIcons.chevronsUpDown, size: 16, color: colors.textDark.withValues(alpha: 0.5)),
         ],
       ),
     );
@@ -174,15 +186,34 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
             .toList(growable: false)
         : widget.options;
 
+    // A searchable sheet holds its height as the results narrow and keeps its
+    // list above the keyboard, so the results stay in sight while typing
+    // (user report 2026-11-28: one bank left sank the RN sheet behind the
+    // keys). The body grows by the keyboard's height and pads it out, which
+    // lifts the card's visible part clear of the keys. A plain sheet still
+    // shrinks to its options.
+    final media = MediaQuery.of(context);
+    final keyboard = widget.searchable ? media.viewInsets.bottom : 0.0;
+    final statusBar = MediaQueryData.fromView(View.of(context)).padding.top;
+    const headerAllowance = 96.0;
+    final listRoom = math.max(
+      160.0,
+      math.min(
+        media.size.height * 0.6,
+        media.size.height - statusBar - kUiSheetTopGap - headerAllowance - keyboard,
+      ),
+    );
     return SafeArea(
       top: false,
       child: ConstrainedBox(
         // Long option lists stay inside the sheet and scroll.
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.6,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        constraints: widget.searchable
+            ? BoxConstraints.tightFor(height: listRoom + keyboard)
+            : BoxConstraints(maxHeight: media.size.height * 0.6),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: Column(
+          mainAxisSize: widget.searchable ? MainAxisSize.max : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.searchable)
@@ -232,8 +263,9 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                 ),
               ),
             Flexible(
+              fit: widget.searchable ? FlexFit.tight : FlexFit.loose,
               child: ListView.builder(
-                shrinkWrap: true,
+                shrinkWrap: !widget.searchable,
                 padding: const EdgeInsets.only(bottom: UiSpacing.sm),
                 itemCount: visible.length,
                 itemBuilder: (context, i) {
@@ -241,16 +273,20 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                   final isSelected = option.value == selected;
                   return InkWell(
                     onTap: () => Navigator.of(context).pop(option.value),
-                    child: Padding(
+                    // The web SDK's option row (min-h-11 py-2 gap-2.5): a 44pt
+                    // minimum, 8pt above and below, so a list of banks reads as
+                    // a list rather than a column of cards.
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsets.symmetric(
                         horizontal: UiSpacing.md,
-                        vertical: UiSpacing.md,
+                        vertical: UiSpacing.sm,
                       ),
                       child: Row(
                         children: [
                           if (option.leading != null) ...[
                             option.leading!,
-                            const SizedBox(width: UiSpacing.sm),
+                            const SizedBox(width: 10),
                           ],
                           Expanded(
                             child: Column(
@@ -289,6 +325,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

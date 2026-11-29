@@ -13,7 +13,7 @@ String format(String digits, String iso) {
     callerCountry: IsoCode.values.byName(iso),
     destinationCountry: IsoCode.values.byName(iso),
   );
-  return parsed.formatNsn();
+  return parsed.format(format: PhoneNumberFormat.nsn);
 }
 
 bool isValid(String digits, String iso) => PhoneNumber.parse(

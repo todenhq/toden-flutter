@@ -12,7 +12,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  toden_flutter: ^4.5.0
+  toden_flutter: ^4.6.0
 ```
 
 Then run `flutter pub get`.
@@ -305,7 +305,7 @@ Passed to `Verification.show()` alongside `config`:
 | ---------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `onSubmit` | `void Function(VerificationSubmission)` | Called when the server accepts the verification. `status` is always `'pending'`.                                     |
 | `onError`  | `void Function(VerificationError)`      | Called for **technical** errors only — receives a typed [`VerificationError`](#robustness--error-handling) (`code` + `message`). Verification outcomes don't come through here. |
-| `onClose`  | `void Function()`              | Called when the user closes the flow.                                                                                |
+| `onClose`  | `void Function()`              | Called once when the flow closes, whichever way it closes.                                                           |
 
 ## Appearance & theming
 
@@ -417,6 +417,7 @@ The steps come from your workflow — you don't configure them here:
 | Business details | always | Picks the registry country (if the workflow offers several) and the verification product (if it offers several), then enters the registration number — or a TIN, for the TIN product — plus the registered business name and any company details the workflow asks for |
 | Directors & owners | workflow collects key people | Lists directors and 25%+ owners (name, role, ownership %, country, email). Each person with an email is sent a link to verify their identity |
 | Business documents | workflow requests documents | Uploads each requested document (photo or PDF) — from the photo library, the camera, or Files |
+| Bank account | workflow asks for one | Picks the country and bank and enters the business's account number (in South Africa also the account type, and the registration number unless the registry gave it); the bank checks it is held in the registered name |
 | Verify your identity | workflow requires applicant verification | Declares their role at the business, then verifies their **own** identity with the normal ID + liveness steps |
 | Questionnaire | workflow configures one | Answers your custom questions |
 | Submitted | always | Sees the confirmation |
@@ -463,6 +464,8 @@ onError: (VerificationError error) {
 | `camera_permission_denied` | The user denied (or the OS blocks) camera access.                  |
 | `feature_disabled`         | Server returned `403` (ID type / feature not enabled for the org). |
 | `invalid_workflow`         | The `workflowId` is unknown, unpublished, or misconfigured for this submission. See [Business verification (KYB)](#business-verification-kyb). |
+| `already_verified`         | The workflow refuses a repeat and this person is already verified on it. The flow ends on its own "You're already verified" screen. `error.verificationId` (also `details['verificationId']`) names the earlier verification. Fires once. |
+| `verification_pending`     | The workflow refuses a repeat and this person's earlier verification is still being checked. The flow ends on a "We're still checking your details" screen. `error.verificationId` names it. Fires once. |
 | `unknown`                  | Anything else.                                                      |
 
 > Voice guidance is TTS **output** and never records audio. A refused microphone

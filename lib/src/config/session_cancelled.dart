@@ -1,4 +1,5 @@
 import '../services/api_service.dart' show VerificationApiException;
+import 'repeat_refusal.dart' show isRepeatRefusalError;
 import 'session_declined.dart' show isSessionDeclinedError;
 
 // ─── A cancelled session ─────────────────────────────────────────────────────
@@ -50,11 +51,14 @@ String? sessionCancelledMessageFor(Object? error) => isSessionCancelledError(err
 ///
 /// Starting a session is best-effort: an outage, a timeout or any other
 /// refusal leaves the flow running, because verifying is never conditional on
-/// a session existing. A cancelled or declined session is the exception: the
-/// applicant must not be walked into captures the server will refuse
-/// (config/session_declined.dart).
+/// a session existing. A cancelled or declined session, and a refused repeat,
+/// are the exceptions: the applicant must not be walked into captures the
+/// server will refuse (config/session_declined.dart,
+/// config/repeat_refusal.dart).
 bool sessionStartStopsFlow(Object? error) =>
-    isSessionCancelledError(error) || isSessionDeclinedError(error);
+    isSessionCancelledError(error) ||
+    isSessionDeclinedError(error) ||
+    isRepeatRefusalError(error);
 
 /// Whether a `/status` value is the cancelled state (terminal: the wait ends).
 bool isCancelledStatus(String? status) => status == kCancelledStatus;

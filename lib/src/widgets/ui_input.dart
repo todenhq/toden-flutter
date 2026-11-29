@@ -103,13 +103,14 @@ class _UiInputState extends State<UiInput> {
     final fieldStyle = widget.fontSize != null
         ? text.input.copyWith(fontSize: widget.fontSize)
         : text.input;
-    // The standard field is 48px = 22px of text + 13px padding either side;
-    // a height override keeps the text centred by taking the difference off
-    // the vertical padding.
+    // The standard field is 48px, the select's (ui_select.dart): the
+    // decorator lays the text out in a 24px line, so 12px either side. A
+    // height override keeps the text centred by taking the difference off the
+    // vertical padding.
     final verticalPad = widget.height != null
         ? ((widget.height! - (widget.fontSize ?? 16) * 1.375) / 2)
-            .clamp(4.0, 13.0)
-        : 13.0;
+            .clamp(4.0, 12.0)
+        : 12.0;
 
     Widget? suffixIcon;
     if (widget.obscureText) {
@@ -199,12 +200,19 @@ class _UiInputState extends State<UiInput> {
         disabledBorder: _border(colors.gray300),
         // Sizing — use contentPadding to achieve 48px height for single-line
         // (or the caller's height override, e.g. the 40px results filter)
+        // 3px short of the select's 16: an outlined decorator insets its text
+        // a further 4px, and the select's own 1px border puts its text at 17.
+        // Measured, so the input's text starts where the select's does
+        // beside it (user report 2026-11-28: the bank step's two fields
+        // started their text at different places).
         contentPadding: EdgeInsets.symmetric(
-          horizontal: UiSpacing.md,
+          horizontal: UiSpacing.md - 3,
           vertical: verticalPad,
         ),
         filled: true,
-        fillColor: colors.backgroundSecondary,
+        // The page's own colour, as the select beside it and the web and RN
+        // inputs are; the grey fill made a field look disabled next to them.
+        fillColor: colors.background,
         // Counter hidden — maxLength enforced silently
         counterText: '',
         // Dense only under a height override, so the tighter padding is

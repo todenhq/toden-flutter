@@ -11,7 +11,6 @@ import '../config/trust_attribution.dart';
 import 'powered_by.dart';
 import 'step_header.dart';
 import 'icons/icons.dart';
-import '../utils/journey_client.dart' show recordFlowClosed;
 
 // ─── Bottom sheet container ───────────────────────────────────────────────────
 //
@@ -36,11 +35,24 @@ class VerificationBottomSheet extends StatelessWidget {
   /// Called when the back arrow is tapped. Null hides the arrow.
   final VoidCallback? onBack;
 
-  /// Called when the sheet is closed/popped.
+  /// Told once when the flow closes: every close pops the sheet's route, and
+  /// the pop lands in the PopScope's didPop branch, which alone calls this.
+  /// The X calls it itself only where there is no route to pop (the widget
+  /// embedded at the root of an app).
   final VoidCallback? onClose;
 
   /// When false the sheet cannot be dismissed by dragging or back gesture.
   final bool canDismiss;
+
+  /// "Leave verification?" (widgets/leave_confirm_sheet.dart): asked before
+  /// the X, the drag down, or the system back from the first step closes the
+  /// flow; true is Leave. Null closes at once (nothing to ask on the screen on
+  /// show: config/leave_confirm.dart).
+  final Future<bool> Function(BuildContext context)? confirmLeave;
+
+  /// The iOS sheet's drag down closes it. The route's own drag would pop it
+  /// past any question, so the sheet carries its own (SheetDragToClose).
+  final bool dragToClose;
 
   /// True on Android — hides the drag handle and removes rounded corners.
   final bool isFullScreen;
@@ -126,6 +138,8 @@ class VerificationBottomSheet extends StatelessWidget {
     this.onBack,
     this.onClose,
     this.canDismiss = true,
+    this.confirmLeave,
+    this.dragToClose = false,
     this.isFullScreen = false,
     this.progressStyle = VerificationProgressStyle.bar,
     this.isDark = false,
@@ -157,18 +171,25 @@ class VerificationBottomSheet extends StatelessWidget {
     // step we intercept (canPop: false) and route the gesture into onBack
     // (previousStep). On the terminal / close-disabled step onBack is null and
     // canPop is false, so the gesture is swallowed — the flow can't be dismissed.
-    // The explicit close (X) button force-pops past this, below.
-    final bool canSystemClose = onBack == null && canDismiss;
+    // The explicit close (X) button force-pops past this, below. Where closing
+    // asks "Leave verification?" first ([confirmLeave]), the first step keeps
+    // canPop false too and pops only on Leave, which lands in the didPop branch
+    // exactly as the system's own pop did.
+    final bool canSystemClose =
+        onBack == null && canDismiss && confirmLeave == null;
 
     return PopScope(
       canPop: canSystemClose,
-      onPopInvokedWithResult: (didPop, _) {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) {
-          recordFlowClosed();
           onClose?.call();
           return;
         }
-        onBack?.call();
+        if (onBack != null) {
+          onBack!();
+          return;
+        }
+        if (canDismiss && confirmLeave != null) await _askThenPop(context);
       },
       // iOS's numeric keypad has NO done/return key, so a money or number
       // field could summon a keyboard the user had no way to put away again.
@@ -177,7 +198,11 @@ class VerificationBottomSheet extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-        child: Container(
+        child: SheetDragToClose(
+          onClose: dragToClose && !isFullScreen
+              ? () => _dragClose(context)
+              : null,
+          child: Container(
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
             color: colors.background,
@@ -254,11 +279,20 @@ class VerificationBottomSheet extends StatelessWidget {
                               // Explicit close: force-pop past the step-back
                               // PopScope (canPop is false on mid-flow steps, so
                               // maybePop would be swallowed there).
-                              onTap: () {
-                                recordFlowClosed();
-                                onClose?.call();
+                              // Mid-flow it asks "Leave verification?" first.
+                              // The pop tells the host, in the didPop
+                              // branch above: telling it here as well made
+                              // every close twice.
+                              onTap: () async {
+                                final ask = confirmLeave;
+                                if (ask != null && !await ask(context)) return;
+                                if (!context.mounted) return;
                                 final nav = Navigator.of(context);
-                                if (nav.canPop()) nav.pop();
+                                if (nav.canPop()) {
+                                  nav.pop();
+                                } else {
+                                  onClose?.call();
+                                }
                               },
                             ),
                         ],
@@ -381,6 +415,96 @@ class VerificationBottomSheet extends StatelessWidget {
             ],
           ),
         ),
+        ),
+      ),
+    );
+  }
+
+  /// Asks "Leave verification?" and, on Leave, pops the flow: the pop lands in
+  /// the PopScope's didPop branch, which tells the host as a system pop did.
+  Future<void> _askThenPop(BuildContext context) async {
+    final ask = confirmLeave;
+    if (ask == null || !await ask(context) || !context.mounted) return;
+    Navigator.of(context).pop();
+  }
+
+  /// The drag down closes the sheet, asking first where the flow says so.
+  Future<void> _dragClose(BuildContext context) async {
+    if (confirmLeave != null) return _askThenPop(context);
+    Navigator.of(context).pop();
+  }
+}
+
+// ─── Drag down to close ───────────────────────────────────────────────────────
+//
+// The iOS sheet follows a downward drag and, released far or fast enough,
+// closes. The modal route's own drag pops the route outright, past PopScope,
+// so it could never ask "Leave verification?": the route is shown with its
+// drag off and the sheet carries this one instead. Drags the body's scroll
+// view claims stay the body's, as they were with the route's drag.
+//
+// Released past the threshold it calls [onClose] and springs back: a flow
+// that closes at once slides away with the route from there, and one that
+// asks first is back in place under the question. Null [onClose] is no drag.
+
+class SheetDragToClose extends StatefulWidget {
+  const SheetDragToClose(
+      {super.key, required this.onClose, required this.child});
+
+  final VoidCallback? onClose;
+  final Widget child;
+
+  /// How far down a release closes, and how fast a flick must be (the
+  /// route's own fling speed).
+  static const double closeDistance = 120;
+  static const double closeVelocity = 700;
+
+  @override
+  State<SheetDragToClose> createState() => _SheetDragToCloseState();
+}
+
+class _SheetDragToCloseState extends State<SheetDragToClose>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _offset;
+
+  static const _springBack = Duration(milliseconds: 220);
+
+  @override
+  void initState() {
+    super.initState();
+    _offset = AnimationController.unbounded(vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _update(DragUpdateDetails details) {
+    _offset.value =
+        (_offset.value + details.delta.dy).clamp(0.0, double.infinity);
+  }
+
+  void _end(DragEndDetails details) {
+    final closes = _offset.value > SheetDragToClose.closeDistance ||
+        details.velocity.pixelsPerSecond.dy > SheetDragToClose.closeVelocity;
+    _offset.animateTo(0, duration: _springBack, curve: Curves.easeOutCubic);
+    if (closes) widget.onClose?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onClose == null) return widget.child;
+    return GestureDetector(
+      onVerticalDragUpdate: _update,
+      onVerticalDragEnd: _end,
+      onVerticalDragCancel: () => _offset.animateTo(0, duration: _springBack),
+      child: AnimatedBuilder(
+        animation: _offset,
+        builder: (context, child) =>
+            Transform.translate(offset: Offset(0, _offset.value), child: child),
+        child: widget.child,
       ),
     );
   }
@@ -736,6 +860,9 @@ class _DragHandle extends StatelessWidget {
   }
 }
 
+/// The flow's own close (the header X), so a test can find it.
+const Key kFlowCloseKey = Key('flow-close');
+
 class _CloseButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool isDark;
@@ -747,19 +874,27 @@ class _CloseButton extends StatelessWidget {
     final colors = context.myazaColors;
     final enabled = onTap != null;
 
-    return _PressScale(
+    // Named for a screen reader, which otherwise met an unlabelled icon.
+    return Semantics(
+      key: kFlowCloseKey,
+      button: true,
+      label: 'Close',
       onTap: onTap,
-      // Borderless ghost icon with a generous, transparent tap target.
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: Center(
-          child: UiIcon(
-            UiIcons.x,
-            size: 20,
-            color: enabled
-                ? colors.textDark.withValues(alpha: 0.8)
-                : colors.textMuted,
+      excludeSemantics: true,
+      child: _PressScale(
+        onTap: onTap,
+        // Borderless ghost icon with a generous, transparent tap target.
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: UiIcon(
+              UiIcons.x,
+              size: 20,
+              color: enabled
+                  ? colors.textDark.withValues(alpha: 0.8)
+                  : colors.textMuted,
+            ),
           ),
         ),
       ),

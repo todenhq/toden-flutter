@@ -103,13 +103,20 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
   /// going back cannot help.
   VerificationStep? _recoverTo;
 
+  /// The refusal Go back answers: its code and the capture it named, so a
+  /// refused document photo is retaken rather than reopened on its review.
+  ({String code, String? mediaKey, RefusedIdCheck? idCheck})? _refusal;
+
   bool _kicked = false;
-  late final BackgroundAskController _background =
-      BackgroundAskController(ref.read(verificationConfigProvider));
+
+  /// Made as the screen mounts: made lazily, a refusal never touched it, and
+  /// [dispose] then made it with a ref that was already gone, which throws.
+  late final BackgroundAskController _background;
 
   @override
   void initState() {
     super.initState();
+    _background = BackgroundAskController(ref.read(verificationConfigProvider));
     WidgetsBinding.instance.addPostFrameCallback((_) => _submit());
   }
 
@@ -192,10 +199,12 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
       });
     } on VerificationApiException catch (e) {
       if (!mounted) return;
-      // An organisation cancelled this verification, or the server declined
-      // it: no Try again, no Go back. The flow swaps to the dedicated screen,
-      // which reports `session_cancelled` / `session_declined` to onError once
-      // (config/session_cancelled.dart, config/session_declined.dart).
+      // An organisation cancelled this verification, the server declined it,
+      // or the workflow refuses a repeat: no Try again, no Go back. The flow
+      // swaps to the dedicated screen, which reports `session_cancelled` /
+      // `session_declined` / `already_verified` / `verification_pending` to
+      // onError once (config/session_cancelled.dart,
+      // config/session_declined.dart, config/repeat_refusal.dart).
       if (ref.read(kYCNotifierProvider.notifier).endOnSessionRefusal(e)) return;
       // The saved address could not be used (grant spent or expired, or its
       // presence verdict too old): the offer comes back over the address step
@@ -216,17 +225,19 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
       }
       // Retries (if any) are exhausted — surface a typed error.
       final error = mapToVerificationError(e, context: ErrorContext.verify);
-      final mediaKey = e.details?['mediaKey'];
+      final details = e.details?['mediaKey'];
+      final mediaKey = details is String ? details : null;
       final recoverTo = recoveryStepFor(
         e.error,
         buildStepOrder(ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider)),
-        mediaKey: mediaKey is String ? mediaKey : null,
+        mediaKey: mediaKey,
       );
       setState(() {
         _status = _SubmitStatus.error;
         _error = error;
         _retryInfo = null;
         _recoverTo = recoverTo;
+        _refusal = (code: e.error, mediaKey: mediaKey, idCheck: refusedIdCheckOf(e.details));
       });
       widget.onError?.call(error);
     } catch (_) {
@@ -332,7 +343,12 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
                         _error!.code == 'upload_failed' ||
                         _error!.code == 'network_error'
                     ? null
-                    : () => ref.read(kYCNotifierProvider.notifier).goToStep(_recoverTo!),
+                    : () => ref.read(kYCNotifierProvider.notifier).goBackAfterRefusal(
+                          _recoverTo!,
+                          error: _refusal?.code,
+                          mediaKey: _refusal?.mediaKey,
+                          idCheck: _refusal?.idCheck,
+                        ),
               )
             : config.waitsForResultOption
                 ? SubmittedResultView(

@@ -122,6 +122,8 @@ String livenessFailureDetail(String? error, {bool multipleFaces = false}) {
 
 /// A document photo the capture check sent back, as the journey names it.
 String captureRejectionDetail(CaptureProblemKind kind) => switch (kind) {
+      // The journey's closed vocabulary has no country of its own.
+      CaptureProblemKind.wrongCountry => 'other',
       CaptureProblemKind.notComplete => 'cut_off',
       CaptureProblemKind.noFace => 'other',
       CaptureProblemKind.noBarcode => 'other',

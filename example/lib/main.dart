@@ -50,10 +50,35 @@ class ExampleApp extends StatelessWidget {
   }
 }
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  // Seeded from the --dart-define values, editable on the phone: the same
+  // User ID twice is the same person (a workflow refusing repeats then shows
+  // "You're already verified"), and the name is compared with the ID's.
+  final _userId = TextEditingController(text: kUserId);
+  final _firstName = TextEditingController(text: kFirstName);
+  final _lastName = TextEditingController(text: kLastName);
+
+  @override
+  void dispose() {
+    _userId.dispose();
+    _firstName.dispose();
+    _lastName.dispose();
+    super.dispose();
+  }
+
   void _startVerification(BuildContext context) {
+    FocusScope.of(context).unfocus();
+    final userId = _userId.text.trim().isEmpty ? kUserId : _userId.text.trim();
+    final firstName = _firstName.text.trim();
+    final lastName = _lastName.text.trim();
+    final hasUserData = kUserEmail != '' || firstName.isNotEmpty || lastName.isNotEmpty;
     // On-device liveness ships inside the SDK and is on by default — no setup
     // needed. The flow uploads media and submits, then returns immediately;
     // the verification result is delivered asynchronously via webhook.
@@ -65,11 +90,11 @@ class HomeScreen extends StatelessWidget {
         apiKey: kApiKey,
         devUrl: kDevServer.isEmpty ? null : kDevServer,
         workflowId: kWorkflowId.isEmpty ? null : kWorkflowId,
-        userId: kUserId,
-        userData: kHasUserData
-            ? const UserData(
-                firstName: kFirstName == '' ? null : kFirstName,
-                lastName: kLastName == '' ? null : kLastName,
+        userId: userId,
+        userData: hasUserData
+            ? UserData(
+                firstName: firstName.isEmpty ? null : firstName,
+                lastName: lastName.isEmpty ? null : lastName,
                 email: kUserEmail == '' ? null : kUserEmail,
               )
             : null,
@@ -88,7 +113,7 @@ class HomeScreen extends StatelessWidget {
           companyName: 'Toden',
           theme: VerificationThemeMode.light,
         ),
-        metadata: const {'userId': kUserId},
+        metadata: {'userId': userId},
       ),
       onSubmit: (VerificationSubmission submission) {
         // Fires once the server accepts the submission. `status` is always
@@ -97,22 +122,56 @@ class HomeScreen extends StatelessWidget {
         debugPrint('Submitted: ${submission.verificationId}');
       },
       onError: (VerificationError error) {
-        // Technical errors only (network / invalid key / insufficient credits /
-        // upload). Verification *failures* never come through here.
+        // Technical errors, and a run that ends on its own screen (a cancelled
+        // or declined session, or a refused repeat). Verification *failures*
+        // never come through here.
         debugPrint('Error (${error.code}): ${error.message}');
       },
       onClose: () => debugPrint('KYC closed'),
     );
   }
 
+  Widget _field(TextEditingController controller, String label, {String? hint, bool name = false}) {
+    return TextField(
+      controller: controller,
+      autocorrect: false,
+      textCapitalization: name ? TextCapitalization.words : TextCapitalization.none,
+      textInputAction: TextInputAction.done,
+      decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.black54);
     return Scaffold(
       appBar: AppBar(title: const Text('Toden Example')),
-      body: Center(
-        child: FilledButton(
-          onPressed: () => _startVerification(context),
-          child: const Text('Verify Identity'),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            _field(_userId, 'User ID', hint: kUserId),
+            const SizedBox(height: 6),
+            Text('Sent as userId. The same ID twice is the same person.', style: muted),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(child: _field(_firstName, 'First name', hint: 'Jane', name: true)),
+                const SizedBox(width: 12),
+                Expanded(child: _field(_lastName, 'Last name', hint: 'Doe', name: true)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text('Sent as userData and compared with the name on the document. Leave both empty to send no name.', style: muted),
+            const SizedBox(height: 28),
+            SizedBox(
+              height: 52,
+              child: FilledButton(
+                onPressed: () => _startVerification(context),
+                child: const Text('Verify Identity'),
+              ),
+            ),
+          ],
         ),
       ),
     );

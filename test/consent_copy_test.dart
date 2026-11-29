@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/toden_flutter.dart';
 import 'package:toden_flutter/src/config/theme.dart';
+import 'package:toden_flutter/src/config/bank_account.dart';
+import 'package:toden_flutter/src/config/multi_id.dart';
 import 'package:toden_flutter/src/i18n/translate.dart';
 import 'package:toden_flutter/src/providers/verification_provider.dart';
 import 'package:toden_flutter/src/providers/verification_state.dart'
@@ -134,5 +136,17 @@ void main() {
     // No numbering or counts.
     expect(find.text('1'), findsNothing);
     expect(find.text('Continue'), findsOneWidget);
+  });
+
+  test('lists the bank account where the workflow asks for one, and not otherwise', () {
+    List<String> labels(VerificationConfig c, {bool business = false}) =>
+        [for (final s in consentProcessSteps(c, isBusiness: business, scope: null, t: defaultTextFn)) s.label];
+    final withBank = _config().copyWith(bankAccount: const WorkflowBankAccountConfig(enabled: true));
+    expect(labels(withBank), contains('Confirm your bank account'));
+    expect(labels(withBank, business: true), contains("Confirm the business's bank account"));
+    expect(labels(_config()), isNot(contains('Confirm your bank account')));
+    // A multi-ID flow asks for it once too.
+    final multi = withBank.copyWith(multiId: const MultiIdConfig(count: 2, minPassed: 2));
+    expect(labels(multi), contains('Confirm your bank account'));
   });
 }

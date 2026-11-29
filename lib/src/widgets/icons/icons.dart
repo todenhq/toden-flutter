@@ -34,6 +34,8 @@ class UiIcons {
   static const UiIconData cameraOff = HugeIcons.strokeRoundedCameraOff01;
   static const UiIconData check = HugeIcons.strokeRoundedCheck;
   static const UiIconData chevronDown = HugeIcons.strokeRoundedChevronDown;
+  /// A select's closed field, as the web SDK's (Hugeicons ArrowUpDown, its ChevronsUpDown).
+  static const UiIconData chevronsUpDown = HugeIcons.strokeRoundedArrowUpDown;
   static const UiIconData chevronRight = HugeIcons.strokeRoundedChevronRight;
   static const UiIconData circle = HugeIcons.strokeRoundedCircle;
   static const UiIconData circleAlert = HugeIcons.strokeRoundedAlertCircle;

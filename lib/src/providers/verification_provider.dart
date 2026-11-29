@@ -1,3 +1,5 @@
+import '../config/bank_account.dart';
+import 'bank_account_submission.dart';
 import 'dart:convert';
 import '../config/scope.dart';
 import 'dart:async';
@@ -12,6 +14,7 @@ import '../config/address_collection.dart';
 import '../config/business.dart';
 import '../config/business_application.dart';
 import '../config/business_document_groups.dart';
+import '../config/document_capture_preview.dart';
 import '../config/document_people.dart';
 import '../config/document_people_sources.dart';
 import '../config/country_id_types.dart';
@@ -20,6 +23,7 @@ import '../config/id_types.dart';
 import '../config/verification_config.dart';
 import '../presence/presence_auto_report.dart';
 import '../config/selfie_upload_wait.dart';
+import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
 import '../i18n/text_scope.dart' show textFnFor;
@@ -52,6 +56,7 @@ import 'resubmit_kept_id.dart';
 import 'step_order.dart';
 import 'step_resubmit.dart' show carriesIdEvidence;
 import '../config/multi_id.dart';
+import '../config/submit_recovery.dart' show RefusedIdCheck;
 import '../config/resumed_application.dart';
 
 part 'verification_provider.g.dart';
@@ -389,7 +394,9 @@ class VerificationNotifier extends _$VerificationNotifier {
       count: cfg.count,
       minPassed: cfg.minPassed,
       index: index,
-      last: index >= cfg.count - 1,
+      // A slot reopened by Go back is the last to commit when the IDs after
+      // it are held, committed, behind it.
+      last: index + state.multiIdHeldSlots.length >= cfg.count - 1,
       picked: picked,
       safeOptions:
           index < cfg.count ? multiIdSafeOptions(options, index, picked) : const [],
@@ -412,24 +419,21 @@ class VerificationNotifier extends _$VerificationNotifier {
       documentFrontVideo: media.documentFrontVideo,
       documentBackVideo: media.documentBackVideo,
       chipData: state.nfcChipData,
+      // The review travels with its ID; clearing the picked ID below drops
+      // the working copy, so the next ID opens on its own camera.
+      preview: state.documentPreview,
     );
     state = state.copyWith(
-      multiIdSlots: [...state.multiIdSlots, slot],
-      multiIdSlotIndex: state.multiIdSlotIndex + 1,
+      // A reopened ID goes back in front of the IDs held behind it.
+      multiIdSlots: [...state.multiIdSlots, slot, ...state.multiIdHeldSlots],
+      multiIdHeldSlots: const [],
+      multiIdSlotIndex: state.multiIdSlotIndex + 1 + state.multiIdHeldSlots.length,
       clearSelectedIdType: true,
-      // Rebuilt rather than copyWith'd: copyWith cannot CLEAR a document id,
-      // and carrying the last check's document into the next one would file it
-      // against the wrong ID. The selfie and its video are run-level and kept.
-      // Rebuilt rather than copyWith'd: copyWith cannot CLEAR an id, and
-      // carrying this check's document or its recording into the next one
-      // would file them against the wrong ID. The selfie and its liveness
-      // video are run-level and kept.
-      mediaIds: VerificationMediaIds(
-        selfie: media.selfie,
-        livenessVideo: media.livenessVideo,
-        livenessDepth: media.livenessDepth,
-        proofOfAddress: media.proofOfAddress,
-      ),
+      // The document goes with its slot: carrying this check's photo or its
+      // recording into the next one would file them against the wrong ID.
+      // The run-level uploads stay (the entrance photo was dropped here, so
+      // Back into an ID from after the address step lost it).
+      mediaIds: media.withDocument(),
       documentScanPhase: 'front',
       docReviewPhase: 'camera',
       // The chip belongs to the check just committed; the next reads its own.
@@ -439,9 +443,18 @@ class VerificationNotifier extends _$VerificationNotifier {
   }
 
   /// Steps BACK into the previous check, restoring what it captured.
+  /// Stepping back past a reopened ID walks the IDs after it again, so the
+  /// held ones are dropped.
   void uncommitMultiIdSlot() {
     if (state.multiIdSlots.isEmpty) return;
-    final last = state.multiIdSlots.last;
+    _reopenMultiIdSlot(state.multiIdSlots.length - 1, held: const []);
+  }
+
+  /// Pulls the committed check at [index] back into the working capture with
+  /// what it captured. The checks before it stay committed; [held] are kept,
+  /// committed, behind it until it is committed again.
+  void _reopenMultiIdSlot(int index, {required List<MultiIdSlot> held}) {
+    final last = state.multiIdSlots[index];
     final row = state.serverConfig.idTypes
         .cast<SdkConfigIdType?>()
         .firstWhere((r) => r?.idType == last.idType, orElse: () => null);
@@ -454,18 +467,29 @@ class VerificationNotifier extends _$VerificationNotifier {
       supportsNfc: row?.supportsNfc,
     );
     state = state.copyWith(
-      multiIdSlots:
-          state.multiIdSlots.sublist(0, state.multiIdSlots.length - 1),
-      multiIdSlotIndex: (state.multiIdSlots.length - 1).clamp(0, 3),
+      multiIdSlots: state.multiIdSlots.sublist(0, index),
+      multiIdHeldSlots: held,
+      multiIdSlotIndex: index.clamp(0, 3),
       selectedIdType: def,
       idNumber: last.idNumber,
-      mediaIds: state.mediaIds.copyWith(
-        documentFront: last.documentFront,
-        documentBack: last.documentBack,
-        documentFrontVideo: last.documentFrontVideo,
-        documentBackVideo: last.documentBackVideo,
+      // Exactly this ID's documents, a side it has none of cleared: the
+      // working capture may still hold the next ID's (Back from its capture
+      // to its picker keeps them), and laying these over it left that ID's
+      // back on a front-only ID, submitted with it once confirmed again.
+      mediaIds: state.mediaIds.withDocument(
+        front: last.documentFront,
+        back: last.documentBack,
+        frontVideo: last.documentFrontVideo,
+        backVideo: last.documentBackVideo,
       ),
+      // Same for the chip: one this ID never read is cleared, not kept.
       nfcChipData: last.chipData,
+      clearNfcChipData: last.chipData == null,
+      // Its review comes back with it, so the capture reopens on the photos
+      // it took rather than on the camera.
+      documentPreview: last.preview,
+      clearDocumentPreview: last.preview == null,
+      docReviewPhase: last.preview != null ? 'review' : 'camera',
       currentStep: def.requiresDocumentCapture
           ? VerificationStep.documentCapture
           : VerificationStep.idInput,
@@ -484,9 +508,34 @@ class VerificationNotifier extends _$VerificationNotifier {
     }
     final order = buildStepOrder(_config, state);
     final idx = order.indexOf(state.currentStep);
+    if (idx <= 0) return;
+    final prev = order[idx - 1];
+    // Multi-ID: every ID was committed on the way out of its capture, which
+    // cleared it, so the capture screen behind this step has no ID to show.
+    // Back reopens the last ID with what it captured instead.
+    if (_idEvidenceSteps.contains(prev) &&
+        state.selectedIdType == null &&
+        state.multiIdSlots.isNotEmpty) {
+      _reopenLastIdBefore(state.currentStep);
+      return;
+    }
     // A finished liveness step is landed on like any other: it opens on its
     // "already taken" screen (LivenessScreen), never on the camera again.
-    if (idx > 0) _moveToStep(order[idx - 1]);
+    _moveToStep(prev);
+  }
+
+  /// Back from [from] into the last committed ID: its check is uncommitted,
+  /// then the order as that ID shapes it (number screen, photo, chip read)
+  /// picks the screen right behind [from]. Mirrors the web SDK's
+  /// lib/capture-back.ts and the React Native SDK's store/multi-id-back.ts.
+  void _reopenLastIdBefore(VerificationStep from) {
+    // The selfie camera raises the immersive flag; the capture must not
+    // inherit it.
+    state = state.copyWith(immersiveCapture: false);
+    uncommitMultiIdSlot();
+    final order = buildStepOrder(_config, state);
+    final at = order.indexOf(from);
+    if (at > 0 && _idEvidenceSteps.contains(order[at - 1])) _moveToStep(order[at - 1]);
   }
 
   // ── Setters ────────────────────────────────────────────────────────────────
@@ -499,6 +548,7 @@ class VerificationNotifier extends _$VerificationNotifier {
       selectedCountry: country,
       countryAutoPicked: false,
       clearSelectedIdType: true,
+      multiIdHeldSlots: const [],
       documentScanPhase: 'front',
       docReviewPhase: 'camera',
     );
@@ -515,12 +565,35 @@ class VerificationNotifier extends _$VerificationNotifier {
   }
 
   void setIdType(IdTypeConfig idType) {
+    // Another ID's photos, recordings, chip read and number are not this
+    // one's. A new capture drops them before it uploads, but a number-only ID
+    // uploads nothing, so picked in place of a photographed one it was
+    // committed (and submitted) with that document; and a document ID picked
+    // after a number-only one carried its number. The same ID picked again
+    // keeps them. A different ID for a reopened check can change what the
+    // checks after it may be, so they are walked again.
+    final changed = state.selectedIdType?.key != idType.key;
     state = state.copyWith(
       selectedIdType: idType,
+      mediaIds: changed ? state.mediaIds.withDocument() : null,
+      clearNfcChipData: changed,
+      clearIdNumber: changed,
+      multiIdHeldSlots: changed ? const [] : null,
+      // A kept review is of the ID it was taken for; another ID is captured
+      // afresh.
+      clearDocumentPreview: state.documentPreview?.idType != idType.key,
       // Clear any previously captured document state when switching ID type
       documentScanPhase: 'front',
       docReviewPhase: 'camera',
     );
+  }
+
+  /// Called by DocumentCaptureScreen as it leaves with a finished capture: on
+  /// a multi-ID flow its review is kept so Back into this ID reopens on it
+  /// (see [DocumentCapturePreview]). A single-ID run keeps nothing, as before.
+  void keepDocumentPreview(DocumentCapturePreview preview) {
+    if (multiIdPlan() == null) return;
+    state = state.copyWith(documentPreview: preview);
   }
 
   /// Called by DocumentCaptureScreen to keep the parent step header in sync.
@@ -674,25 +747,15 @@ class VerificationNotifier extends _$VerificationNotifier {
     state = state.copyWith(selfieUpload: upload);
   }
 
-  /// Convenience for DocumentCaptureScreen: also advances [documentScanPhase]
-  /// based on whether the selected ID type requires both sides.
   /// Drops the document's photos and recordings before a capture is uploaded,
   /// so each side submits only what that capture produced
-  /// (config/document_recordings.dart). Rebuilt rather than copyWith'd:
-  /// copyWith cannot clear an id.
+  /// (config/document_recordings.dart).
   void clearDocumentMedia() {
-    final media = state.mediaIds;
-    state = state.copyWith(
-      mediaIds: VerificationMediaIds(
-        selfie: media.selfie,
-        livenessVideo: media.livenessVideo,
-        livenessDepth: media.livenessDepth,
-        proofOfAddress: media.proofOfAddress,
-        addressPhoto: media.addressPhoto,
-      ),
-    );
+    state = state.copyWith(mediaIds: state.mediaIds.withDocument());
   }
 
+  /// Convenience for DocumentCaptureScreen: also advances [documentScanPhase]
+  /// based on whether the selected ID type requires both sides.
   void setDocumentMediaId(String mediaId, {required String side}) {
     if (side == 'front') {
       final needsBack =
@@ -717,6 +780,11 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// companion key). Submitted under `questionnaire` on /verify.
   void setQuestionnaireAnswers(Map<String, dynamic> answers) {
     state = state.copyWith(questionnaireAnswers: answers);
+  }
+
+  /// The bank account step's entry; null to clear it (an optional step skipped).
+  void setBankAccount(BankAccountEntry? entry) {
+    state = entry == null ? state.copyWith(clearBankAccount: true) : state.copyWith(bankAccount: entry);
   }
 
   /// Stores a contact-verification proof (email or phone OTP token +
@@ -752,6 +820,74 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// to a contact step, and by that step to return to `submitted`).
   void goToStep(VerificationStep step) {
     if (state.currentStep != step) _moveToStep(step);
+  }
+
+  /// The media keys of the ID document, as an `invalid_media` refusal names
+  /// them.
+  static const Set<String> _documentMediaKeys = {
+    'documentFront',
+    'documentBack',
+    'documentFrontVideo',
+    'documentBackVideo',
+  };
+
+  /// Go back from a refused submission to [step], the step that owns the
+  /// refusal (config/submit_recovery.dart). [error] is the refusal's code,
+  /// [mediaKey] the capture it named, if any, and [idCheck] the ID that
+  /// capture belongs to on a multi-ID run, when the server names it.
+  ///
+  /// On a multi-ID run every ID was committed, so the ID's screen has no ID
+  /// to show. The ID the refusal names is reopened: the IDs before it stay
+  /// committed and the ones after it are held until it is committed again, so
+  /// Continue returns to the step after the IDs with every ID in order. A
+  /// refusal naming no ID (a server from before it named one) reopens the last
+  /// ID, as Back does. A refused document photo is then retaken, never
+  /// reopened on its review: Continue there moves on without uploading, which
+  /// would send the refused photo again. The refused side (or, when the server
+  /// named none, the review alone) is cleared.
+  void goBackAfterRefusal(
+    VerificationStep step, {
+    String? error,
+    String? mediaKey,
+    RefusedIdCheck? idCheck,
+  }) {
+    final slots = state.multiIdSlots;
+    if (_idEvidenceSteps.contains(step) && state.selectedIdType == null && slots.isNotEmpty) {
+      state = state.copyWith(immersiveCapture: false);
+      if (idCheck != null && idCheck.index < slots.length) {
+        _reopenMultiIdSlot(idCheck.index, held: slots.sublist(idCheck.index + 1));
+      } else {
+        uncommitMultiIdSlot();
+      }
+    } else {
+      goToStep(step);
+    }
+    final documentRefused = error == 'invalid_media' &&
+        (mediaKey == null || idCheck != null || _documentMediaKeys.contains(mediaKey));
+    if (!documentRefused) return;
+    final media = state.mediaIds;
+    final side = idCheck?.side ??
+        switch (mediaKey) {
+          'documentFront' || 'documentFrontVideo' => 'front',
+          'documentBack' || 'documentBackVideo' => 'back',
+          _ => null,
+        };
+    state = state.copyWith(
+      mediaIds: switch (side) {
+        'front' => media.withDocument(
+            back: media.documentBack,
+            backVideo: media.documentBackVideo,
+          ),
+        'back' => media.withDocument(
+            front: media.documentFront,
+            frontVideo: media.documentFrontVideo,
+          ),
+        _ => null,
+      },
+      clearDocumentPreview: true,
+      docReviewPhase: 'camera',
+      documentScanPhase: 'front',
+    );
   }
 
   /// Stores the liveness step's capture-integrity claim (mode + flash result).
@@ -1256,6 +1392,9 @@ class VerificationNotifier extends _$VerificationNotifier {
       questionnaire: state.questionnaireAnswers.isNotEmpty
           ? state.questionnaireAnswers
           : null,
+      // The bank account step: sent only when the flow asked and the person
+      // named an account (an optional step skipped sends nothing).
+      bankAccount: bankAccountBlock(_config, state),
       deviceIntelligence: _config.deviceIntelligence,
       contact: (state.emailToken != null || state.phoneToken != null)
           ? VerifyContact(
@@ -1417,6 +1556,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   Future<VerificationSubmissionResult> submitAsync({
     void Function(int attempt, int total)? onRetry,
   }) async {
+    await _ensureSessionForSubmit();
     // The KYB application only: a scoped business workflow submits its
     // scope's marker like any scoped flow.
     if (isBusinessApplication(_config.subjectType, _config.scope)) {
@@ -1558,6 +1698,9 @@ class VerificationNotifier extends _$VerificationNotifier {
       questionnaire: state.questionnaireAnswers.isNotEmpty
           ? state.questionnaireAnswers
           : null,
+      // The bank account step: sent only when the flow asked and the person
+      // named an account (an optional step skipped sends nothing).
+      bankAccount: bankAccountBlock(_config, state),
       // The kind the applicant picked (the server recognises the document
       // within it). The document's country is its own: the applicant may not
       // live in the country that issued their ID.
@@ -1672,6 +1815,36 @@ class VerificationNotifier extends _$VerificationNotifier {
     }
   }
 
+  /// One more try at the attempt session before a submission names it.
+  ///
+  /// The session starts when the flow mounts and the flow carries on if that
+  /// fails (offline at mount, a server error), so a submission could go out
+  /// with no session: a business application that verifies its applicant is
+  /// then refused, at the very last step, with words about a session the
+  /// person never saw (user report 2026-11-28). This sets only the id: the
+  /// person's entries since mount are newer than any stored progress, so
+  /// nothing is restored. Where the flow cannot go on without one, a session
+  /// that still will not start is said plainly, before anything is sent.
+  Future<void> _ensureSessionForSubmit() async {
+    if (state.sessionId != null) return;
+    try {
+      final deviceRef = await FingerprintService.instance.persistentDeviceId();
+      final res = await _mintSession(deviceRef: deviceRef);
+      state = state.copyWith(sessionId: res.sessionId, sessionUrl: res.url);
+      return;
+    } catch (_) {
+      // Answered below, where the flow needs the session.
+    }
+    if (isBusinessApplication(_config.subjectType, _config.scope) &&
+        hasApplicantVerification(_config.business)) {
+      throw const VerificationApiException(
+        statusCode: 0,
+        error: 'session_unavailable',
+        message: 'We could not start your verification. Check your connection and try again.',
+      );
+    }
+  }
+
   Future<void> _startAttemptSession() async {
     try {
       // The device id is the anonymous-mount resume fallback: without a
@@ -1728,10 +1901,11 @@ class VerificationNotifier extends _$VerificationNotifier {
         );
       }
     } catch (e) {
-      // Resuming is a convenience; verifying is not conditional on it. The one
-      // refusals that DO stop the flow are a cancelled or declined session:
-      // the applicant must not be walked into captures the server will refuse
-      // (config/session_cancelled.dart, config/session_declined.dart).
+      // Resuming is a convenience; verifying is not conditional on it. The
+      // refusals that DO stop the flow are a cancelled or declined session
+      // and a refused repeat: the applicant must not be walked into captures
+      // the server will refuse (config/session_cancelled.dart,
+      // config/session_declined.dart, config/repeat_refusal.dart).
       if (sessionStartStopsFlow(e)) endOnSessionRefusal(e);
     }
   }
@@ -1744,7 +1918,12 @@ class VerificationNotifier extends _$VerificationNotifier {
   void markSessionCancelled([String? message]) {
     // A late refusal (a progress save answering after the flow closed) has
     // nobody left to show a screen to.
-    if (_disposed || state.sessionCancelledMessage != null) return;
+    // A run already ended on a refused repeat keeps that screen.
+    if (_disposed ||
+        state.sessionCancelledMessage != null ||
+        state.repeatRefusal != null) {
+      return;
+    }
     _progressTimer?.cancel();
     state = state.copyWith(sessionCancelledMessage: sessionCancelledText(message));
   }
@@ -1754,19 +1933,41 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// `session_declined` to onError once) and stops further progress saves.
   /// Idempotent like [markSessionCancelled]: the first words win.
   void markSessionDeclined(SessionDeclined declined) {
-    if (_disposed || state.sessionDeclined != null) return;
+    if (_disposed || state.sessionDeclined != null || state.repeatRefusal != null) return;
     _progressTimer?.cancel();
     state = state.copyWith(sessionDeclined: declined);
   }
 
+  /// The server refused a repeat for someone already verified on this
+  /// workflow, or still being checked (config/repeat_refusal.dart). Replaces
+  /// the whole flow with that screen (the widget reports `already_verified` /
+  /// `verification_pending` to onError once) and stops further progress
+  /// saves. The first end wins: a run already cancelled or declined is not
+  /// reworded, and a later refusal of any kind cannot reword this one.
+  void markRepeatRefused(RepeatRefusal refusal) {
+    if (_disposed ||
+        state.repeatRefusal != null ||
+        state.sessionCancelledMessage != null ||
+        state.sessionDeclined != null) {
+      return;
+    }
+    _progressTimer?.cancel();
+    state = state.copyWith(repeatRefusal: refusal);
+  }
+
   /// Ends the flow on a refusal no retry can fix: a cancelled or a declined
-  /// session. Returns whether [error] was one, so a caller stops there instead
-  /// of showing its own error. [channel] names the contact step the refusal
+  /// session, or a refused repeat. Returns whether [error] was one, so a
+  /// caller stops there instead of showing its own error. [channel] names the contact step the refusal
   /// came from; otherwise the step the applicant is on decides it.
   bool endOnSessionRefusal(Object? error, {String? channel}) {
     final cancelled = sessionCancelledMessageFor(error);
     if (cancelled != null) {
       markSessionCancelled(cancelled);
+      return true;
+    }
+    final repeat = repeatRefusalFrom(error);
+    if (repeat != null) {
+      markRepeatRefused(repeat);
       return true;
     }
     final declined = sessionDeclinedFor(
@@ -1780,12 +1981,17 @@ class VerificationNotifier extends _$VerificationNotifier {
   }
 
   /// The step after the address region in the REAL order, for a resume whose
-  /// flow no longer offers any address step. Questionnaire sits immediately
-  /// after the region when present; submission is the floor.
+  /// flow no longer offers any address step. The bank account step, then the
+  /// questionnaire, sit immediately after the region when present; submission
+  /// is the floor.
   VerificationStep? _addressExitFor(VerificationState state) {
     final order = buildStepOrder(_config, state);
     for (final step in order) {
-      if (step == VerificationStep.questionnaire || step == VerificationStep.submitted) return step;
+      if (step == VerificationStep.bankAccount ||
+          step == VerificationStep.questionnaire ||
+          step == VerificationStep.submitted) {
+        return step;
+      }
     }
     return null;
   }
@@ -1806,6 +2012,9 @@ class VerificationNotifier extends _$VerificationNotifier {
         sessionCancelledMessage: state.sessionCancelledMessage,
         // A decline is NOT kept: it ends that session only, and a new start
         // gets a fresh one (the server still refuses the old session).
+        // A refused repeat is the server's answer about this person on this
+        // workflow, so a fresh start would only meet it again: kept.
+        repeatRefusal: state.repeatRefusal,
       ),
     );
     StepLog.reset();
@@ -1834,7 +2043,8 @@ class VerificationNotifier extends _$VerificationNotifier {
   void _scheduleProgressSave(VerificationState next) {
     if (next.sessionId == null ||
         next.sessionCancelledMessage != null ||
-        next.sessionDeclined != null) {
+        next.sessionDeclined != null ||
+        next.repeatRefusal != null) {
       return;
     }
     _progressTimer?.cancel();
@@ -1852,7 +2062,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       final sessionId = s.sessionId;
       if (sessionId == null ||
           s.sessionCancelledMessage != null ||
-          s.sessionDeclined != null) {
+          s.sessionDeclined != null ||
+          s.repeatRefusal != null) {
         return;
       }
       _progressTimer?.cancel();
@@ -1870,8 +2081,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       if (fingerprint == _lastSavedProgress) return;
       _lastSavedProgress = fingerprint;
       // Losing a save costs some re-typing on a future resume, never anything
-      // now. A cancelled or declined session is the exception: the server
-      // refused it, so the flow stops on its screen rather than carrying on into
+      // now. A cancelled or declined session (or a refused repeat) is the
+      // exception: the server refused it, so the flow stops on its screen rather than carrying on into
       // a submission that can only be refused too.
       api.saveProgress(sessionId, payload).catchError((Object e) {
         endOnSessionRefusal(e);

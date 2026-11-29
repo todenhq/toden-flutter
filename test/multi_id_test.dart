@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toden_flutter/src/config/document_capture_preview.dart';
 import 'package:toden_flutter/src/config/multi_id.dart';
 
 // These rules MIRROR the server's lib/multi-id.ts. The server validates the
@@ -55,14 +58,19 @@ void main() {
   });
 
   group('MultiIdSlot.toWire', () {
-    test('strips the local capture paths kept for the back journey', () {
-      // A device file path must never reach the submission.
-      const slot = MultiIdSlot(
+    test('strips the capture review kept for the back journey', () {
+      // The review's photos and a device file path must never reach the
+      // submission.
+      final slot = MultiIdSlot(
         idType: 'nin',
         idNumber: '123',
         documentFront: 'med_1',
         documentFrontVideo: 'med_2',
-        documentFrontPath: '/data/user/0/tmp/front.jpg',
+        preview: DocumentCapturePreview(
+          idType: 'nin',
+          front: Uint8List.fromList([1, 2, 3]),
+          frontRecording: '/data/user/0/tmp/front.mp4',
+        ),
       );
       expect(slot.toWire(), {
         'idType': 'nin',

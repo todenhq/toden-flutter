@@ -59,6 +59,7 @@ import '../providers/camera_provider.dart';
 import '../providers/verification_provider.dart';
 import '../providers/verification_state.dart';
 import '../providers/step_order.dart' show effectiveCountry;
+import '../providers/leave_question_provider.dart';
 import '../providers/liveness_provider.dart';
 import '../services/api_service.dart';
 import '../services/image_service.dart';
@@ -842,6 +843,22 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     return seen != null && DateTime.now().difference(seen) <= within;
   }
 
+  /// "Leave verification?" is up (providers/leave_question_provider.dart):
+  /// the step's timed waits hold until it is answered.
+  bool get _pausedForQuestion =>
+      ref.read(livenessNotifierProvider.notifier).pausedForQuestion;
+
+  /// Holds while the question is up. True when it held, so a timed wait
+  /// starts again from now rather than counting the time spent on it.
+  Future<bool> _waitOutQuestion() async {
+    var held = false;
+    while (mounted && _pausedForQuestion) {
+      held = true;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    return held;
+  }
+
   /// Waits for a FRESH face detection (one that lands after this call), up to
   /// [timeout]. Returns false if none arrives.
   ///
@@ -852,9 +869,14 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   /// gone and detection reliable again — means the face must be there NOW, not
   /// merely have been there a moment ago.
   Future<bool> _awaitFreshFace(Duration timeout) async {
-    final since = DateTime.now();
-    final deadline = since.add(timeout);
+    var since = DateTime.now();
+    var deadline = since.add(timeout);
     while (mounted && DateTime.now().isBefore(deadline)) {
+      if (await _waitOutQuestion()) {
+        since = DateTime.now();
+        deadline = since.add(timeout);
+        continue;
+      }
       final seen = _lastFaceSeenAt;
       if (seen != null && seen.isAfter(since)) return true;
       await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -883,9 +905,16 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   Future<SelfieShutterCall?> _awaitSelfie() async {
     if (!_selfieRunActive) return SelfieShutterCall.fallback;
     final notifier = ref.read(livenessNotifierProvider.notifier);
-    final shutter = SelfieShutter(DateTime.now());
+    var shutter = SelfieShutter(DateTime.now());
     DateTime? fedAt;
     while (mounted) {
+      // The question is up: the shutter's wait (and its face-lost clock)
+      // starts again once it is answered.
+      if (await _waitOutQuestion()) {
+        shutter = SelfieShutter(DateTime.now());
+        fedAt = null;
+        continue;
+      }
       final now = DateTime.now();
       _selfieRun.sync(notifier.runGeneration);
       if (notifier.integrityBroken) {
@@ -965,9 +994,13 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   /// taken as it always was, since nobody may be trapped on the camera.
   Future<void> _awaitStraightFace() async {
     final watch = StraightWatch();
-    final started = DateTime.now();
+    var started = DateTime.now();
     DateTime? fedAt;
     while (mounted) {
+      if (await _waitOutQuestion()) {
+        started = DateTime.now();
+        continue;
+      }
       final now = DateTime.now();
       final waited = now.difference(started);
       if (waited >= kStraightTimeout) return;
@@ -1073,9 +1106,11 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     var retries = 0;
     var outcome = FlashOutcome.pass;
     try {
+      final notifier = ref.read(livenessNotifierProvider.notifier);
       while (true) {
         if (!mounted) return null;
         _flashSequenceRunning.value = true;
+        final pauses = notifier.questionPauses;
         // The flash is a step in the progress indicator; the provider cannot
         // see the sequence finish, so it is told (after the loop).
         _flashResult = await runFlashChallenge(
@@ -1095,11 +1130,27 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           // frame — a second face during the flash used to be ignored outright,
           // which made the one measurement that proves liveness the one moment
           // anybody could stand in shot.
+          // And the moment "Leave verification?" opens: a sequence the
+          // person stopped watching measures nothing.
           isActive: () =>
               mounted &&
-              !ref.read(livenessNotifierProvider.notifier).integrityBroken &&
+              !notifier.integrityBroken &&
+              !notifier.pausedForQuestion &&
               _faceRecentlyPresent(const Duration(milliseconds: 1500)),
         );
+        if (notifier.questionPauses != pauses) {
+          // Cut by the question: Keep going runs a fresh sequence from the
+          // start, not counted as a retry, unless the run started again.
+          _flashResult = null;
+          _flashColor.value = null;
+          _flashSequenceRunning.value = false;
+          await _waitOutQuestion();
+          if (!mounted) return null;
+          if (ref.read(livenessNotifierProvider).phase != LivenessPhase.capturing) {
+            return null;
+          }
+          continue;
+        }
         outcome = flashOutcome(
           result: _flashResult,
           mode: config.livenessMode,
@@ -1166,6 +1217,11 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     if (_recordsDuringGestures || _useNativeRecorder) {
       final outcome = await _runFlashChallenge();
       if (!mounted) return;
+      // The run started again while "Leave verification?" was up.
+      if (ref.read(livenessNotifierProvider).phase != LivenessPhase.capturing) {
+        _capturingHandled = false;
+        return;
+      }
       final broken = ref.read(livenessNotifierProvider.notifier).integrityBroken;
       if (!broken && _stopAfterFlash(outcome)) return;
     }
@@ -1315,13 +1371,22 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       if (flashes) {
         final outcome = await _runFlashChallenge();
         if (!mounted) return;
-        if (outcome == FlashOutcome.fail ||
+        // The run started again while "Leave verification?" was up: this
+        // clip is discarded as a failed one's is.
+        final restarted =
+            ref.read(livenessNotifierProvider).phase != LivenessPhase.capturing;
+        if (restarted ||
+            outcome == FlashOutcome.fail ||
             outcome == FlashOutcome.fallbackGestures) {
           // This clip is discarded: the next capture records its own.
           await cameraNotifier.stopVideoRecording();
           if (!mounted) return;
           await _startGestureFeed();
-          _stopAfterFlash(outcome);
+          if (restarted) {
+            _capturingHandled = false;
+          } else {
+            _stopAfterFlash(outcome);
+          }
           return;
         }
       } else {
@@ -1333,6 +1398,13 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       if (videoPath != null) _livenessVideoPath = videoPath;
     }
 
+    // Not while "Leave verification?" is up: the photo waits for the answer.
+    await _waitOutQuestion();
+    if (!mounted) return;
+    if (ref.read(livenessNotifierProvider).phase != LivenessPhase.capturing) {
+      _capturingHandled = false;
+      return;
+    }
     final bytes = await cameraNotifier.captureImage();
     if (!mounted) return;
 
@@ -1986,13 +2058,30 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     );
     _publishCameraOn(_lit);
 
+    // "Leave verification?": the voice stops while it is up, and Keep going
+    // says the step's line again (a restarted challenge keeps its line, so no
+    // change of it would).
+    ref.listen<bool>(leaveQuestionOpenProvider, (_, open) {
+      if (open) {
+        unawaited(_speaker.stop());
+        return;
+      }
+      final line = ref.read(livenessNotifierProvider).instruction;
+      if (line.isNotEmpty) {
+        _speaker.speak(presenceInstruction(line, context.verificationText));
+      }
+    });
+
     ref.listen<LivenessState>(livenessNotifierProvider, (prev, next) {
       final phaseChanged    = prev?.phase != next.phase;
 
       // Each line waits for the one before to finish (liveness_speaker.dart).
+      // Nothing is said while "Leave verification?" is up.
       final t = context.verificationText;
-      for (final phrase in spokenPrompts(prev, next, (raw) => presenceInstruction(raw, t))) {
-        _speaker.speak(phrase);
+      if (!_pausedForQuestion) {
+        for (final phrase in spokenPrompts(prev, next, (raw) => presenceInstruction(raw, t))) {
+          _speaker.speak(phrase);
+        }
       }
 
       if (phaseChanged) {

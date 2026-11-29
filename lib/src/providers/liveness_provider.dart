@@ -26,6 +26,7 @@ import '../liveness/prompt_timeline.dart';
 import '../liveness/response_watch.dart';
 import '../liveness/sharpest_still.dart';
 import '../services/image_service.dart';
+import 'leave_question_provider.dart';
 import 'verification_provider.dart';
 import '../utils/journey_client.dart' show recordJourneyEvent, livenessFailureDetail;
 
@@ -311,6 +312,34 @@ class LivenessNotifier extends _$LivenessNotifier {
 
   bool _disposed = false;
 
+  // ── "Leave verification?" (providers/leave_question_provider.dart) ────────
+  //
+  // While the question is up nothing timed runs: the challenge clock is
+  // stopped, frames are not judged (no gesture passes, no face is lost, no
+  // hold or ready pause advances), and the screen holds the shutter, the flash
+  // and the voice. Only the continuity guard keeps watching, so a face that
+  // stays is still the same face, and a break it sees is held for Keep going.
+  //
+  // Keep going restarts the CURRENT challenge with a fresh, full clock and
+  // cleared gesture windows, as a second face leaving already does
+  // ([_onSingleFaceRestored]), rather than resuming mid-gesture: the windows
+  // would join the frames before the question to the frames after it, across
+  // a gap in which the person was reading the sheet. A break seen while the
+  // question was up starts the run again from positioning, as a face back
+  // after a gap does: never a failure. Leave keeps it all stopped, so it
+  // records no failed attempt.
+  bool _pausedForQuestion = false;
+  bool _brokeWhilePaused = false;
+  bool _nextChallengeHeld = false;
+  int _questionPauses = 0;
+
+  /// The question is up: nothing timed runs (see above).
+  bool get pausedForQuestion => _pausedForQuestion;
+
+  /// Counts the times the question has opened, so the screen can tell that a
+  /// flash it started was cut by one.
+  int get questionPauses => _questionPauses;
+
   /// The clock the ready pause and the plan's wait run on, in milliseconds.
   @visibleForTesting
   int Function() clock = responseClockMs;
@@ -378,6 +407,14 @@ class LivenessNotifier extends _$LivenessNotifier {
     ref.onDispose(() {
       _disposed = true;
       _cleanup();
+    });
+
+    ref.listen<bool>(leaveQuestionOpenProvider, (_, open) {
+      if (open) {
+        _pauseForQuestion();
+      } else {
+        _resumeAfterQuestion();
+      }
     });
 
     // Each failed attempt goes on the drop-off journey, with why it failed.
@@ -471,6 +508,10 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// Called for every camera frame that contains a detected face.
   /// [data] is the structured face attributes from [FaceDetectorService.detect].
   void processFrame(LivenessFaceData data) {
+    if (_pausedForQuestion) {
+      _watchWhilePaused(data);
+      return;
+    }
     if (!state.faceDetected && state.phase != LivenessPhase.complete) {
       state = state.copyWith(faceDetected: true);
     }
@@ -535,6 +576,115 @@ class LivenessNotifier extends _$LivenessNotifier {
       default:
         return;
     }
+  }
+
+  // ── "Leave verification?" ───────────────────────────────────────────────
+
+  void _pauseForQuestion() {
+    if (_pausedForQuestion) return;
+    _pausedForQuestion = true;
+    _brokeWhilePaused = false;
+    _nextChallengeHeld = false;
+    _questionPauses++;
+    _cancelTimer();
+    _hold.reset();
+  }
+
+  /// While the question is up, only the continuity guard watches: a face that
+  /// stays keeps the run vouched for, and a break is held for Keep going.
+  void _watchWhilePaused(LivenessFaceData data) {
+    if (data.faceCount > 1) {
+      _brokeWhilePaused = true;
+      return;
+    }
+    if (_continuity.update(data, DateTime.now()) != FaceContinuity.same) {
+      _brokeWhilePaused = true;
+    }
+  }
+
+  void _resumeAfterQuestion() {
+    if (!_pausedForQuestion) return;
+    _pausedForQuestion = false;
+    final broke = _brokeWhilePaused;
+    final nextHeld = _nextChallengeHeld;
+    _brokeWhilePaused = false;
+    _nextChallengeHeld = false;
+    switch (state.phase) {
+      case LivenessPhase.loading ||
+            LivenessPhase.complete ||
+            LivenessPhase.failed:
+        return;
+      case _ when broke:
+        _restartRun();
+      case LivenessPhase.positioning:
+        // The ready pause and the flash hold start again.
+        _readyAt = null;
+        _flashGate?.reset();
+        state = state.copyWith(readyProgress: 0, flashReadyProgress: 0);
+      case LivenessPhase.challenge:
+        _restartChallenge();
+      case LivenessPhase.challengePassed:
+        // The step that passed just before the question: on to the next,
+        // which starts its own clock.
+        if (nextHeld) _startNextChallenge();
+      case LivenessPhase.capturing:
+        // The screen holds the shutter's wait and the flash, and starts them
+        // again.
+        return;
+    }
+  }
+
+  /// The current challenge again, with a fresh, full clock and cleared
+  /// gesture windows (a second face leaving does the same).
+  void _restartChallenge() {
+    final challenge = _manager.current;
+    if (challenge == null) return;
+    _xHistory.clear();
+    _earHistory.clear();
+    _hold.reset();
+    _directionWatch.reset();
+    _challengeProcessing = false;
+    final timeout = _timeoutFor(challenge);
+    state = state.copyWith(
+      instruction: challenge.instruction,
+      timeoutRemaining: timeout,
+      wrongGesture: false,
+      multipleFaces: false,
+    );
+    _startTimer(timeout);
+  }
+
+  /// The run from positioning, with this attempt's challenges from the first:
+  /// nothing vouches for the face across a break, so nothing earned crosses
+  /// it. Not a failure, and no attempt is used.
+  void _restartRun() {
+    _runGeneration++;
+    _cancelTimer();
+    _flashGate?.reset();
+    final planned = _planned;
+    if (planned != null) {
+      _manager.replaceWith(planned);
+    } else {
+      _manager.reset();
+    }
+    _continuity.reset();
+    _readyAt = null;
+    _directionWatch.reset();
+    _xHistory.clear();
+    _earHistory.clear();
+    _hold.reset();
+    _challengeProcessing = false;
+    state = state.copyWith(
+      phase: LivenessPhase.positioning,
+      instruction: 'Position your face in the circle',
+      completedCount: 0,
+      clearActiveChallenge: true,
+      clearPositionGuidance: true,
+      multipleFaces: false,
+      flashReadyProgress: 0,
+      readyProgress: 0,
+      directions: _runDirections,
+    );
   }
 
   // ── Multiple faces ───────────────────────────────────────────────────────
@@ -702,6 +852,7 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// Called when a camera frame produces no faces.
   void reportNoFace() {
     _continuity.reportNoFace();
+    if (_pausedForQuestion) return;
     if (!state.faceDetected) return;
     if (state.phase == LivenessPhase.complete ||
         state.phase == LivenessPhase.failed) {
@@ -804,6 +955,7 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// Resets the liveness session — picks a fresh random challenge set.
   void reset() {
     _cleanup();
+    _brokeWhilePaused = false;
     // A flash-only check that fell back to gestures starts again flash-only.
     if (_fellBackToGestures) {
       _fellBackToGestures = false;
@@ -965,6 +1117,7 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// The face left the final capture for about a second: the run is broken,
   /// and the selfie may not come from whatever is held up after the gap.
   void failFaceLost() {
+    if (_pausedForQuestion) return;
     if (state.phase == LivenessPhase.complete ||
         state.phase == LivenessPhase.failed) {
       return;
@@ -1150,7 +1303,12 @@ class LivenessNotifier extends _$LivenessNotifier {
     );
 
     Future.delayed(const Duration(milliseconds: 700), () {
-      if (state.phase != LivenessPhase.challengePassed) return;
+      if (_disposed || state.phase != LivenessPhase.challengePassed) return;
+      // The question is up: the next challenge waits for Keep going.
+      if (_pausedForQuestion) {
+        _nextChallengeHeld = true;
+        return;
+      }
       _startNextChallenge();
     });
   }
@@ -1169,6 +1327,8 @@ class LivenessNotifier extends _$LivenessNotifier {
 
   void _startTimer(int seconds) {
     _cancelTimer();
+    // The question is up: Keep going starts the clock (_resumeAfterQuestion).
+    if (_pausedForQuestion) return;
     var remaining = seconds;
 
     _timeoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -1189,6 +1349,7 @@ class LivenessNotifier extends _$LivenessNotifier {
 
   void _onChallengeTimeout() {
     _cancelTimer();
+    if (_pausedForQuestion) return;
     state = state.copyWith(
       phase: LivenessPhase.failed,
       instruction: 'Time\'s up. Please try again.',

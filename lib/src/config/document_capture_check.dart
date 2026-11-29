@@ -10,21 +10,28 @@ import '../services/api_service.dart' show DocumentCaptureCheckResult;
 // details are read from a barcode). A miss is caught here, while the applicant
 // is still holding the document, instead of as a decline once they have gone.
 //
-// A NOTICE, NOT A GATE, WITH ONE EXCEPTION. A face or barcode detector can
+// It also reads the document's machine-readable zone for the country that
+// issued it, and says when that is not the country the applicant picked.
+//
+// A NOTICE, NOT A GATE, WITH TWO EXCEPTIONS. A face or barcode detector can
 // miss, so "Continue anyway" is offered past those. Not past a cut-off
 // document (user decision 2026-11-21): the server only says so when the
 // document clearly runs off the photo, and the verification then fails it
-// (`document_cut_off`), so continuing would only spend the attempt. Anything
-// the server could not answer (null, an error, a timeout) reads as no problem
-// at all.
+// (`document_cut_off`), so continuing would only spend the attempt. Nor past
+// a document from another country (2026-11-27): the server only says so when
+// the zone was read with every check digit valid, and the verification then
+// declines it (`document_country_mismatch`). Anything the server could not
+// answer (null, an error, a timeout) reads as no problem at all.
 //
 // Mirrored in the web and React Native SDKs: keep the copy word for word.
 
 const String kCaptureCheckTitle = 'Check your photos';
 const String kCaptureCheckContinueAnyway = 'Continue anyway';
+const String kCaptureCheckChangeCountry = 'Change country';
 
-/// What the server could not find on a side.
-enum CaptureProblemKind { notComplete, noFace, noBarcode }
+/// What the server found wrong on a side: a document issued in another
+/// country than the one picked, or something it could not find.
+enum CaptureProblemKind { wrongCountry, notComplete, noFace, noBarcode }
 
 /// One finding: which side (`front` | `back`), and what was missing on it.
 class CaptureProblem {
@@ -48,10 +55,12 @@ class CaptureProblem {
 /// both sides over.
 const List<String> _kSides = ['front', 'back'];
 
-/// The retakes to ask for, front before back and, on each side, a document cut
-/// off at the frame first (usually why the others failed, and one retake fixes
-/// all three), then a missing face, then a missing barcode. Each finding
-/// appears once, however many answers carried it.
+/// The problems to raise. A document from another country comes first, on
+/// whichever side: no retake of the same document fixes it, so it outranks
+/// everything a retake would. Then front before back and, on each side, a
+/// document cut off at the frame (usually why the others failed, and one
+/// retake fixes all three), then a missing face, then a missing barcode. Each
+/// finding appears once, however many answers carried it.
 List<CaptureProblem> captureCheckProblems(
   List<DocumentCaptureCheckResult?> results,
 ) {
@@ -62,6 +71,9 @@ List<CaptureProblem> captureCheckProblems(
       answered.any((r) => r.side == side && flag(r) == false);
 
   return [
+    for (final side in _kSides)
+      if (missing(side, (r) => r.country))
+        CaptureProblem(side, CaptureProblemKind.wrongCountry),
     for (final side in _kSides) ...[
       if (missing(side, (r) => r.complete))
         CaptureProblem(side, CaptureProblemKind.notComplete),
@@ -74,9 +86,15 @@ List<CaptureProblem> captureCheckProblems(
 }
 
 /// Whether the applicant may go on with the photos as they are. Never with a
-/// cut-off document: that one must be taken again.
-bool canContinueAnyway(List<CaptureProblem> problems) =>
-    !problems.any((p) => p.kind == CaptureProblemKind.notComplete);
+/// cut-off document (it must be taken again) or one from another country (it
+/// must be another document, or another country).
+bool canContinueAnyway(List<CaptureProblem> problems) => !problems.any((p) =>
+    p.kind == CaptureProblemKind.notComplete ||
+    p.kind == CaptureProblemKind.wrongCountry);
+
+/// Whether the document was issued in another country than the one picked.
+bool isWrongCountry(List<CaptureProblem> problems) =>
+    problems.any((p) => p.kind == CaptureProblemKind.wrongCountry);
 
 /// The sides that need a retake, in report order, each once.
 List<String> captureProblemSides(List<CaptureProblem> problems) => [
@@ -85,7 +103,13 @@ List<String> captureProblemSides(List<CaptureProblem> problems) => [
     ];
 
 /// What to tell the applicant. Each line names the cause and the fix.
-String captureProblemMessage(CaptureProblemKind kind) => switch (kind) {
+/// [country] is the picked country's name (countryLabel), read only by
+/// [CaptureProblemKind.wrongCountry].
+String captureProblemMessage(CaptureProblemKind kind, {String country = ''}) =>
+    switch (kind) {
+      CaptureProblemKind.wrongCountry =>
+        "This document isn't from $country. Use a document issued in "
+            '$country, or change the country you picked.',
       CaptureProblemKind.notComplete =>
         "We couldn't see the whole of your ID. Retake it with all four "
             'corners inside the frame and a little space around the edges.',

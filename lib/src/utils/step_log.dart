@@ -34,6 +34,7 @@ const Map<VerificationStep, String> kStepWireNames = {
   VerificationStep.addressCollection: 'address-collection',
   VerificationStep.addressEntrance: 'address-entrance',
   VerificationStep.addressReview: 'address-review',
+  VerificationStep.bankAccount: 'bank-account',
   VerificationStep.questionnaire: 'questionnaire',
   VerificationStep.businessDetails: 'business-details',
   VerificationStep.businessKeyPeople: 'business-key-people',

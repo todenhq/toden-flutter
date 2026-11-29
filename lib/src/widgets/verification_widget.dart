@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/verification_config.dart';
 import '../config/contact_recovery.dart' show contactBackShown;
 import '../config/id_selection_layout.dart' show countryOnIdStep;
+import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
 import '../config/appearance_scheme.dart';
@@ -48,6 +49,7 @@ import '../screens/address/address_review_step.dart';
 import '../screens/address/address_search_step.dart';
 import '../screens/proof_of_address_screen.dart';
 import '../screens/questionnaire_screen.dart';
+import '../screens/bank_account_screen.dart';
 import 'multi_id_progress.dart';
 import 'ui_pulse_loader.dart';
 import 'workflow_gate.dart';
@@ -56,6 +58,9 @@ import '../screens/submitted_screen.dart';
 import '../utils/resolve_url.dart';
 import 'bright_screen_boost.dart';
 import 'verification_bottom_sheet.dart';
+import 'leave_confirm_sheet.dart';
+import '../providers/leave_question_provider.dart';
+import '../config/leave_confirm.dart';
 import 'sandbox_banner.dart';
 import 'ui_button.dart';
 import '../config/verification_result.dart';
@@ -63,6 +68,7 @@ import '../services/model_readiness.dart';
 import 'icons/icons.dart';
 import '../config/scope.dart';
 import '../utils/journey_client.dart' show recordFlowClosed, recordJourneyEvent;
+import 'repeat_refusal_screen.dart';
 
 /// Maps the appearance's initial theme to a ThemeMode. Null appearance/theme
 /// and the explicit `system` value both follow the device setting.
@@ -147,6 +153,11 @@ class Verification {
 
     final overrides = _overridesFor(effectiveConfig, preloaded);
 
+    // The host hears a close once. The flow tells it as it closes, and the
+    // route's Future completing tells it for a pop the flow never saw (the
+    // host's own); both go through this, so neither repeats the other.
+    final notifyClose = closeOnce(onClose);
+
     // Android: push a full-screen page modal.
     // iOS / other: show a draggable bottom sheet.
     if (Platform.isAndroid) {
@@ -160,22 +171,24 @@ class Verification {
                   isFullScreen: true,
                   onSubmit: onSubmit,
                   onError: onError,
-                  onClose: onClose,
+                  onClose: notifyClose,
                   onResult: onResult,
                 ),
               ),
             ),
           )
-          .then((_) => onClose?.call());
+          .then((_) => notifyClose?.call());
     }
 
     // When the consumer disables close, the sheet can't be dragged down or
     // dismissed by tapping the barrier — only a programmatic pop closes it.
+    // The drag down is the sheet's own (SheetDragToClose), not the route's:
+    // the route's pops outright, past "Leave verification?".
     final allowDismiss = !effectiveConfig.disableClose;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      enableDrag: allowDismiss,
+      enableDrag: false,
       isDismissible: allowDismiss,
       backgroundColor: Colors.transparent,
       useSafeArea: false,
@@ -183,13 +196,14 @@ class Verification {
         overrides: overrides,
         child: _VerificationFlowWidget(
           isFullScreen: false,
+          dragToClose: allowDismiss,
           onSubmit: onSubmit,
           onError: onError,
-          onClose: onClose,
+          onClose: notifyClose,
           onResult: onResult,
         ),
       ),
-    ).then((_) => onClose?.call());
+    ).then((_) => notifyClose?.call());
   }
 
   /// The ProviderScope overrides that mount a flow with [effectiveConfig] and,
@@ -337,6 +351,10 @@ class _EmbeddedWorkflowGateState extends State<_EmbeddedWorkflowGate> {
 
 class _VerificationFlowWidget extends ConsumerStatefulWidget {
   final bool isFullScreen;
+
+  /// Shown as the iOS bottom sheet: a drag down closes it (asking first
+  /// mid-flow). Off for the embedded widget, which is no sheet.
+  final bool dragToClose;
   final void Function(VerificationSubmission)? onSubmit;
   final void Function(VerificationError)? onError;
   final VoidCallback? onClose;
@@ -344,6 +362,7 @@ class _VerificationFlowWidget extends ConsumerStatefulWidget {
 
   const _VerificationFlowWidget({
     this.isFullScreen = false,
+    this.dragToClose = false,
     this.onSubmit,
     this.onError,
     this.onClose,
@@ -376,6 +395,8 @@ class _VerificationFlowWidgetState
   bool _cancelReported = false;
   // And a declined one.
   bool _declineReported = false;
+  // And a refused repeat.
+  bool _repeatReported = false;
 
   @override
   void initState() {
@@ -438,10 +459,42 @@ class _VerificationFlowWidgetState
     widget.onError?.call(error);
   }
 
-  /// The applicant closing the flow, on the drop-off journey, then the host told.
+  // The flow has closed and the host been told: every later report of the
+  // same close (the pop reaching the sheet's PopScope) is that close again.
+  bool _closed = false;
+
+  /// The flow closing, on the drop-off journey, then the host told: once,
+  /// whichever way it closed (the X, Leave, a drag, the back, a screen's own
+  /// Close, or a pop of the route by the host).
   void _closePressed() {
+    if (_closed) return;
+    _closed = true;
     recordFlowClosed();
     widget.onClose?.call();
+  }
+
+  // "Leave verification?" is up: a second X or back changes nothing.
+  bool _askingLeave = false;
+
+  /// "Leave verification?" (widgets/leave_confirm_sheet.dart), opened from
+  /// [from], a context inside the flow's theme and scope. True for Leave.
+  ///
+  /// The liveness step pauses its clocks while it is up
+  /// (providers/leave_question_provider.dart). Keep going lets them run again;
+  /// Leave keeps them stopped, since the flow is closing.
+  Future<bool> _confirmLeave(BuildContext from, {required bool resumable}) async {
+    if (_askingLeave) return false;
+    _askingLeave = true;
+    final open = ref.read(leaveQuestionOpenProvider.notifier);
+    open.state = true;
+    var leave = false;
+    try {
+      leave = await confirmLeave(from, resumable: resumable);
+      return leave;
+    } finally {
+      _askingLeave = false;
+      if (!leave && mounted) open.state = false;
+    }
   }
 
   @override
@@ -561,11 +614,12 @@ class _VerificationFlowWidgetState
 
     // ── Prevent dismissal during submission, or when the consumer disables
     //    close (programmatic pop is then the only way out). ──────────────────
-    // A cancelled or declined run has nothing left to protect, so it may
-    // always be closed.
+    // A cancelled, declined or refused run has nothing left to protect, so it
+    // may always be closed.
     final canDismiss = (step != VerificationStep.submitted ||
             state.sessionCancelledMessage != null ||
-            state.sessionDeclined != null) &&
+            state.sessionDeclined != null ||
+            state.repeatRefusal != null) &&
         !config.disableClose;
 
     // ── Fatal config-load failure (e.g. wrong API key) blocks the flow ─────
@@ -625,11 +679,64 @@ class _VerificationFlowWidgetState
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _reportError(verificationError));
     }
+
+    // ── A refused repeat (config/repeat_refusal.dart) ─────────────────────
+    // Already verified, or still being checked: the same screen in a success
+    // or neutral tone, and the code reported to onError once with the
+    // verification that already exists.
+    final repeat =
+        configError == null && cancelledMessage == null && declined == null
+            ? state.repeatRefusal
+            : null;
+    final t = textFnFor(config);
+    final repeatMessage =
+        repeat == null ? null : repeatRefusalText(repeat, t: t);
+    if (repeat != null && !_repeatReported) {
+      _repeatReported = true;
+      final verificationError = VerificationError(
+        code: repeat.code,
+        message: repeatMessage!,
+        details: repeat.verificationId == null
+            ? null
+            : {'verificationId': repeat.verificationId},
+        verificationId: repeat.verificationId,
+      );
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _reportError(verificationError));
+    }
     final blockingMessage =
         configError ?? cancelledMessage ?? declined?.message;
 
+    // ── "Leave verification?" (config/leave_confirm.dart) ─────────────────
+    // Mid-flow, every way of closing asks first: the header X, the drag down,
+    // the system back or the backdrop from the first step, and the full-screen
+    // cameras' X. Null where it closes at once.
+    final asksLeave = asksBeforeLeaving(
+      step: step,
+      ended: configError != null ||
+          cancelledMessage != null ||
+          declined != null ||
+          repeat != null,
+      disableClose: config.disableClose,
+    );
+    final resumable = progressResumable(state.sessionId);
+    final Future<bool> Function(BuildContext from)? askLeave = asksLeave
+        ? (from) => _confirmLeave(from, resumable: resumable)
+        : null;
+
+    void closeFlow() {
+      _closePressed();
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    }
+
     // ── Screen routing ────────────────────────────────────────────────────
-    final screen = blockingMessage != null
+    // A refused repeat is a finished screen, drawn as the RN SDK draws it
+    // (widgets/repeat_refusal_screen.dart), not the blocking error layout.
+    final screen = repeat != null
+        ? RepeatRefusalScreen(refusal: repeat, onClose: closeFlow)
+        : blockingMessage != null
         ? _ConfigErrorScreen(
             title: cancelledMessage != null
                 ? kSessionCancelledTitle
@@ -638,12 +745,7 @@ class _VerificationFlowWidgetState
                 ? UiIcons.circleX
                 : UiIcons.circleAlert,
             message: blockingMessage,
-            onClose: () {
-              _closePressed();
-              if (Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              }
-            },
+            onClose: closeFlow,
           )
         : _screenWithMultiId(step);
 
@@ -664,7 +766,11 @@ class _VerificationFlowWidgetState
         ? screen
         : KeyedSubtree(
             key: _stepKeys.putIfAbsent(step, GlobalKey.new),
-            child: FlowClose(onClose: flowClose, child: screen),
+            child: FlowClose(
+              onClose: flowClose,
+              confirmLeave: askLeave,
+              child: screen,
+            ),
           );
 
     // Show the country flag beside the title on the ID-selection steps (the
@@ -693,8 +799,10 @@ class _VerificationFlowWidgetState
         progress: blockingMessage != null ? null : progress,
         stepCount: blockingMessage != null ? null : stepInfo?.stepCount,
         onBack: blockingMessage != null ? null : onBack,
-        onClose: widget.onClose,
+        onClose: _closePressed,
         canDismiss: canDismiss,
+        confirmLeave: askLeave,
+        dragToClose: widget.dragToClose,
         isFullScreen: widget.isFullScreen,
         isDark: isDark,
         headerSurface: headerSurface,
@@ -754,8 +862,42 @@ class _VerificationFlowWidgetState
             child: child,
           );
 
+      // The full-screen camera's close: ask first mid-flow (over the camera,
+      // from inside the flow's theme), tell the host, then pop past the
+      // step-back guard. The liveness camera's X, and the system back where
+      // there is no step to go back to.
+      Future<void> closeFromCamera() async {
+        final from = _stepKeys[step]?.currentContext ?? context;
+        if (askLeave != null && !await askLeave(from)) return;
+        if (!context.mounted) return;
+        _closePressed();
+        final nav = Navigator.of(context);
+        if (nav.canPop()) nav.pop();
+      }
+
+      // The system back (Android's back, and any pop the route is asked for)
+      // while a camera has the screen. The sheet and its PopScope are not
+      // drawn then, and without this the back popped the flow's route
+      // outright: no "Leave verification?", no step back. It does what the
+      // sheet's back does on the same step: back a step where there is one
+      // (the camera's own Back does the same), else close as the X does,
+      // asking first mid-flow; nothing where the flow cannot be closed.
+      Widget backGuard(Widget child) => PopScope(
+            canPop: onBack == null && canDismiss && askLeave == null,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) {
+                _closePressed();
+              } else if (onBack != null) {
+                onBack();
+              } else if (canDismiss) {
+                closeFromCamera();
+              }
+            },
+            child: child,
+          );
+
       if (immersiveLiveness) {
-        return themed(AnnotatedRegion<SystemUiOverlayStyle>(
+        return backGuard(themed(AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayStyle,
           child: Scaffold(
             backgroundColor: colorScheme.background,
@@ -770,25 +912,18 @@ class _VerificationFlowWidgetState
                   data: Theme.of(context).copyWith(extensions: [userScheme]),
                   child: LivenessImmersiveControls(
                     onBack: onBack,
-                    // The same explicit close as the sheet's: tell the host,
-                    // then pop past the step-back guard.
-                    onClose: canDismiss
-                        ? () {
-                            _closePressed();
-                            final nav = Navigator.of(context);
-                            if (nav.canPop()) nav.pop();
-                          }
-                        : null,
+                    // The same explicit close as the sheet's.
+                    onClose: canDismiss ? closeFromCamera : null,
                   ),
                 ),
               ],
             ),
           ),
-        ));
+        )));
       }
 
       if (immersive) {
-        return themed(AnnotatedRegion<SystemUiOverlayStyle>(
+        return backGuard(themed(AnnotatedRegion<SystemUiOverlayStyle>(
           // Light icons: the camera feed behind the status bar is dark.
           value: overlayStyle.copyWith(
             statusBarIconBrightness: Brightness.light,
@@ -802,7 +937,7 @@ class _VerificationFlowWidgetState
             // insets its own controls.
             body: keyedScreen,
           ),
-        ));
+        )));
       }
 
       if (widget.isFullScreen) {
@@ -985,6 +1120,7 @@ class _VerificationFlowWidgetState
         // land (country-select WS3, questionnaire WS4, contact WS4.5, PoA WS5,
         // NFC Phase 2), so they're never routed to yet. Placeholder keeps the
         // switch exhaustive; each WS replaces its case with the real screen.
+        VerificationStep.bankAccount => const BankAccountScreen(),
         VerificationStep.questionnaire => const QuestionnaireScreen(),
         VerificationStep.businessDetails => const BusinessDetailsScreen(),
         VerificationStep.businessKeyPeople => const BusinessKeyPeopleScreen(),
@@ -1059,6 +1195,9 @@ class _ConfigErrorScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final circle = UiColors.error.withValues(alpha: 0.1);
+    const glyph = UiColors.error;
+    final still = MediaQuery.disableAnimationsOf(context);
 
     // Mirrors the web SDK's ConfigErrorScreen: icon → title → message →
     // full-width Close button stacked as one vertically-centered group
@@ -1074,27 +1213,33 @@ class _ConfigErrorScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Icon circle (80×80, destructive @10%), centered.
+            // Icon circle (80×80, the tone's colour), centered. The title
+            // beside it says the same in words, so the colour is never alone.
             Center(
-              child: Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: UiColors.error.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: UiIcon(
-                  icon,
-                  size: 40,
-                  color: UiColors.error,
+              child: ExcludeSemantics(
+                child: Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: circle,
+                    shape: BoxShape.circle,
+                  ),
+                  child: UiIcon(
+                    icon,
+                    size: 40,
+                    color: glyph,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: UiSpacing.lg),
-            Text(
-              title,
-              style: text.heading2,
-              textAlign: TextAlign.center,
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: text.heading2,
+                textAlign: TextAlign.center,
+              ),
             ),
             const SizedBox(height: UiSpacing.xs),
             Text(
@@ -1106,7 +1251,7 @@ class _ConfigErrorScreen extends StatelessWidget {
             UiButton(label: 'Close', onPressed: onClose),
           ],
         ),
-      ).animate().fadeIn(duration: 250.ms),
+      ).animate().fadeIn(duration: still ? Duration.zero : 250.ms),
     );
   }
 }

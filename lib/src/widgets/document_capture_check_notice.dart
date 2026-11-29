@@ -12,7 +12,9 @@ import '../i18n/text_scope.dart';
 // could not read a side (see config/document_capture_check.dart): one retake per
 // side at fault, then "Continue anyway", because a face or barcode detector
 // can miss. A cut-off document offers the retake alone: the verification
-// would fail it.
+// would fail it. A document from another country offers "Change country"
+// first (when the flow lets the applicant pick one) and the retake beside it,
+// never a way through: the verification would decline it.
 //
 // Shaped like UiAlert's warning, but inked for contrast. Bright amber text on
 // the pale amber ground measures about 1.5:1, and these lines are instructions
@@ -43,17 +45,30 @@ class DocumentCaptureCheckNotice extends StatelessWidget {
   /// Advance with the photos as they are.
   final VoidCallback onContinueAnyway;
 
+  /// The picked country's name, for a document issued somewhere else.
+  final String country;
+
+  /// Back to where the country is picked. Null when the flow locks the
+  /// country: a document from elsewhere is then offered the retake alone.
+  final VoidCallback? onChangeCountry;
+
   const DocumentCaptureCheckNotice({
     super.key,
     required this.problems,
     required this.uploadOnly,
     required this.onRetake,
     required this.onContinueAnyway,
+    this.country = '',
+    this.onChangeCountry,
   });
 
   @override
   Widget build(BuildContext context) {
     final sides = captureProblemSides(problems);
+    // Another document or another country fixes it, not a retake, so the
+    // country takes the one primary action when it can be changed.
+    final changeCountry =
+        isWrongCountry(problems) ? onChangeCountry : null;
 
     Widget retake(String side, {required bool primary}) {
       final label = captureRetakeLabel(side, uploadOnly: uploadOnly);
@@ -70,18 +85,28 @@ class DocumentCaptureCheckNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Notice(problems: problems),
+        _Notice(problems: problems, country: country),
         const SizedBox(height: UiSpacing.md),
+        if (changeCountry != null) ...[
+          UiButton(
+            label: kCaptureCheckChangeCountry,
+            onPressed: changeCountry,
+            leadingIcon: const UiIcon(UiIcons.globe),
+          ),
+          const SizedBox(height: UiSpacing.sm),
+        ],
         // Two retakes share a row: the footer is pinned under the photos, and
         // every stacked button is height taken from them.
         if (sides.length == 1)
-          retake(sides.first, primary: true)
+          retake(sides.first, primary: changeCountry == null)
         else if (sides.length > 1)
           Row(
             children: [
               for (var i = 0; i < sides.length; i++) ...[
                 if (i > 0) const SizedBox(width: UiSpacing.sm),
-                Expanded(child: retake(sides[i], primary: i == 0)),
+                Expanded(
+                    child: retake(sides[i],
+                        primary: i == 0 && changeCountry == null)),
               ],
             ],
           ),
@@ -114,8 +139,9 @@ class DocumentCaptureCheckNotice extends StatelessWidget {
 
 class _Notice extends StatelessWidget {
   final List<CaptureProblem> problems;
+  final String country;
 
-  const _Notice({required this.problems});
+  const _Notice({required this.problems, required this.country});
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +149,9 @@ class _Notice extends StatelessWidget {
     final text = context.myazaText;
     final ink = captureNoticeInk(colors);
     // The same kind on two sides is one instruction, said once.
-    final lines = {for (final p in problems) captureProblemMessage(p.kind)};
+    final lines = {
+      for (final p in problems) captureProblemMessage(p.kind, country: country)
+    };
 
     // Announced as it appears: the applicant pressed Continue and is waiting
     // to hear what happened.

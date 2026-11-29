@@ -7,6 +7,7 @@ import '../providers/business_documents_provider.dart';
 import '../providers/camera_provider.dart';
 import '../providers/verification_provider.dart';
 import '../providers/verification_state.dart';
+import '../providers/leave_question_provider.dart';
 import '../providers/liveness_provider.dart';
 import '../providers/theme_provider.dart';
 
@@ -51,6 +52,8 @@ List<Override> verificationFlowOverrides(
       verificationThemeModeProvider.overrideWith((ref) => initialThemeMode(config.appearance)),
       // Per flow, so one flow's selfie camera never lights another's screen.
       livenessCameraOnProvider.overrideWith((ref) => false),
+      // Per flow, so one flow's "Leave verification?" never pauses another's.
+      leaveQuestionOpenProvider.overrideWith((ref) => false),
       // Which business-document group is open; the back arrow walks them.
       businessDocumentGroupIndexProvider.overrideWith((ref) => 0),
       // And which supporting document is open.

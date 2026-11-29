@@ -162,7 +162,7 @@ class ResolvedSupportingDocument {
 String idComposite(String country, String idType) =>
     '${country.trim().toUpperCase()}/${idType.trim()}';
 
-/// The documents to ask for, given the IDs this attempt has committed.
+/// The documents to ask for, given the IDs this attempt verifies ([verifiedIdsFor]).
 ///
 /// An empty result means the step does not appear at all — which is the point
 /// of the per-document scoping: a document may exist only because the person
@@ -197,16 +197,18 @@ List<ResolvedSupportingDocument> resolveSupportingDocuments(
   return out;
 }
 
-/// The composites this attempt has committed — one per ID, multi-ID included.
+/// The composites this attempt verifies: one per ID, multi-ID included. On a
+/// multi-ID run that is every committed slot AND the ID still being captured:
+/// the step after the last ID is decided before that ID is committed, so
+/// leaving it out would drop a document asked for only because of it. Once
+/// committed, the picked ID is cleared, so it is never counted twice.
 List<String> verifiedIdsFor({
   String? country,
   String? idType,
   List<String> multiIdTypes = const [],
 }) {
   if (country == null || country.isEmpty) return const [];
-  final ids = multiIdTypes.isNotEmpty
-      ? multiIdTypes
-      : (idType != null && idType.isNotEmpty ? [idType] : const <String>[]);
+  final ids = [...multiIdTypes, if (idType != null && idType.isNotEmpty) idType];
   return ids.map((id) => idComposite(country, id)).toSet().toList();
 }
 

@@ -133,6 +133,11 @@ void main() {
       );
     });
 
+    test('counts the ID still being captured on a multi-ID run alongside the committed ones', () {
+      // The step after the last ID is decided before that ID is committed.
+      expect(verifiedIdsFor(country: 'NG', idType: 'bvn', multiIdTypes: ['nin']), [nin, bvn]);
+    });
+
     test('is empty before a country is known', () {
       expect(verifiedIdsFor(country: null, idType: 'nin'), isEmpty);
     });

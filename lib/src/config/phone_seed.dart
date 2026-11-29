@@ -49,7 +49,7 @@ String formatNationalDigits(String raw, String iso) {
       callerCountry: IsoCode.values.byName(iso),
       destinationCountry: IsoCode.values.byName(iso),
     );
-    final formatted = parsed.formatNsn();
+    final formatted = parsed.format(format: PhoneNumberFormat.nsn);
     return formatted.isEmpty ? digits : formatted;
   } catch (_) {
     return digits;

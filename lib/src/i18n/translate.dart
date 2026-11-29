@@ -1,5 +1,7 @@
 import 'business_variants.dart';
 import 'customisable_texts.dart';
+import 'defaults_bank_account.dart';
+import 'defaults_leave.dart';
 import 'defaults_address_book.dart';
 import 'defaults_contact_attempts.dart';
 import 'defaults_business_documents.dart';
@@ -86,6 +88,8 @@ String resolveText(
       kPresenceGuidanceTexts[key] ??
       kWelcomeVariantTexts[key] ??
       kContactAttemptsTexts[key] ??
+      kBankAccountTexts[key] ??
+      kLeaveTexts[key] ??
       fallback ??
       key;
   return fillPlaceholders(template, vars ?? const {})

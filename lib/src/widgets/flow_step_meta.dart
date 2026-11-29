@@ -69,6 +69,9 @@ StepMeta _base(VerificationStep step, TextFn t, bool business, VerificationConfi
               : 'address.review.title'),
           t('address.review.description')),
       VerificationStep.supportingDocuments => StepMeta(t('supportingDocuments.title')),
+      VerificationStep.bankAccount => business
+          ? StepMeta(t('bankAccount.title.business'), t('bankAccount.description.business'))
+          : StepMeta(t('bankAccount.title'), t('bankAccount.description')),
       // The questionnaire's own title/description are the older fields.
       VerificationStep.questionnaire => StepMeta(
           t(businessKey('questionnaire.title', scopedBusiness), legacy: c.questionnaire?.title),

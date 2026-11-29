@@ -115,6 +115,8 @@ class BusinessCountryRow extends StatelessWidget {
       label: t('business.details.countryCaption'),
       geoCountry: geoCountry,
       onPick: onPick,
+      // Lined up with the product select and company fields under it.
+      horizontalPadding: UiSpacing.md,
       copy: CountrySummaryCopy(
         placeholder: t('business.country.placeholder'),
         change: t('business.country.change'),

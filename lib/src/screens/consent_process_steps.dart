@@ -1,3 +1,4 @@
+import '../config/bank_account.dart';
 import 'dart:math' as math;
 
 import '../config/business.dart';
@@ -45,6 +46,8 @@ const Map<String, int> kStepSeconds = {
   'welcome.process.addressMap': 45,
   'welcome.process.proofOfAddress': 60,
   'welcome.process.supportingDocuments': 60,
+  'welcome.process.bankAccount': 45,
+  'welcome.process.bankAccount.business': 45,
   'welcome.process.questions': 60,
   'welcome.process.contactScope': 60,
   'welcome.process.contactEmail': 45,
@@ -142,6 +145,10 @@ List<ConsentProcessStep> consentProcessSteps(
       step(UiIcons.fileText, 'welcome.process.proofOfAddress'),
     if (scope != 'address' && (config.addressCollection?.enabled ?? false))
       step(UiIcons.mapPinHouse, 'welcome.process.addressMap'),
+    // Where the person (or the business) is paid: the bank account step (config/bank_account.dart).
+    if (bankAccountStepFor(config.bankAccount) != null)
+      step(UiIcons.landmark,
+          isBusiness ? 'welcome.process.bankAccount.business' : 'welcome.process.bankAccount'),
     // The step-order predicate: a disabled questionnaire is never promised.
     if (scope != 'questionnaire' && (config.questionnaire?.isActive ?? false))
       step(UiIcons.badgeCheck, 'welcome.process.questions'),
