@@ -38,10 +38,15 @@ jobs:
       # 4.2.0 release: Flutter 3.47 deprecates package:flutter/material.dart,
       # and the analyze gate below failed the publish on that one notice.
       # Bump this with ci.yml.
-      - name: Setup Flutter (3.44.8, as CI)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: '3.44.8'
+      # Installed by hand, not with subosito/flutter-action: the organisation only
+      # runs actions pinned to a full commit SHA, and that action calls
+      # actions/cache@v5 by tag inside itself, so GitHub refuses the job
+      # (2026-12-02). A shallow clone of the pinned release has nothing to pin.
+      - name: Install Flutter (3.44.8, as CI)
+        run: |
+          git clone --depth 1 --branch 3.44.8 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
 
       - name: The tag matches the pubspec version
         run: |
