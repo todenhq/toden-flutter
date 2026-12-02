@@ -7,6 +7,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/verification_config.dart';
+import '../config/pinned_workflow.dart' show WorkflowMount;
 import '../config/contact_recovery.dart' show contactBackShown;
 import '../config/id_selection_layout.dart' show countryOnIdStep;
 import '../config/repeat_refusal.dart';
@@ -115,11 +116,13 @@ class Verification {
     // gate surfaces the error and we don't open the flow.
     var effectiveConfig = config;
     ServerSdkConfig? preloaded;
+    WorkflowMount? workflow;
     if (config.workflowId != null && config.workflowId!.trim().isNotEmpty) {
       final result = await resolveWorkflowBeforeMount(context, config, onError);
       if (result == null) return;
       effectiveConfig = result.config;
       preloaded = result.serverConfig;
+      workflow = result.mount;
     }
     if (!context.mounted) return;
 
@@ -151,7 +154,7 @@ class Verification {
       heading: effectiveConfig.appearance?.headingFontFamily,
     );
 
-    final overrides = _overridesFor(effectiveConfig, preloaded);
+    final overrides = _overridesFor(effectiveConfig, preloaded, workflow: workflow);
 
     // The host hears a close once. The flow tells it as it closes, and the
     // route's Future completing tells it for a pop the flow never saw (the
@@ -211,9 +214,10 @@ class Verification {
   /// The list itself lives in verification_flow_scope.dart, which both hosts import.
   static List<Override> _overridesFor(
     VerificationConfig effectiveConfig,
-    ServerSdkConfig? preloaded,
-  ) =>
-      verificationFlowOverrides(effectiveConfig, preloaded);
+    ServerSdkConfig? preloaded, {
+    WorkflowMount? workflow,
+  }) =>
+      verificationFlowOverrides(effectiveConfig, preloaded, workflow: workflow);
 }
 
 /// Embeddable widget version. Wrap in your own layout.
@@ -333,8 +337,7 @@ class _EmbeddedWorkflowGateState extends State<_EmbeddedWorkflowGate> {
         }
         final result = snap.data!;
         return ProviderScope(
-          overrides:
-              Verification._overridesFor(result.config, result.serverConfig),
+          overrides: Verification._overridesFor(result.config, result.serverConfig, workflow: result.mount),
           child: _VerificationFlowWidget(
             onSubmit: widget.onSubmit,
             onError: widget.onError,
@@ -773,13 +776,17 @@ class _VerificationFlowWidgetState
             ),
           );
 
-    // Show the country flag beside the title on the ID-selection steps (the
-    // effective country — the picked one in a multi-region flow).
-    // On the combined layout the country row below names it; the header need
-    // not repeat it.
+    // The flag beside the title names the country whose ID is on screen (the
+    // effective country, the picked one in a multi-region flow): the ID
+    // steps, and the document and chip steps, which ask for that country's
+    // document just as directly (as the RN and web headers do, 2026-12-01).
+    // On the combined layout the ID-type step's own country row names it; the
+    // header need not repeat it there.
     final headerCountry = blockingMessage == null &&
             (step == VerificationStep.idType ||
-                step == VerificationStep.idInput) &&
+                step == VerificationStep.idInput ||
+                step == VerificationStep.documentCapture ||
+                step == VerificationStep.nfc) &&
             !(step == VerificationStep.idType &&
                 countryOnIdTypeStep(config, state))
         ? effectiveCountry(config, state)
@@ -846,10 +853,14 @@ class _VerificationFlowWidgetState
           state.immersiveCapture &&
           step == VerificationStep.documentCapture;
 
+      // A full-screen camera is black round its window, the liveness one
+      // included (2026-12-02), so its status bar takes light icons whatever
+      // the theme.
+      final darkBars = isDark || immersive || immersiveLiveness;
       final overlayStyle = SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness: darkBars ? Brightness.light : Brightness.dark,
+        statusBarBrightness: darkBars ? Brightness.dark : Brightness.light,
         // Bottom system-nav / gesture area uses the body background (not the
         // tinted header that the Scaffold paints behind the status bar).
         systemNavigationBarColor: colorScheme.background,
@@ -1041,12 +1052,13 @@ class _VerificationFlowWidgetState
 
   /// The steps a multi-ID run walks once PER ID — the ones whose screen is
   /// about one particular check and therefore need the position strip above.
+  /// Not the selfie: it is taken once for the whole run, so the strip only
+  /// repeated the finished IDs there (user decision 2026-12-01).
   static const Set<VerificationStep> _multiIdSteps = {
     VerificationStep.idType,
     VerificationStep.idInput,
     VerificationStep.documentCapture,
     VerificationStep.nfc,
-    VerificationStep.liveness,
   };
 
   /// Wraps a step's screen with the multi-ID position strip when a run is
@@ -1064,10 +1076,11 @@ class _VerificationFlowWidgetState
       key: _multiIdScreenKeys.putIfAbsent(step, GlobalKey.new),
       child: _screenForStep(step),
     );
-    // The full-screen liveness camera has no room for the strip, and no
-    // bounded height to give a screen placed under it.
-    if (step == VerificationStep.liveness &&
-        ref.read(kYCNotifierProvider).immersiveCapture) {
+    // A full-screen camera (the selfie, or the document camera) has no room
+    // for the strip: it showed over the document camera, under the status bar
+    // (user, 2026-12-02). Nor is there a bounded height to give a screen
+    // placed under it. The key keeps the camera running across the move.
+    if (ref.read(kYCNotifierProvider).immersiveCapture) {
       return screen;
     }
     // A step inside the sheet's scroll view has UNBOUNDED height, and an

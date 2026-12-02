@@ -73,8 +73,7 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
     if (!mounted) return;
     setState(() {});
     // The permission arrived while Settings was on offer: nothing left to ask.
-    if (!widget.controller.settingsOffer &&
-        widget.controller.outcome == BackgroundOutcome.on) {
+    if (!widget.controller.settingsOffer && widget.controller.outcome == BackgroundOutcome.on) {
       _finish();
     }
   }
@@ -125,59 +124,66 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
             foregroundGranted: widget.controller.foregroundGranted,
           );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: UiSpacing.md),
-                const AskHero().animate().fadeIn(duration: 300.ms),
-                const SizedBox(height: UiSpacing.md),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    t(business ? 'address.background.title.business' : 'address.background.title'),
-                    style: text.heading2,
-                  ),
-                ),
-                const SizedBox(height: UiSpacing.xs),
-                Text(
-                  t(business ? 'address.background.description.business' : 'address.background.description'),
-                  style: text.bodyMedium.copyWith(color: colors.textSecondary),
-                ),
-                const SizedBox(height: UiSpacing.lg),
-                AskReasons(reasons: reasons),
-                const SizedBox(height: UiSpacing.lg),
-                AskNextStep(steps: steps),
-              ],
-            ).animate(delay: 120.ms).fadeIn(duration: 350.ms),
-          ),
-        ),
         const SizedBox(height: UiSpacing.md),
-        if (offer)
-          const UiButton(label: 'Open Settings', onPressed: openLocationSettings)
-        else
-          UiButton(
-            label: t('address.background.allow'),
-            isLoading: _busy,
-            onPressed: _busy ? null : _allow,
+        const AskHero().animate().fadeIn(duration: 300.ms),
+        const SizedBox(height: UiSpacing.md),
+        Semantics(
+          header: true,
+          child: Text(
+            t(business ? 'address.background.title.business' : 'address.background.title'),
+            style: text.heading2,
           ),
-        const SizedBox(height: UiSpacing.xs),
-        UiButton(
-          label: t('address.background.later'),
-          variant: UiButtonVariant.ghost,
-          labelColor: colors.textSecondary,
-          onPressed: _busy
-              ? null
-              : () {
-                  widget.controller.later();
-                  _finish();
-                },
         ),
+        const SizedBox(height: UiSpacing.xs),
+        Text(
+          t(business ? 'address.background.description.business' : 'address.background.description'),
+          style: text.bodyMedium.copyWith(color: colors.textSecondary),
+        ),
+        const SizedBox(height: UiSpacing.lg),
+        AskReasons(reasons: reasons),
+        const SizedBox(height: UiSpacing.lg),
+        AskNextStep(steps: steps),
       ],
+    ).animate(delay: 120.ms).fadeIn(duration: 350.ms);
+    final actions = <Widget>[
+      const SizedBox(height: UiSpacing.md),
+      if (offer)
+        const UiButton(label: 'Open Settings', onPressed: openLocationSettings)
+      else
+        UiButton(
+          label: t('address.background.allow'),
+          isLoading: _busy,
+          onPressed: _busy ? null : _allow,
+        ),
+      const SizedBox(height: UiSpacing.xs),
+      UiButton(
+        label: t('address.background.later'),
+        variant: UiButtonVariant.ghost,
+        labelColor: colors.textSecondary,
+        onPressed: _busy
+            ? null
+            : () {
+                widget.controller.later();
+                _finish();
+              },
+      ),
+    ];
+    // The success screen hosts this inside the sheet's own scroll view, where
+    // the height is unbounded: an Expanded there cannot be laid out, and the
+    // whole screen stayed blank on Android, the one platform that asks here
+    // (2026-12-02). Unbounded, the content simply runs above the buttons and
+    // the sheet scrolls it; bounded, the content scrolls between them.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (constraints.hasBoundedHeight) Expanded(child: SingleChildScrollView(child: content)) else content,
+          ...actions,
+        ],
+      ),
     );
   }
 }

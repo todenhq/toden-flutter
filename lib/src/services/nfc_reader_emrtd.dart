@@ -41,17 +41,31 @@ class EmrtdNfcChipReader implements NfcChipReader {
   @override
   Future<NfcChipData> read(
     NfcMrzKey key, {
-    String iosAlertMessage = 'Hold your phone near the document’s chip',
+    String? iosAlertMessage,
+    ChipDocument document = ChipDocument.passport,
     void Function(NfcReadStage stage)? onStage,
     AaChallenge? aaChallenge,
   }) async {
     var connected = false;
+    // Every step after the chip is found narrates itself on the iOS sheet,
+    // with how far the read is (2026-12-02). Android has no sheet to set;
+    // _setAlert swallows that.
+    void stage(NfcReadStage s) {
+      onStage?.call(s);
+      if (connected &&
+          s != NfcReadStage.waiting &&
+          s != NfcReadStage.repositionNeeded &&
+          s != NfcReadStage.done) {
+        unawaited(_setAlert(nfcSheetMessage(s, document)));
+      }
+    }
+    final alert = iosAlertMessage ?? nfcSheetWaitingMessage(document);
     try {
-      onStage?.call(NfcReadStage.waiting);
-      await _pollForTag(iosAlertMessage, onStage);
+      stage(NfcReadStage.waiting);
+      await _pollForTag(alert, stage);
       connected = true;
       _log('tag acquired');
-      return await _readOpenedChip(key, onStage, () => connected = false, aaChallenge);
+      return await _readOpenedChip(key, stage, () => connected = false, aaChallenge);
     } on NfcReadException {
       if (connected) await _finish(error: 'Chip read failed');
       rethrow;
@@ -209,9 +223,8 @@ class EmrtdNfcChipReader implements NfcChipReader {
       String? sodError;
       onStage?.call(NfcReadStage.readingSecurity);
       for (var attempt = 0; attempt < 2 && sod == null; attempt++) {
-        await _setAlert(attempt == 0
-            ? 'Keep holding — reading security data…'
-            : 'Almost there — hold the document still…');
+        // The second try says how close the read is, so the document stays.
+        if (attempt > 0) await _setAlert(kNfcSheetFinishing);
         try {
           sod = await session.readFile(EfId.sod);
         } catch (e) {
@@ -225,7 +238,6 @@ class EmrtdNfcChipReader implements NfcChipReader {
       Uint8List? dg2;
       if (sod != null) {
         onStage?.call(NfcReadStage.readingPhoto);
-        await _setAlert('Reading photo…');
         try {
           dg2 = await session.readFile(EfId.dg2);
         } catch (_) {
@@ -255,7 +267,7 @@ class EmrtdNfcChipReader implements NfcChipReader {
       }
 
       onStage?.call(NfcReadStage.done);
-      await _finish(message: 'Chip read complete');
+      await _finish(message: kNfcSheetDone);
       markFinished();
 
       // WHAT ACTUALLY HAPPENED, in one line.

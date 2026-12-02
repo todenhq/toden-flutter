@@ -153,8 +153,10 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
               child: SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
+                // The sheets' own side padding (sheet_parts.dart;
+                // 2026-12-02).
                 padding: const EdgeInsets.symmetric(
-                    horizontal: UiSpacing.md),
+                    horizontal: UiSpacing.lg),
                 child: KeyPersonForm(
                   entry: _draft,
                   section: widget.section,
@@ -173,9 +175,9 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                UiSpacing.md,
+                UiSpacing.lg,
                 UiSpacing.sm,
-                UiSpacing.md,
+                UiSpacing.lg,
                 UiSpacing.md,
               ),
               child: Column(

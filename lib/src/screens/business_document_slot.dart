@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../config/upload_limits.dart';
-import '../widgets/dashed_border.dart';
 import '../widgets/icons/icons.dart';
 import '../widgets/ui_spinner.dart';
 
@@ -71,20 +70,23 @@ class BusinessDocumentSlot extends StatelessWidget {
     final done = fileName != null && !uploading;
     final hasError = error != null;
 
-    // Mirrors the web SDK's BusinessDocumentSlot exactly: EMPTY is a 2px
-    // DASHED rounded-xl tap target (upload glyph · label with a red * ·
-    // the shared upload hint); FILLED is a solid muted card with the
-    // file's preview/name, the slot label beneath, Replace, and remove.
+    // The chip intro's soft surface (2026-12-02): no dashed outline. EMPTY
+    // is a soft tap target with the upload glyph in a round tinted tile, the
+    // label with a red * and the shared upload hint; FILLED shows the file's
+    // preview/name, the slot label beneath, Replace, and remove. Inside a
+    // card (compact) the surface is the page colour; on the page it is the
+    // soft card colour. An error still rings it in red.
+    final surface = compact ? colors.background : colors.surfaceSoft;
+    final corner = BorderRadius.circular(UiRadius.md);
+    final ring = hasError ? Border.all(color: UiColors.error) : null;
     final Widget inner;
     if (done) {
       inner = Container(
         padding: const EdgeInsets.all(UiSpacing.md),
         decoration: BoxDecoration(
-          color: colors.backgroundSecondary,
-          border: Border.all(
-            color: hasError ? UiColors.error : colors.border,
-          ),
-          borderRadius: BorderRadius.circular(UiRadius.sm),
+          color: surface,
+          border: ring,
+          borderRadius: corner,
         ),
         child: Row(
           children: [
@@ -142,28 +144,28 @@ class BusinessDocumentSlot extends StatelessWidget {
         ),
       );
     } else {
-      inner = CustomPaint(
-        painter: DashedRoundedBorder(
-          color: hasError ? UiColors.error : colors.border,
-          radius: UiRadius.sm,
-          strokeWidth: 2,
-        ),
-        child: Container(
+      inner = Container(
           padding: const EdgeInsets.all(UiSpacing.md),
+          decoration: BoxDecoration(color: surface, border: ring, borderRadius: corner),
           child: Row(
             children: [
-              if (uploading)
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: UiSpinner(
-                    strokeWidth: 2,
-                    color: colors.primary,
-                  ),
-                )
-              else
-                UiIcon(UiIcons.upload, size: 20, color: colors.textMuted),
-              const SizedBox(width: UiSpacing.sm + 4),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0x24 / 255),
+                  shape: BoxShape.circle,
+                ),
+                child: uploading
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: UiSpinner(strokeWidth: 2, color: colors.primary),
+                      )
+                    : UiIcon(UiIcons.upload, size: 20, color: colors.primary),
+              ),
+              const SizedBox(width: UiSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,14 +177,12 @@ class BusinessDocumentSlot extends StatelessWidget {
                           text: compact
                               ? 'Upload ${label.toLowerCase()}'
                               : label,
-                          style: text.label
-                              .copyWith(fontWeight: FontWeight.w600),
+                          style: text.heading3.copyWith(color: colors.textDark),
                         ),
                         if (required && !compact)
                           TextSpan(
                             text: ' *',
-                            style: text.label
-                                .copyWith(color: UiColors.error),
+                            style: text.heading3.copyWith(color: UiColors.error),
                           ),
                       ]),
                       maxLines: 2,
@@ -211,7 +211,6 @@ class BusinessDocumentSlot extends StatelessWidget {
               ),
             ],
           ),
-        ),
       );
     }
 
@@ -220,10 +219,15 @@ class BusinessDocumentSlot extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: uploading ? null : onTap,
-            borderRadius: BorderRadius.circular(UiRadius.sm),
-            child: inner,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: uploading ? null : onTap,
+              borderRadius: corner,
+              highlightColor: colors.primary.withValues(alpha: 0x14 / 255),
+              splashColor: Colors.transparent,
+              child: inner,
+            ),
           ),
           if (hasError) ...[
             const SizedBox(height: UiSpacing.xs),

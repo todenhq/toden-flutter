@@ -3,98 +3,101 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../services/mrz_parser.dart';
 import 'icons/icons.dart';
+import 'sheet_parts.dart';
 
 // ─── Scanned identity card ────────────────────────────────────────────────────
 //
-// What the chip actually returned, shown back for confirmation. Each value is
-// LABELLED and on its own line: the earlier single "NAME · NUMBER" row gave no
-// clue what the second value was, and truncated the document number — the one
-// field a user checks character-by-character against the printed page.
+// The document's details, shown back for checking against the printed page:
+// before the read what the camera read, after it what the chip holds.
+//
+// Name and document number only: they are what a person checks; the dates
+// were noise on a screen whose job is "is this the right document, yes or no".
+//
+// Drawn as the chip intro's grouped card (background_ask_parts.dart; user,
+// 2026-12-02): one soft card, a round tinted tile leading each row, a hairline
+// between rows, so the step's screens read as one. Each row says its label
+// above its value in sentence case, and is one item to a screen reader
+// ("Name, ..."). Mirrors the React Native SDK's screens/nfc/NfcScannedSummary.tsx.
 
-/// Confirms what the MRZ scan read, so the wrong document is obvious before the
-/// chip read rather than after an opaque BAC failure.
+/// Where the details came from: the photo page before the read, the chip after.
+enum NfcDetailsSource { camera, chip }
+
 class NfcScannedSummary extends StatelessWidget {
   final MrzScan scan;
+  final NfcDetailsSource source;
 
-  const NfcScannedSummary({super.key, required this.scan});
+  const NfcScannedSummary({super.key, required this.scan, this.source = NfcDetailsSource.camera});
+
+  @override
+  Widget build(BuildContext context) {
+    final name = scan.displayName;
+    final rows = <_Detail>[
+      if (name.isNotEmpty)
+        _Detail(UiIcons.user, source == NfcDetailsSource.chip ? 'Name on the chip' : 'Name', name),
+      _Detail(UiIcons.idCard, 'Document number', scan.documentNumber, figures: true),
+    ];
+    return SheetCard(
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const SheetHairline(),
+          _DetailRow(detail: rows[i]),
+        ],
+      ],
+    );
+  }
+}
+
+class _Detail {
+  const _Detail(this.icon, this.label, this.value, {this.figures = false});
+
+  final UiIconData icon;
+  final String label;
+  final String value;
+
+  /// Evenly spaced figures, to check a number digit by digit.
+  final bool figures;
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.detail});
+
+  final _Detail detail;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final name = scan.displayName;
-
-    return Container(
-      padding: const EdgeInsets.all(UiSpacing.md),
-      decoration: BoxDecoration(
-        color: colors.primary50,
-        borderRadius: BorderRadius.circular(UiRadius.md),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            // Optically aligns the tick with the first line of text rather than
-            // the block's centre, which drifts as the name wraps.
-            padding: const EdgeInsets.only(top: 2),
-            child: UiIcon(UiIcons.circleCheck, size: 18, color: colors.primary),
-          ),
-          const SizedBox(width: UiSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (name.isNotEmpty) ...[
-                  _label(text, colors, 'Name'),
+    return Semantics(
+      label: '${detail.label}, ${detail.value}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(UiSpacing.md),
+        child: Row(
+          children: [
+            SheetTile(icon: detail.icon),
+            const SizedBox(width: UiSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(detail.label, style: text.bodySmall.copyWith(color: colors.textSecondary)),
                   const SizedBox(height: 2),
                   Text(
-                    name,
-                    // WRAPS rather than truncates. An MRZ name can be long, and
-                    // an ellipsis on the one field the user is checking defeats
-                    // the confirmation.
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.label.copyWith(
-                      fontWeight: FontWeight.w600,
+                    detail.value,
+                    // WRAPS rather than truncates: an ellipsis on the one
+                    // field a person is checking defeats the confirmation.
+                    style: text.heading3.copyWith(
                       color: colors.textDark,
-                      height: 1.3,
+                      letterSpacing: detail.figures ? 1 : null,
+                      fontFeatures: detail.figures ? const [FontFeature.tabularFigures()] : null,
                     ),
                   ),
-                  const SizedBox(height: UiSpacing.sm),
                 ],
-                _label(text, colors, 'Document number'),
-                const SizedBox(height: 2),
-                Text(
-                  scan.documentNumber,
-                  style: text.label.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.textDark,
-                    // Tabular figures + tracking: this is the field a user
-                    // checks character-by-character against the printed page,
-                    // so even advance widths and airy spacing do real work.
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    letterSpacing: 1.1,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
-
-  /// Small caps-ish field label. Named fields beat a middot-joined string: the
-  /// old "NAME · A12345674" gave no clue what the second value was.
-  Widget _label(UiThemeText text, UiColorScheme colors, String value) =>
-      Text(
-        value.toUpperCase(),
-        style: text.bodySmall.copyWith(
-          color: colors.textSecondary,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.8,
-        ),
-      );
 }

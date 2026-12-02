@@ -13,14 +13,15 @@ import 'package:toden_flutter/src/widgets/document_scan_preview.dart';
 import 'package:toden_flutter/src/widgets/gesture_preview.dart';
 import 'package:toden_flutter/src/widgets/ready_primer.dart';
 import 'package:toden_flutter/src/widgets/ready_primer_content.dart';
+import 'package:toden_flutter/src/widgets/sheet_parts.dart';
 
 // ─── The screens before the cameras ───────────────────────────────────────────
 //
 // The liveness intro shows the camera's window with a cartoon person in it,
 // standing on the page, and no stock sentence; the document intro shows the
-// chosen document being scanned in its tinted box, with no stock title or
-// sentence (the step heading above says them) and the document named in the
-// checklist. A workflow's own words always show. The web SDK's
+// chosen document being scanned on the page (no box since 2026-12-02), with
+// no stock title or sentence (the step heading above says them) and the
+// document named in the checklist, in lower case mid-sentence. A workflow's own words always show. The web SDK's
 // ReadyPrimer.test.tsx.
 
 VerificationConfig _config([WorkflowTexts? texts]) => VerificationConfig(
@@ -129,15 +130,16 @@ void main() {
   });
 
   testWidgets(
-      'document: the scan in its tinted box, no stock title or sentence',
+      'document: the scan on the page, no stock title or sentence',
       (tester) async {
     await tester.pumpWidget(_host(_document()));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(DocumentScanPreview), findsOneWidget);
-    expect(_heroBox(tester), isNotNull, reason: 'the document sits in the box');
-    expect(find.text("You're about to scan your Passport"), findsNothing);
+    // A box round the picture was a frame round a frame (2026-12-02).
+    expect(_heroBox(tester), isNull, reason: 'the document stands on the page');
+    expect(find.text("You're about to scan your passport"), findsNothing);
     expect(find.text(defaultText('primer.document.body')), findsNothing);
-    expect(find.text('Have your Passport with you'), findsOneWidget);
+    expect(find.text('Have your passport with you'), findsOneWidget);
     expect(find.text('Takes a few seconds'), findsOneWidget);
     await _done(tester);
   });
@@ -151,8 +153,8 @@ void main() {
       },
     }));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Get your Passport ready'), findsOneWidget);
-    expect(find.text('We read your Passport on this phone.'), findsOneWidget);
+    expect(find.text('Get your passport ready'), findsOneWidget);
+    expect(find.text('We read your passport on this phone.'), findsOneWidget);
     await _done(tester);
   });
 
@@ -189,5 +191,39 @@ void main() {
     );
     expect(meta.title, 'Scan Your Passport');
     expect(meta.description, 'Place your Passport within the frame.');
+  });
+
+  // The ready screen matches the new camera (2026-12-02): the tips as one
+  // grouped card, the button at the foot of the sheet.
+  testWidgets('document: the tips as one grouped card, the button at the foot',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 1300);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_host(_document()));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(SheetCard), findsOneWidget);
+    expect(find.byType(SheetTile), findsNWidgets(3));
+    expect(find.byType(SheetHairline), findsNWidgets(2));
+    final button = tester.getRect(find.byType(UiButton));
+    // The host is 1200 tall; the primer pads 16 under the button.
+    expect(button.bottom, closeTo(1200 - 16, 1));
+    await _done(tester);
+  });
+
+  // A document's name mid-sentence: common nouns lower case, abbreviations
+  // and proper names as they are.
+  group('a document name in a sentence', () {
+    test('lowers a common noun and keeps an abbreviation', () {
+      expect(inSentence('Passport'), 'passport');
+      expect(inSentence("Driver's Licence"), "driver's licence");
+      expect(inSentence('National ID'), 'national ID');
+    });
+
+    test('leaves a proper name or an abbreviation alone', () {
+      expect(inSentence('Ghana Card'), 'Ghana Card');
+      expect(inSentence('NIN slip'), 'NIN slip');
+      expect(inSentence('BVN'), 'BVN');
+    });
   });
 }

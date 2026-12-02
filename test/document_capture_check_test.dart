@@ -137,71 +137,24 @@ void main() {
       expect(kCaptureCheckChangeCountry, 'Change country');
     });
 
-    testWidgets('Change country leads, the retake follows, nothing goes past',
+    testWidgets('the notice never asks about the country: the sheet does',
         (tester) async {
-      final retaken = <String>[];
-      var changed = 0;
       await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
-        problems: const [CaptureProblem('front', _wrongCountry)],
+        problems: const [
+          CaptureProblem('front', _wrongCountry),
+          CaptureProblem('front', _noFace),
+        ],
         uploadOnly: false,
-        country: 'South Africa',
-        onRetake: retaken.add,
-        onContinueAnyway: () {},
-        onChangeCountry: () => changed++,
-      )));
-      await tester.pumpAndSettle();
-
-      expect(
-          find.text(
-              captureProblemMessage(_wrongCountry, country: 'South Africa')),
-          findsOneWidget);
-      UiButton button(String label) =>
-          tester.widget<UiButton>(find.widgetWithText(UiButton, label));
-      expect(button(kCaptureCheckChangeCountry).variant,
-          UiButtonVariant.primary);
-      expect(button('Retake front').variant, UiButtonVariant.outline);
-      expect(find.widgetWithText(UiButton, kCaptureCheckContinueAnyway),
-          findsNothing);
-
-      await tester.tap(find.widgetWithText(UiButton, kCaptureCheckChangeCountry));
-      await tester.tap(find.widgetWithText(UiButton, 'Retake front'));
-      expect(changed, 1);
-      expect(retaken, ['front']);
-    });
-
-    testWidgets('a locked country offers the retake alone', (tester) async {
-      await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
-        problems: const [CaptureProblem('front', _wrongCountry)],
-        uploadOnly: false,
-        country: 'South Africa',
         onRetake: (_) {},
         onContinueAnyway: () {},
       )));
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(UiButton, kCaptureCheckChangeCountry),
-          findsNothing);
+      expect(find.text(captureProblemMessage(_noFace)), findsOneWidget);
       expect(
-          tester
-              .widget<UiButton>(find.widgetWithText(UiButton, 'Retake front'))
-              .variant,
-          UiButtonVariant.primary);
-      expect(find.widgetWithText(UiButton, kCaptureCheckContinueAnyway),
+          find.text(captureProblemMessage(_wrongCountry, country: '')),
           findsNothing);
-    });
-
-    testWidgets('Change country is not offered for any other problem',
-        (tester) async {
-      await tester.pumpWidget(_host(DocumentCaptureCheckNotice(
-        problems: const [CaptureProblem('front', _noFace)],
-        uploadOnly: false,
-        onRetake: (_) {},
-        onContinueAnyway: () {},
-        onChangeCountry: () {},
-      )));
-      await tester.pumpAndSettle();
-
-      expect(find.widgetWithText(UiButton, kCaptureCheckChangeCountry),
+      expect(find.widgetWithText(UiButton, kCaptureCheckChooseCountry),
           findsNothing);
     });
 

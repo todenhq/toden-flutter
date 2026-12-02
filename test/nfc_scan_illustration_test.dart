@@ -9,9 +9,21 @@ import 'package:toden_flutter/src/widgets/nfc_scan_painter.dart';
 void main() {
   test('waves match the web SDK digit for digit', () {
     expect(nfcScanCoupling, const Offset(173, 88));
-    expect(nfcScanWaves.map((w) => w.$1), [16.0, 28.0, 40.0, 50.0]);
-    expect(nfcScanWaves.map((w) => w.$2), [0.9, 0.65, 0.42, 0.25]);
-    expect(nfcScanWaves.map((w) => w.$3), [0, 150, 300, 450]);
+    // Three arcs since 2026-12-02, not four.
+    expect(nfcScanWaves.map((w) => w.$1), [16.0, 28.0, 40.0]);
+    expect(nfcScanWaves.map((w) => w.$2), [0.9, 0.65, 0.42]);
+    expect(nfcScanWaves.map((w) => w.$3), [0, 150, 300]);
+  });
+
+  // Simplified and animated (2026-12-02): a calmer tilt, the two meeting, the
+  // phone leaning with the field.
+  test('tilts calmer, brings the two together and leans the phone with the field', () {
+    expect(nfcScanDocumentTilt, 4);
+    expect(nfcScanPhoneTilt, -3);
+    expect(nfcScanArriveTravel, 28);
+    expect(nfcScanLean, 3);
+    expect(nfcLean(0), closeTo(0, 1e-9));
+    expect(nfcLean(0.45), closeTo(1, 1e-9));
   });
 
   test('pulse follows the web keyframes: .25 at the ends, 1 at 45%', () {
@@ -52,5 +64,20 @@ void main() {
     await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
     expect(find.byType(CustomPaint), findsWidgets);
+    // Standing in place: the two have met and the field is on.
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((p) => p.painter)
+        .whereType<NfcScanPainter>()
+        .single;
+    expect(painter.arrive, 1);
+    expect(painter.fieldIn, 1);
+  });
+
+  testWidgets('is described to a screen reader', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: NfcScanIllustration())),
+    );
+    expect(find.bySemanticsLabel('A phone held close to the chip in your document'), findsOneWidget);
   });
 }

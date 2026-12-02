@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../config/proof_of_address.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/sheet_parts.dart';
 import '../widgets/ui_spinner.dart';
 
 export 'proof_of_address_uploaded_row.dart';
@@ -14,7 +16,10 @@ export 'proof_of_address_uploaded_row.dart';
 // (a PDF or an image, from the photo library or Files), or both side by side
 // (the default). While the upload runs the tiles give way to one progress
 // row; after it, the uploaded card (proof_of_address_uploaded_row.dart).
-// Mirrors the web SDK's steps/PoaUploadActions and the RN twin.
+// Two tiles side by side (user, 2026-12-02, after a card of rows): taking a
+// photo is the way most people will go, so it is the filled one; the file
+// sits on the chip intro's soft surface. Mirrors the web SDK's
+// steps/PoaUploadActions and the RN twin.
 
 class PoaUploadActions extends StatelessWidget {
   final PoaCapture capture;
@@ -40,19 +45,19 @@ class PoaUploadActions extends StatelessWidget {
       return Semantics(
         liveRegion: true,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(UiSpacing.md),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(UiRadius.md),
-            border: Border.all(color: colors.border),
+            borderRadius: BorderRadius.circular(UiRadius.lg),
+            color: colors.surfaceSoft,
           ),
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
-                padding: const EdgeInsets.all(10),
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.10),
+                  color: colors.primary.withValues(alpha: SheetTint.tile),
                   shape: BoxShape.circle,
                 ),
                 child: UiSpinner(
@@ -60,7 +65,7 @@ class PoaUploadActions extends StatelessWidget {
                   valueColor: AlwaysStoppedAnimation(colors.primary),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: UiSpacing.md),
               Text(t('proofOfAddress.uploading'), style: text.label),
             ],
           ),
@@ -95,7 +100,7 @@ class PoaUploadActions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: camera),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(child: file),
           ],
         ),
@@ -134,27 +139,29 @@ class _TileState extends State<_Tile> {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final primary = widget.primary;
-    final radius = BorderRadius.circular(UiRadius.md);
+    final radius = BorderRadius.circular(UiRadius.lg);
     final fg = primary ? colors.onPrimary : colors.textDark;
 
+    // Each way in wears its glyph in a round tile, a title over a hint
+    // (the chip intro's row; user, 2026-12-02).
     final badge = Container(
-      width: 36,
-      height: 36,
+      width: 40,
+      height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: primary
-            ? Colors.white.withValues(alpha: 0.15)
-            : colors.primary.withValues(alpha: 0.10),
+            ? Colors.white.withValues(alpha: 0.22)
+            : colors.primary.withValues(alpha: SheetTint.tile),
       ),
-      child: UiIcon(widget.icon, size: 18, color: primary ? fg : colors.primary),
+      child: UiIcon(widget.icon, size: 20, color: primary ? fg : colors.primary),
     );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(widget.title,
-            style: text.label.copyWith(color: fg, fontWeight: FontWeight.w600)),
+        Text(widget.title, style: text.heading3.copyWith(color: fg)),
+        const SizedBox(height: 2),
         Text(
           widget.hint,
           style: text.bodySmall.copyWith(
@@ -165,47 +172,40 @@ class _TileState extends State<_Tile> {
     );
 
     final body = widget.inline
-        ? Row(children: [badge, const SizedBox(width: 12), Expanded(child: words)])
+        ? Row(children: [badge, const SizedBox(width: UiSpacing.md), Expanded(child: words)])
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [badge, const SizedBox(height: 12), words],
+            children: [badge, const SizedBox(height: UiSpacing.md), words],
           );
 
-    // A small press-in, as the web tile's active:scale-[0.98]; none when the
-    // platform asks for less motion.
+    // A small press-in; none when the platform asks for less motion.
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Semantics(
       button: true,
-      label: '${widget.title}. ${widget.hint}',
+      label: '${widget.title}, ${widget.hint}',
       excludeSemantics: true,
       child: AnimatedScale(
-        scale: _pressed && !reduce ? 0.98 : 1,
+        scale: _pressed && !reduce ? 0.97 : 1,
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         child: Container(
-          constraints: BoxConstraints(minHeight: widget.inline ? 0 : 88),
+          constraints: BoxConstraints(minHeight: widget.inline ? 0 : 132),
           decoration: BoxDecoration(
-            color: primary ? colors.primary : colors.background,
+            color: primary ? colors.primary : colors.surfaceSoft,
             borderRadius: radius,
-            border: primary ? null : Border.all(color: colors.border),
-            boxShadow: primary
-                ? [
-                    BoxShadow(
-                      color: colors.primary.withValues(alpha: 0.25),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
           ),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
               borderRadius: radius,
-              onTap: widget.onTap,
+              onTap: () {
+                // A light tap as the way in is chosen (2026-12-02).
+                HapticFeedback.lightImpact();
+                widget.onTap();
+              },
               onHighlightChanged: (down) => setState(() => _pressed = down),
-              child: Padding(padding: const EdgeInsets.all(14), child: body),
+              child: Padding(padding: const EdgeInsets.all(UiSpacing.md), child: body),
             ),
           ),
         ),

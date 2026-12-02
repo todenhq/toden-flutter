@@ -13,11 +13,14 @@ import 'preview_tick.dart';
 // ─── A picture of the document scan ───────────────────────────────────────────
 //
 // For the screen that comes before it: the document the person chose, within
-// the camera's frame marks with no backdrop of its own (it sits in the
-// screen's tinted box), drawn with the same sample the camera's guide shows
+// the camera's frame marks with no backdrop of its own (it stands on the page,
+// 2026-12-02: a box round it was a frame round a frame), drawn with the same sample the camera's guide shows
 // (config/document_specimen.dart, through widgets/document_ghost.dart), so the
 // two screens show the same thing. The loop is in
 // config/document_scan_timeline.dart: read, tick, and for two sides, a turn.
+// It is read as the camera reads it now (redesign 2026-12-02): no band of
+// light sweeping down it, just the frame marks and the hold line running round
+// the document, a little outside it, then the light green cover and the tick.
 //
 // A picture: hidden from screen readers (the words beside it say what happens
 // next) and, for a person who has asked for less motion, the front of the
@@ -29,8 +32,12 @@ const double _kCorner = 0.04;
 
 /// Room between the document and the frame marks, either side and above and
 /// below: enough for the marks to sit clear of it, no more.
-const double _kRoomX = 20;
-const double _kRoomY = 22;
+const double _kRoomX = 26;
+const double _kRoomY = 28;
+
+/// The hold line's gap round the document, inside the frame marks, as the
+/// camera's line runs round its window and not on the document's edge.
+const double _kLineGap = 9;
 
 /// The document's width bounds. Between them it takes all the room it has.
 const double _kMinWidth = 180;
@@ -111,6 +118,7 @@ class _DocumentScanPreviewState extends State<DocumentScanPreview>
   @override
   Widget build(BuildContext context) {
     final primary = context.myazaColors.primary;
+    final lineColour = context.myazaColors.textDark;
     return ExcludeSemantics(
       child: LayoutBuilder(builder: (context, constraints) {
         final room = constraints.maxWidth.isFinite
@@ -120,8 +128,8 @@ class _DocumentScanPreviewState extends State<DocumentScanPreview>
                 (room - _kRoomX * 2).clamp(_kMinWidth, _kMaxWidth).toDouble())
             .roundToDouble();
         final docHeight = (docWidth / widget.aspect).roundToDouble();
-        final radius =
-            BorderRadius.circular((docWidth * _kCorner).roundToDouble());
+        final corner = (docWidth * _kCorner).roundToDouble();
+        final radius = BorderRadius.circular(corner);
         final frameWidth = docWidth + _kRoomX * 2;
         final frameHeight = docHeight + _kRoomY * 2;
         final docRect = Rect.fromLTWH(_kRoomX, _kRoomY, docWidth, docHeight);
@@ -184,13 +192,6 @@ class _DocumentScanPreviewState extends State<DocumentScanPreview>
                                 ),
                               ),
                             ),
-                            Positioned.fromRect(
-                              rect: docRect,
-                              child: ScanPreviewBand(
-                                  frame: frame,
-                                  height: docHeight,
-                                  radius: radius),
-                            ),
                           ]),
                         ),
                       ),
@@ -200,6 +201,21 @@ class _DocumentScanPreviewState extends State<DocumentScanPreview>
                         child: CustomPaint(
                           painter:
                               ScanFrameMarks(primary.withValues(alpha: 0.7)),
+                        ),
+                      ),
+                    ),
+                    // The hold line: round the document as it is read, then
+                    // closed while the tick shows, as the camera draws it.
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: ScanPreviewTrace(
+                            rect: docRect.inflate(_kLineGap),
+                            radius: corner + _kLineGap,
+                            trace: frame.trace,
+                            opacity: frame.traceOpacity * frame.opacity,
+                            color: lineColour,
+                          ),
                         ),
                       ),
                     ),

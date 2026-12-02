@@ -119,10 +119,11 @@ class SignedSignatureRow extends StatelessWidget {
     final drawing = this.drawing;
     return Container(
       padding: const EdgeInsets.only(left: UiSpacing.md, top: 4, bottom: 4),
+      // The page colour inside the card's soft surface, as the upload slot
+      // (2026-12-02).
       decoration: BoxDecoration(
-        color: colors.backgroundSecondary,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(UiRadius.sm),
+        color: colors.background,
+        borderRadius: BorderRadius.circular(UiRadius.md),
       ),
       child: Row(
         children: [

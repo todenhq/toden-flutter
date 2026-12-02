@@ -8,6 +8,7 @@ import '../providers/step_order.dart' show countrySelectOptions;
 import '../widgets/country_option_tile.dart';
 import '../widgets/country_region_picker.dart';
 import '../utils/click_log.dart';
+import '../utils/journey_client.dart' show recordCountryChoice;
 
 // ─── Country select screen ────────────────────────────────────────────────────
 //
@@ -36,6 +37,7 @@ class CountrySelectScreen extends ConsumerWidget {
 
     void pick(String code) {
       logChoice('country');
+      recordCountryChoice(ref.read(kYCNotifierProvider).selectedCountry, code);
       notifier.setCountry(code);
       notifier.nextStep();
     }

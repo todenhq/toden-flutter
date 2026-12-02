@@ -10,6 +10,7 @@ import '../../providers/verification_provider.dart';
 import '../../providers/verification_state.dart';
 import '../../services/api_service.dart';
 import '../../widgets/icons/icons.dart';
+import '../../widgets/sheet_parts.dart';
 import '../../widgets/otp_input.dart';
 import '../../widgets/ui_button.dart';
 import 'address_book_parts.dart';
@@ -125,20 +126,18 @@ class _SavedAddressSheetBodyState extends ConsumerState<SavedAddressSheetBody> {
             title: t('address.book.pick.title'),
             description: t('address.book.pick.description'),
           ),
-          const SizedBox(height: UiSpacing.md),
+          const SizedBox(height: UiSpacing.lg),
           if (book.addresses.isNotEmpty)
             SavedAddressList(addresses: book.addresses, selected: book.selected, onSelect: _book.select)
           else
-            Text(t('address.book.pick.none'),
-                textAlign: TextAlign.center, style: text.bodyMedium.copyWith(color: muted)),
+            Text(t('address.book.pick.none'), style: text.bodyMedium.copyWith(color: muted)),
           if (book.hidden > 0)
             Padding(
               padding: const EdgeInsets.only(top: UiSpacing.sm),
-              child: Text(t('address.book.pick.stale'),
-                  textAlign: TextAlign.center, style: text.bodySmall.copyWith(color: muted)),
+              child: Text(t('address.book.pick.stale'), style: text.bodySmall.copyWith(color: muted)),
             ),
           errorLine,
-          const SizedBox(height: UiSpacing.md),
+          const SizedBox(height: UiSpacing.lg),
           if (book.addresses.isNotEmpty) ...[
             UiButton(
               label: t('address.book.pick.use'),
@@ -154,15 +153,9 @@ class _SavedAddressSheetBodyState extends ConsumerState<SavedAddressSheetBody> {
             title: t(offerTitleKey(ref.read(verificationConfigProvider).userData?.firstName)),
             description: t('address.book.offer.description'),
           ),
-          const SizedBox(height: UiSpacing.md),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            UiIcon(UiIcons.mail, size: 16, color: muted),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(t('address.book.offer.email', vars: {'email': email}),
-                  textAlign: TextAlign.center, style: text.bodySmall.copyWith(color: muted)),
-            ),
-          ]),
+          const SizedBox(height: UiSpacing.lg),
+          // The email in the chip intro's tinted note (2026-12-02).
+          SheetNote(icon: UiIcons.mail, text: t('address.book.offer.email', vars: {'email': email})),
           errorLine,
           const SizedBox(height: UiSpacing.lg),
           UiButton(

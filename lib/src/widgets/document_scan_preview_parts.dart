@@ -4,16 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../config/document_scan_timeline.dart';
-import '../config/theme.dart';
+import '../config/guide_outline.dart';
 
 // ─── The parts of the document scan's picture ─────────────────────────────────
 //
-// The document's face, the band of light that reads it and the camera's frame
-// marks, for widgets/document_scan_preview.dart.
-
-/// The band of light: a soft trail above a bright edge.
-const double _kTrail = 32;
-const double _kEdge = 2;
+// The document's face, the camera's frame marks and the hold line round the
+// document, for widgets/document_scan_preview.dart.
 
 /// One face of the document: the sample on white, as a document is, and the
 /// light it catches as it turns.
@@ -33,24 +29,27 @@ class ScanPreviewFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFFFF),
-        borderRadius: radius,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x73000000),
-            offset: Offset(0, 10),
-            blurRadius: 24,
-            spreadRadius: -8,
-          ),
-        ],
-      ),
-      child: ClipRRect(
+    // The sample is printed a little see-through for the camera; here it sits
+    // on white, as a document does. The white is tucked inside the sample's
+    // own inked edge (its rect at 6 on 1000, stroked 10 wide), and there is no
+    // shadow: either showed as a thin line round the document (user,
+    // 2026-12-02).
+    final ink = (width * 0.008).ceilToDouble();
+    final inner = radius.topLeft.x - ink;
+    return ClipRRect(
         borderRadius: radius,
         child: Stack(
           fit: StackFit.expand,
           children: [
+            Padding(
+              padding: EdgeInsets.all(ink),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFFFF),
+                  borderRadius: BorderRadius.circular(inner < 0 ? 0 : inner),
+                ),
+              ),
+            ),
             SvgPicture.string(svg, fit: BoxFit.fill),
             ValueListenableBuilder<DocumentScanFrame>(
               valueListenable: frame,
@@ -89,69 +88,53 @@ class ScanPreviewFace extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
-/// The band of light that reads it, inside its edges.
-class ScanPreviewBand extends StatelessWidget {
-  const ScanPreviewBand(
-      {super.key,
-      required this.frame,
-      required this.height,
-      required this.radius});
+/// The hold line round the document as it is read, as the camera's line
+/// runs round its window: a gap outside the document, inside the frame marks
+/// (2026-12-02). In the text colour, so it shows on a light sheet and a dark
+/// one alike.
+class ScanPreviewTrace extends CustomPainter {
+  const ScanPreviewTrace({
+    required this.rect,
+    required this.radius,
+    required this.trace,
+    required this.opacity,
+    required this.color,
+  });
 
-  final DocumentScanFrame frame;
-  final double height;
-  final BorderRadius radius;
+  /// The line's own rectangle: the document's, grown by the gap.
+  final Rect rect;
+  final double radius;
+  final double trace;
+  final double opacity;
+  final Color color;
+
+  /// The line's width.
+  static const double stroke = 2.5;
 
   @override
-  Widget build(BuildContext context) {
-    if (frame.bandOpacity <= 0) return const SizedBox.shrink();
-    const success = UiColors.success;
-    return IgnorePointer(
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(clipBehavior: Clip.hardEdge, children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: frame.band * height - _kTrail - _kEdge,
-            height: _kTrail + _kEdge,
-            child: Opacity(
-              opacity: frame.bandOpacity.clamp(0.0, 1.0),
-              child: Column(children: [
-                Container(
-                  height: _kTrail,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        success.withValues(alpha: 0),
-                        success.withValues(alpha: 0.28),
-                      ],
-                    ),
-                  ),
-                ),
-                Container(
-                  height: _kEdge,
-                  decoration: const BoxDecoration(
-                    color: success,
-                    boxShadow: [
-                      BoxShadow(
-                          color: success, blurRadius: 10, spreadRadius: 2),
-                    ],
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ]),
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    if (trace <= 0.005 || opacity <= 0) return;
+    final paint = Paint()
+      ..color = color.withValues(alpha: color.a * opacity.clamp(0.0, 1.0))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    for (final metric in roundedRectOutline(rect, radius).computeMetrics()) {
+      canvas.drawPath(metric.extractPath(0, metric.length * trace.clamp(0.0, 1.0)), paint);
+    }
   }
+
+  @override
+  bool shouldRepaint(ScanPreviewTrace old) =>
+      old.trace != trace ||
+      old.opacity != opacity ||
+      old.rect != rect ||
+      old.radius != radius ||
+      old.color != color;
 }
 
 /// The camera's frame marks, as the viewfinder draws them: four corners, 20

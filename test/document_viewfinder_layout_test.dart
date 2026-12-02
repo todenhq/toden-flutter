@@ -202,27 +202,52 @@ void main() {
   });
 
   group('the immersive layout', () {
-    testWidgets('back, document and side sit on one 44 row at the top bar',
+    // One pill says the document and its side (2026-12-02: the side had a
+    // badge of its own), so both sides of the bar are one 44 button wide.
+    testWidgets('back and the document pill, with its side, sit on one 44 row at the top bar',
         (tester) async {
       _phone(tester);
-      final idType = curatedIdType('NG', 'passport')!;
+      final idType = curatedIdType('NG', 'drivers-license')!;
       await tester.pumpWidget(_host(_viewfinder(idType: idType)));
       await tester.pump();
 
       final back = tester.getRect(find.byKey(kDocumentBackKey));
       final pill = tester.getRect(find.byType(DocumentInfoPill));
-      final badge = tester.getRect(find.byKey(kDocumentSideBadgeKey));
-      for (final r in [back, pill, badge]) {
+      for (final r in [back, pill]) {
         expect(r.top, immersiveTopBarTop(59));
         expect(r.height, kImmersiveTopBarHeight);
       }
       expect(back.width, kImmersiveTopBarHeight, reason: 'round back button');
       expect(back.left, kImmersiveSideMargin);
-      expect(badge.right, 393 - kImmersiveSideMargin);
       expect(pill.center.dx, closeTo(393 / 2, 0.5), reason: 'pill centred');
       expect(pill.left, greaterThanOrEqualTo(back.right + kImmersiveTopBarGap));
-      expect(pill.right, lessThanOrEqualTo(badge.left - kImmersiveTopBarGap));
-      expect(find.text('FRONT'), findsOneWidget);
+      expect(pill.right,
+          lessThanOrEqualTo(393 - kImmersiveSideMargin - kImmersiveTopBarHeight - kImmersiveTopBarGap));
+      // The side in the same pill, after the name.
+      final side = tester.getRect(find.byKey(kDocumentSideBadgeKey));
+      expect(find.text('· Front'), findsOneWidget);
+      expect(side.left, greaterThan(pill.left));
+      expect(side.right, lessThanOrEqualTo(pill.right));
+      expect(find.text('FRONT'), findsNothing);
+    });
+
+    testWidgets('a one-sided document is not labelled Front', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_host(DocumentViewfinder(
+        controller: null,
+        isLoading: false,
+        error: null,
+        isBack: false,
+        twoSided: false,
+        isProcessing: false,
+        guideAspect: 1.42,
+        onCapture: () {},
+        hintLabel: 'Passport',
+        onBack: () {},
+      )));
+      await tester.pump();
+      expect(find.byKey(kDocumentSideBadgeKey), findsNothing);
+      expect(find.text('· Front'), findsNothing);
     });
 
     testWidgets('a long document name truncates rather than meeting the sides',
@@ -236,11 +261,12 @@ void main() {
 
       final pill = tester.getRect(find.byType(DocumentInfoPill));
       final back = tester.getRect(find.byKey(kDocumentBackKey));
-      final badge = tester.getRect(find.byKey(kDocumentSideBadgeKey));
       expect(pill.left, greaterThanOrEqualTo(back.right + kImmersiveTopBarGap));
-      expect(pill.right, lessThanOrEqualTo(badge.left - kImmersiveTopBarGap));
+      expect(pill.right,
+          lessThanOrEqualTo(320 - kImmersiveSideMargin - kImmersiveTopBarHeight - kImmersiveTopBarGap));
       expect(pill.center.dx, closeTo(160, 0.5));
-      expect(find.text('BACK'), findsOneWidget);
+      // The side keeps its words; the name gives way.
+      expect(find.text('· Back'), findsOneWidget);
     });
 
     testWidgets('the instruction sits 12 under the top bar, at most 88% wide',
@@ -351,7 +377,7 @@ void main() {
         );
 
     testWidgets(
-        'plays in the frame: the turn-over line in the hint, BACK on the badge, '
+        'plays in the frame: the turn-over line in the hint, Back in the pill, '
         'the sample turning, the shutter blocked with that reason',
         (tester) async {
       _phone(tester);
@@ -361,7 +387,7 @@ void main() {
 
       const line = 'Good. Now flip your card over to scan the back.';
       expect(find.text(line), findsOneWidget);
-      expect(find.text('BACK'), findsOneWidget);
+      expect(find.text('· Back'), findsOneWidget);
       // The frame's own sample, mounted as the turn-over, the back's from the
       // start of it: no separate card over the camera.
       final ghost = tester.widget<DocumentGhost>(find.byType(DocumentGhost));

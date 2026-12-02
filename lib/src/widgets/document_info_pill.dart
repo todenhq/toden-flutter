@@ -31,9 +31,11 @@ String shortDocumentLabel(IdTypeConfig? idType, [String fallback = '']) =>
             : idType.label;
 
 /// Flag + document name on the full-screen camera's glass, so the person can
-/// see WHICH document is expected. Centred in the top bar, and the item that
-/// gives way on a narrow phone: its label truncates past the width it is given.
-/// The React Native SDK's DocumentPill.
+/// see WHICH document is expected, and for a document with a back, which side
+/// ("Driver's licence · Front"): one pill says both since 2026-12-02, where the
+/// side had a badge of its own. Read as one heading. Centred in the top bar,
+/// and the item that gives way on a narrow phone: its label truncates past the
+/// width it is given. The React Native SDK's DocumentPill.
 class DocumentInfoPill extends StatelessWidget {
   /// The document's name, already short ([shortDocumentLabel]).
   final String label;
@@ -42,42 +44,72 @@ class DocumentInfoPill extends StatelessWidget {
   /// multi-region flow).
   final String? country;
 
-  const DocumentInfoPill({super.key, required this.label, this.country});
+  /// The side being scanned: front (false) or back (true). Null names no side
+  /// (a one-sided document, or photo mode).
+  final bool? isBack;
+
+  /// Keys the side's words, so a test can find them.
+  final Key? sideKey;
+
+  const DocumentInfoPill({super.key, required this.label, this.country, this.isBack, this.sideKey});
 
   @override
   Widget build(BuildContext context) {
     final code = country;
-    return Container(
-      height: kImmersiveTopBarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: ImmersiveGlass.fill,
-        borderRadius: BorderRadius.circular(UiRadius.full),
-        border: Border.all(color: ImmersiveGlass.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // The flag carries the country on its own: a name beside it is the
-          // same fact twice, and the flag reads faster at a glance than text.
-          if (code != null && code.isNotEmpty) ...[
-            UiCountryFlag(country: code, size: 20),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: ImmersiveGlass.text,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
+    final back = isBack;
+    final sideWord = back == null ? null : (back ? 'Back' : 'Front');
+    return Semantics(
+      header: true,
+      label: back == null
+          ? label
+          : '$label, ${back ? 'back of the document' : 'front of the document'}',
+      excludeSemantics: true,
+      child: Container(
+        height: kImmersiveTopBarHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: ImmersiveGlass.fill,
+          borderRadius: BorderRadius.circular(UiRadius.full),
+          border: Border.all(color: ImmersiveGlass.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The flag carries the country on its own: a name beside it is the
+            // same fact twice, and the flag reads faster at a glance than text.
+            if (code != null && code.isNotEmpty) ...[
+              UiCountryFlag(country: code, size: 20),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: ImmersiveGlass.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-        ],
+            if (sideWord != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                '· $sideWord',
+                key: sideKey,
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  color: ImmersiveGlass.caption,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

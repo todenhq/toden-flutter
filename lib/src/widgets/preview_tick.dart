@@ -59,17 +59,11 @@ class PreviewTick extends StatelessWidget {
               child: Container(
                 width: 56,
                 height: 56,
+                // No shadow (2026-12-02): the pictures stand on the page now,
+                // and a shadow under the tick read as a smudge on it.
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   color: UiColors.success,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x26000000),
-                      blurRadius: 15,
-                      offset: Offset(0, 10),
-                      spreadRadius: -3,
-                    ),
-                  ],
                 ),
                 child:
                     const UiIcon(UiIcons.check, size: 28, color: Colors.white),

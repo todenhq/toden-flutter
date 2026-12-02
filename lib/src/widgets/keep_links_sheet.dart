@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/theme.dart';
-import 'ui_alert.dart';
+import 'sheet_parts.dart';
 import 'ui_button.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
@@ -47,41 +47,21 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          UiSpacing.lg, UiSpacing.md, UiSpacing.lg, UiSpacing.lg),
+      padding: kSheetBodyPadding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.primary50,
-              ),
-              child: UiIcon(UiIcons.globe, size: 26, color: colors.primary),
-            ),
-          ),
+          // The chip intro's opening and note (2026-12-02).
+          const SheetIntro(icon: UiIcons.globe, title: 'Keep a way back to these links'),
           const SizedBox(height: UiSpacing.md),
-          Text(
-            'Keep a way back to these links',
-            style: text.heading3,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: UiSpacing.md),
-          const UiAlert(
-            variant: UiAlertVariant.warning,
-            title: 'This screen will not be shown again',
-            message: "Your key people's links live on a web page made for you. "
-                'Open it in your browser or copy the address somewhere safe, '
-                'then check who has finished and share the links from there '
-                'at any time.',
+          const SheetNote(
+            icon: UiIcons.triangleAlert,
+            warning: true,
+            text: "This screen will not be shown again. Your key people's links live on a web page made for you. "
+                'Open it in your browser or copy the address somewhere safe, then check who has finished and '
+                'share the links from there at any time.',
           ),
           const SizedBox(height: UiSpacing.lg),
           UiButton(

@@ -75,7 +75,7 @@ void main() {
         onChanged: (_) {},
       )));
       expect(find.byType(AddressEditField), findsNothing);
-      expect(find.text('AREA AND REGION'), findsNothing);
+      expect(find.text('Area and region'), findsNothing);
       expect(find.text('Country'), findsNothing);
     });
 
@@ -93,7 +93,7 @@ void main() {
         country: 'NG',
         onChanged: (_) {},
       )));
-      expect(find.text('AREA AND REGION'), findsOneWidget);
+      expect(find.text('Area and region'), findsOneWidget);
       expect(find.text('Neighbourhood'), findsOneWidget);
       expect(find.text('City *'), findsOneWidget);
       expect(find.text('State'), findsNothing);

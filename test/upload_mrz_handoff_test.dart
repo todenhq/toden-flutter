@@ -36,7 +36,7 @@ void main() {
         reason: 'unmounting must not abandon the read');
     expect(read.contains('ref.read('), isFalse,
         reason: '`ref` is unusable once the screen is disposed');
-    expect(read, contains('notifier.setMrzScan(scan);'));
+    expect(read, contains('notifier.setMrzScan(scan, side: side);'));
   });
 
   test('the chip step takes a code that lands after it mounted', () {

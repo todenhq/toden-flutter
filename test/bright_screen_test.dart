@@ -232,4 +232,14 @@ void main() {
       expect(overlayApplicantWorkflow(_base, silent).livenessBrightScreen, isTrue);
     });
   });
+
+  group('"Checking your selfie" keeps the flow\'s own theme (2026-12-02)', () {
+    test('the latch drops once the selfie is taken and being checked', () {
+      expect(livenessStepLit(alreadyLit: true, cameraRunning: false, cameraDone: true), isFalse);
+    });
+
+    test('a retake lights it again', () {
+      expect(livenessStepLit(alreadyLit: false, cameraRunning: true), isTrue);
+    });
+  });
 }

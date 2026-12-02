@@ -25,6 +25,8 @@ class UiIcons {
 
   static const UiIconData arrowLeft = HugeIcons.strokeRoundedArrowLeft01;
   static const UiIconData arrowRight = HugeIcons.strokeRoundedArrowRight01;
+  /// Two arrows, left and right: one thing for another (the wrong-country comparison).
+  static const UiIconData swapHorizontal = HugeIcons.strokeRoundedArrowDataTransferHorizontal;
   static const UiIconData badgeCheck = HugeIcons.strokeRoundedBadgeCheck;
   static const UiIconData bellRing = HugeIcons.strokeRoundedBellRing;
   static const UiIconData bookUser = HugeIcons.strokeRoundedBookUser;

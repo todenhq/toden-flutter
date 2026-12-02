@@ -2,6 +2,7 @@ import '../config/address_book.dart';
 import '../config/bank_account.dart';
 import '../config/business_search.dart' show businessSearchQueryParameters;
 import '../config/signature.dart';
+import '../config/selfie_capture_check.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -37,7 +38,7 @@ part 'api_bank_account.dart';
 // which SDK versions are in the wild and gate breaking API changes by version.
 // Keep in sync with pubspec.yaml `version`.
 
-const String kSdkVersion = '4.6.0';
+const String kSdkVersion = '4.7.0';
 
 // ─── Exception ────────────────────────────────────────────────────────────────
 
@@ -84,6 +85,10 @@ class MediaType {
   static const silentCapture = 'silent_capture';
 }
 
+/// The longest attempt session id an upload form names; a longer one is not
+/// sent (the web SDK's rule).
+const int kUploadSessionMax = 64;
+
 /// Response from `POST /api/v1/upload` — the stored mediaId referenced later
 /// in the verify request.
 class UploadResponse {
@@ -112,9 +117,21 @@ class DocumentCaptureCheckResult {
   /// The document's machine-readable zone, read with every check digit valid,
   /// names the country the applicant picked. `false` = it names another one
   /// (the verification would decline it as `document_country_mismatch`).
-  /// The server never says which country it does name. Null from a server
-  /// that does not check it (before 2026-11-27), or when it could not tell.
+  /// Null from a server that does not check it (before 2026-11-27), or when
+  /// it could not tell.
   final bool? country;
+
+  /// The country the document itself names (ISO alpha-2), sent only beside
+  /// `country: false` (Core 2026-12-01). It lets the step offer "Switch to
+  /// {country}" and keep the photos. Null from an older server, or when the
+  /// reading named no country.
+  final String? issuingCountry;
+
+  /// What unlocks the document's chip, read from its zone with every check
+  /// digit valid (Core 2026-12-01). Sent only for a chip-capable ID on a
+  /// workflow whose chip step is on, so the chip step need not ask for the
+  /// photo page again. Null from an older server, or when malformed.
+  final DocumentChipAccess? chipAccess;
 
   const DocumentCaptureCheckResult({
     required this.side,
@@ -122,7 +139,20 @@ class DocumentCaptureCheckResult {
     this.barcode,
     this.complete,
     this.country,
+    this.issuingCountry,
+    this.chipAccess,
   });
+
+  /// This answer, said of [side] instead.
+  DocumentCaptureCheckResult forSide(String side) => DocumentCaptureCheckResult(
+        side: side,
+        face: face,
+        barcode: barcode,
+        complete: complete,
+        country: country,
+        issuingCountry: issuingCountry,
+        chipAccess: chipAccess,
+      );
 
   factory DocumentCaptureCheckResult.fromJson(Map<String, dynamic> json) =>
       DocumentCaptureCheckResult(
@@ -132,7 +162,55 @@ class DocumentCaptureCheckResult {
         barcode: json['barcode'] is bool ? json['barcode'] as bool : null,
         complete: json['complete'] is bool ? json['complete'] as bool : null,
         country: json['country'] is bool ? json['country'] as bool : null,
+        issuingCountry: _isoCountry(json['issuingCountry']),
+        chipAccess: DocumentChipAccess.fromJson(json['chipAccess']),
       );
+
+  /// Two letters, upper-cased, or null: a malformed value offers no switch.
+  static String? _isoCountry(Object? value) {
+    if (value is! String) return null;
+    final code = value.trim().toUpperCase();
+    return RegExp(r'^[A-Z]{2}$').hasMatch(code) ? code : null;
+  }
+}
+
+/// The chip's access key as the document's zone prints it: the document
+/// number without '<' fillers, and the dates of birth and expiry as YYMMDD.
+///
+/// The applicant's personal data: held only as long as the MRZ scan it
+/// becomes, and never logged (no [toString] that prints it).
+class DocumentChipAccess {
+  final String documentNumber;
+  final String dateOfBirth;
+  final String dateOfExpiry;
+
+  const DocumentChipAccess({
+    required this.documentNumber,
+    required this.dateOfBirth,
+    required this.dateOfExpiry,
+  });
+
+  static final _documentNumber = RegExp(r'^[A-Z0-9]{1,20}$');
+  static final _yymmdd = RegExp(r'^[0-9]{6}$');
+
+  /// Null unless every field is well formed: an alphanumeric document number
+  /// and two six-digit dates. A malformed key would only fail at the chip,
+  /// after the applicant had been told the photo page was done.
+  static DocumentChipAccess? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final number = json['documentNumber'];
+    final birth = json['dateOfBirth'];
+    final expiry = json['dateOfExpiry'];
+    if (number is! String || birth is! String || expiry is! String) return null;
+    final doc = number.trim().toUpperCase();
+    if (!_documentNumber.hasMatch(doc)) return null;
+    if (!_yymmdd.hasMatch(birth) || !_yymmdd.hasMatch(expiry)) return null;
+    return DocumentChipAccess(
+      documentNumber: doc,
+      dateOfBirth: birth,
+      dateOfExpiry: expiry,
+    );
+  }
 }
 
 // ─── Verify ───────────────────────────────────────────────────────────────────
@@ -662,6 +740,20 @@ class SessionStartResponse {
   final String? parentVerificationId;
   final String? parentRequestId;
 
+  /// The config the session is pinned to, shaped like `config` from
+  /// GET /workflows/:id. Core judges the submission by THIS config, not by the
+  /// latest published version, so a resumed session whose workflow was
+  /// republished since must run it (config/pinned_workflow.dart).
+  final Map<String, dynamic>? configSnapshot;
+
+  /// The published workflow version [configSnapshot] is. Null for a
+  /// prop-configured mount or a session older than the field.
+  final int? workflowVersion;
+
+  /// The applicant workflow Core resolved from the pinned config (KYB with
+  /// applicant verification). Null when the pinned config maps none.
+  final ApplicantWorkflow? applicantWorkflow;
+
   const SessionStartResponse({
     required this.sessionId,
     required this.resumed,
@@ -670,6 +762,9 @@ class SessionStartResponse {
     this.applicantKeyPersonId,
     this.parentVerificationId,
     this.parentRequestId,
+    this.configSnapshot,
+    this.workflowVersion,
+    this.applicantWorkflow,
   });
 
   factory SessionStartResponse.fromJson(Map<String, dynamic> json) =>
@@ -681,6 +776,16 @@ class SessionStartResponse {
         applicantKeyPersonId: json['applicantKeyPersonId'] as String?,
         parentVerificationId: json['parentVerificationId'] as String?,
         parentRequestId: json['parentRequestId'] as String?,
+        configSnapshot: json['configSnapshot'] is Map
+            ? (json['configSnapshot'] as Map).cast<String, dynamic>()
+            : null,
+        workflowVersion: json['workflowVersion'] is num
+            ? (json['workflowVersion'] as num).toInt()
+            : null,
+        applicantWorkflow: json['applicantWorkflow'] is Map
+            ? ApplicantWorkflow.fromJson(
+                (json['applicantWorkflow'] as Map).cast<String, dynamic>())
+            : null,
       );
 }
 
@@ -1162,7 +1267,11 @@ class WorkflowResolution {
   });
 
   factory WorkflowResolution.fromJson(Map<String, dynamic> json) {
-    final flow = (json['flow'] as Map?)?.cast<String, dynamic>() ?? const {};
+    // Core serves `{ id, name, version }` under `workflow`. Reading `flow`
+    // alone left the version at 0 on every mount, so a resumed session could
+    // never tell its pinned version from the one just fetched. `flow` is kept
+    // as a fallback for any server that still sends it.
+    final flow = ((json['workflow'] ?? json['flow']) as Map?)?.cast<String, dynamic>() ?? const {};
     return WorkflowResolution(
       flowId: flow['id'] as String? ?? '',
       flowName: flow['name'] as String? ?? '',
@@ -1247,10 +1356,18 @@ class VerificationApiService {
   /// Supplied only while Device Intelligence is on (fingerprint_payload.dart).
   final Future<String?> Function()? deviceId;
 
+  /// The attempt session every upload names, so the server can count a
+  /// document's uploads in one attempt and pair an upload with the capture
+  /// check run on it. Read at upload time, because the service is built
+  /// before the session starts; settable so the notifier can bind a service
+  /// the host provided. Null, empty or over [kUploadSessionMax] sends none.
+  String? Function()? uploadSession;
+
   VerificationApiService({
     required this.baseUrl,
     required this.apiKey,
     this.deviceId,
+    this.uploadSession,
     @visibleForTesting HttpClientAdapter? httpClientAdapter,
   }) : _dio = Dio(BaseOptions(
           baseUrl: baseUrl,
@@ -1270,6 +1387,18 @@ class VerificationApiService {
     try {
       final id = (await deviceId?.call())?.trim();
       if (id == null || id.isEmpty || id.length > kDeviceIdHeaderMax) return null;
+      return id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The upload form's `sessionId`, or null when there is none, it cannot be
+  /// read, or it is longer than the server accepts.
+  String? _uploadSessionId() {
+    try {
+      final id = uploadSession?.call();
+      if (id == null || id.isEmpty || id.length > kUploadSessionMax) return null;
       return id;
     } catch (_) {
       return null;
@@ -1306,6 +1435,9 @@ class VerificationApiService {
           contentType: DioMediaType.parse(mimeType),
         ),
       });
+      // The attempt session, so the server can count a document's retries.
+      final sessionId = _uploadSessionId();
+      if (sessionId != null) form.fields.add(MapEntry('sessionId', sessionId));
 
       final uploadDeviceId = await _uploadDeviceId();
       final res = await _dio.post<Map<String, dynamic>>(
@@ -1362,8 +1494,49 @@ class VerificationApiService {
   // Best-effort by contract: any error, any non-200 and anything slower than
   // [_kCaptureCheckTimeout] returns null, which the flow reads as "no problem".
   // The check can ask for a retake; it can never block or fail the flow.
+  //
+  // 15 seconds since 2026-12-01: when the local scanner cannot settle the
+  // country, Core reads the whole document with a model (up to ~9s, its own
+  // window is 12s), and keeps that reading for the verification to reuse.
 
-  static const Duration _kCaptureCheckTimeout = Duration(seconds: 8);
+  static const Duration _kCaptureCheckTimeout = Duration(seconds: 15);
+
+  /// The document check's own wait: 20 s since 2026-12-01, when a whole read
+  /// answering at 13.2 s on a slow link arrived after a 15 s wait had given
+  /// up and a passport from another country went through. A passport is
+  /// usually answered from its zone in ~4 s.
+  static const Duration _kDocumentCheckTimeout = Duration(seconds: 20);
+
+  /// Whether the face comparison can read the selfie just uploaded
+  /// (config/selfie_capture_check.dart). Best-effort like the document
+  /// check: any error, any non-200 or anything slower than the timeout
+  /// returns null, which asks nothing.
+  Future<SelfieCaptureCheckResult?> checkSelfieCapture({
+    required String mediaId,
+    String? sessionId,
+  }) async {
+    try {
+      final response = await _dio
+          .post<Map<String, dynamic>>(
+            '/api/v1/selfie-capture/check',
+            data: {
+              'mediaId': mediaId,
+              if (sessionId != null) 'sessionId': sessionId,
+            },
+            options: Options(
+              contentType: 'application/json',
+              sendTimeout: _kCaptureCheckTimeout,
+              receiveTimeout: _kCaptureCheckTimeout,
+            ),
+          )
+          .timeout(_kCaptureCheckTimeout);
+      final data = response.data;
+      if (response.statusCode != 200 || data == null) return null;
+      return SelfieCaptureCheckResult.fromJson(data);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<DocumentCaptureCheckResult?> checkDocumentCapture({
     required String mediaId,
@@ -1372,6 +1545,7 @@ class VerificationApiService {
     required String idType,
     String? workflowId,
     String? sessionId,
+    String? frontMediaId,
   }) async {
     final cancel = CancelToken();
     try {
@@ -1385,29 +1559,25 @@ class VerificationApiService {
               'idType': idType,
               if (workflowId != null) 'workflowId': workflowId,
               if (sessionId != null) 'sessionId': sessionId,
+              // The back's check reads both sides together, as the
+              // verification will, so the reading it keeps can be reused.
+              if (frontMediaId != null) 'frontMediaId': frontMediaId,
             },
             cancelToken: cancel,
             options: Options(
               contentType: 'application/json',
-              sendTimeout: _kCaptureCheckTimeout,
-              receiveTimeout: _kCaptureCheckTimeout,
+              sendTimeout: _kDocumentCheckTimeout,
+              receiveTimeout: _kDocumentCheckTimeout,
             ),
           )
           // Dio's timeouts bound each phase; this bounds the whole call,
           // connecting included (the client's connect timeout is 30s).
-          .timeout(_kCaptureCheckTimeout);
+          .timeout(_kDocumentCheckTimeout);
       final data = response.data;
       if (response.statusCode != 200 || data == null) return null;
       final result = DocumentCaptureCheckResult.fromJson(data);
       // Attributed to the side asked about: that is the photo the mediaId is.
-      return result.side == side
-          ? result
-          : DocumentCaptureCheckResult(
-              side: side,
-              face: result.face,
-              barcode: result.barcode,
-              complete: result.complete,
-              country: result.country);
+      return result.side == side ? result : result.forSide(side);
     } catch (_) {
       // Stops a request the timeout abandoned; harmless on one already done.
       cancel.cancel();
@@ -1466,11 +1636,28 @@ class VerificationApiService {
       _startSession(
           externalUserId: externalUserId, workflowId: workflowId, deviceRef: deviceRef, device: device, headers: headers);
 
+  /// [startSession] for KYB without a workflow: [config] names the business
+  /// subject and its registry config (`business_session.dart`), which the
+  /// server classifies the session by and runs the business submission from.
+  /// A separate method, like [startSessionWithUserToken], so a subclass that
+  /// overrides [startSession] keeps compiling and an individual mount's
+  /// request is unchanged.
+  Future<SessionStartResponse> startBusinessSession({
+    String? externalUserId,
+    String? deviceRef,
+    Map<String, dynamic>? device,
+    required Map<String, dynamic> config,
+    Map<String, String> headers = const {},
+  }) =>
+      _startSession(
+          externalUserId: externalUserId, deviceRef: deviceRef, device: device, config: config, headers: headers);
+
   Future<SessionStartResponse> _startSession({
     String? externalUserId,
     String? workflowId,
     String? deviceRef,
     Map<String, dynamic>? device,
+    Map<String, dynamic>? config,
     Map<String, String> headers = const {},
   }) async {
     try {
@@ -1481,13 +1668,24 @@ class VerificationApiService {
           if (deviceRef != null) 'deviceRef': deviceRef,
           if (workflowId != null) 'workflowId': workflowId,
           if (device != null) 'device': device,
+          if (config != null) 'config': config,
         },
         options: Options(contentType: 'application/json', headers: headers.isEmpty ? null : headers),
       );
-      return SessionStartResponse.fromJson(response.data!);
+      return SessionStartResponse.fromJson(_withRebasedSnapshot(response.data!));
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
+  }
+
+  /// The pinned config's asset paths (the appearance logos) rebased onto this
+  /// API, as [workflow] rebases a fetched flow's: a resumed session that runs
+  /// its snapshot must not lose the logo the fetched flow showed.
+  Map<String, dynamic> _withRebasedSnapshot(Map<String, dynamic> json) {
+    final snapshot = json['configSnapshot'];
+    if (snapshot is! Map) return json;
+    final rebased = rebaseServerAssets({'config': snapshot.cast<String, dynamic>()}, baseUrl);
+    return {...json, 'configSnapshot': rebased['config']};
   }
 
   /// Save where the user has got to. Losing a save costs some re-typing on a

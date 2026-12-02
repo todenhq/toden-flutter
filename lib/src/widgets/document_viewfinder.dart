@@ -54,6 +54,14 @@ class DocumentViewfinder extends StatelessWidget {
   final bool isLoading;
   final String? error;
   final bool isBack;
+
+  /// The document has a back to scan: only then does the pill name the side
+  /// ("Passport" alone, "Driver's licence · Front"; 2026-12-02).
+  final bool twoSided;
+
+  /// The side was just taken: its tick shows in the frame for a moment
+  /// before the flow moves on (captured_tick.dart).
+  final bool captured;
   final bool isProcessing;
   final double guideAspect;
 
@@ -109,6 +117,8 @@ class DocumentViewfinder extends StatelessWidget {
     required this.isLoading,
     required this.error,
     required this.isBack,
+    this.twoSided = true,
+    this.captured = false,
     required this.isProcessing,
     required this.guideAspect,
     this.guideBand,
@@ -207,12 +217,14 @@ class DocumentViewfinder extends StatelessWidget {
             progress: scanProgress,
             aspect: guideAspect,
             band: guideBand,
+            captured: captured,
+            capturedAnnouncement: isBack ? 'Back captured' : 'Front captured',
           ),
         ),
 
-        // Back, document and side on one row. Back stands in for the
-        // sheet's own control, which is gone in fill mode: a camera with no
-        // way out is a trap.
+        // Back and the document pill (with its side, for a document with a
+        // back) on one row. Back stands in for the sheet's own control, which
+        // is gone in fill mode: a camera with no way out is a trap.
         Positioned(
           key: kDocumentTopBarKey,
           top: immersiveTopBarTop(insets.top),
@@ -223,7 +235,8 @@ class DocumentViewfinder extends StatelessWidget {
             onBack: onBack,
             country: country,
             documentLabel: shortDocumentLabel(idType, hintLabel),
-            isBack: isBack,
+            // A one-sided document is not labelled Front (2026-12-02).
+            isBack: twoSided ? isBack : null,
           ),
         ),
 
@@ -303,6 +316,8 @@ class DocumentViewfinder extends StatelessWidget {
             onCapture: turning ? null : onCapture,
             busy: isProcessing,
             progress: scanProgress,
+            // The dwell is drawn round the frame, where the person is looking.
+            showProgress: false,
             disabledReason: blockedReason,
             torchOn: torchOn,
             onToggleTorch: onToggleTorch,

@@ -3,8 +3,10 @@ import 'dart:math' as math;
 // ─── The document intro's picture, frame by frame ─────────────────────────────
 //
 // The document the person chose, in the camera's frame marks
-// (widgets/document_scan_preview.dart). A band of light passes down it as it is
-// read, then a light green cover and a tick say it worked. A document with two
+// (widgets/document_scan_preview.dart). It is read as the camera reads it now
+// (redesign 2026-12-02): the hold line runs round the document, then a light
+// green cover and a tick say it worked. The band of light is still worked out
+// here (the web SDK draws it) but the mobile picture no longer shows it. A document with two
 // sides then turns over, catching the light as it turns, its back is read the
 // same way, and it turns back to start again. A passport page, or any
 // one-sided document, is read again after a rest. It comes in once.
@@ -24,6 +26,9 @@ const double kScanSide = kScanSeconds + kScanPass + kScanRest + kScanFlip;
 /// How long it takes to come in, once.
 const double kScanComingIn = 0.5;
 
+/// How long the band of light, and the hold line, fade in at a read's start.
+const double kScanBandFade = 0.18;
+
 double _ease(double t) =>
     t <= 0 ? 0 : (t >= 1 ? 1 : (1 - math.cos(math.pi * t)) / 2);
 
@@ -36,6 +41,8 @@ class DocumentScanFrame {
     required this.passed,
     required this.turn,
     required this.lift,
+    this.trace = 0,
+    this.traceOpacity = 0,
   });
 
   /// Coming in.
@@ -56,6 +63,13 @@ class DocumentScanFrame {
   /// How far it rises as it turns, 0 to 1, at its most when edge on. The
   /// light it catches follows it.
   final double lift;
+
+  /// The hold line round the document, as the camera draws it before the
+  /// photo (2026-12-02): how far round it is (0 to 1), and how much shows.
+  /// Round as the side is read, held closed while the tick is up, then gone
+  /// until the next read.
+  final double trace;
+  final double traceOpacity;
 }
 
 /// The picture [seconds] after it started.
@@ -85,10 +99,24 @@ DocumentScanFrame documentScanFrameAt(double seconds,
     scale: 0.94 + 0.06 * _ease(arriving),
     band: _ease(t / kScanSeconds),
     bandOpacity: reading
-        ? math.min(1.0, math.min(t / 0.18, (kScanSeconds - t) / 0.18))
+        ? math.min(1.0, math.min(t / kScanBandFade, (kScanSeconds - t) / kScanBandFade))
         : 0,
     passed: t >= kScanSeconds && t < kScanSeconds + kScanPass,
     turn: turn,
     lift: lift,
+    // Round the document as it is read, then held closed while the tick is up.
+    // Eased in and out as the RN line is (a cubic), worked out each frame.
+    trace: reading
+        ? _easeCubic(t / kScanSeconds)
+        : (t >= 0 && t < kScanSeconds + kScanPass ? 1 : 0),
+    traceOpacity: reading
+        ? math.min(1.0, t / kScanBandFade)
+        : (t >= 0 && t < kScanSeconds + kScanPass ? 1 : 0),
   );
+}
+
+double _easeCubic(double t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t < 0.5 ? 4 * t * t * t : 1 - math.pow(-2 * t + 2, 3) / 2;
 }

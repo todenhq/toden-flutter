@@ -14,8 +14,11 @@ import 'liveness_cutout.dart';
 // is blurred behind a tint. The face is the one sharp thing on the screen, so
 // there is nothing else to look at.
 //
-// The tint is the flow's own BACKGROUND colour, so the instruction and the
-// errors keep the colours they have always had and stay readable.
+// The surround is black, as the document camera's (user, 2026-12-02, "it
+// does not look like the document capture"); the words over it sit on the
+// document camera's dark glass. It was the flow's own background colour at 8%,
+// so on a light theme the camera sat under white. In a dark room it is still
+// the light background: there it is doing a job, lighting the face.
 //
 // The window is centred across, and on a short screen sits a little below the
 // centre so the instruction above it keeps its room (livenessWindowDrop). The "centre your face" guidance is judged against the
@@ -25,19 +28,24 @@ import 'liveness_cutout.dart';
 // second measurement taken from the screen disagrees with this one whenever
 // the SDK does not have the whole display (split view, a host that insets it).
 
-/// How much of the tint covers the blurred feed in a well-lit room. A light
-/// blur under a thin tint: the blur moves the eye to the window, the tint only
-/// evens the background out. The web SDK's LIVENESS_TINT.
-const double kLivenessTint = 0.08;
+/// How dark the surround is over the camera around the window, in a well-lit
+/// room: black at half strength, as the document camera's open scrim
+/// (2026-12-02). The React Native SDK's LIVENESS_TINT.
+const double kLivenessTint = 0.5;
+
+/// The surround's colour in a lit room: the document camera's black.
+const Color kLivenessScrim = Color(0xFF000000);
 
 /// The tint in a dark room. The step is lit so the SCREEN lights the face,
-/// and a thin tint over a dark room is a dark screen: this hands most of the
-/// display back to the light background.
+/// and a dark surround in a dark room is a dark screen: this hands most of the
+/// display back to the light background. The one time the surround is not
+/// the document camera's black.
 const double kLivenessDimRoomTint = 0.66;
 
 /// The tint when there is no blur under it (a slow phone, or high contrast):
-/// it then has to do the blur's job of quietening the room.
-const double kLivenessFlatTint = 0.74;
+/// with nothing softening the room behind it, the tint does the quietening
+/// alone, at the document camera's darker scrim.
+const double kLivenessFlatTint = 0.62;
 
 /// The blur round the window: light, never heavy (web 2026-11-17, `blur(2px)`;
 /// a CSS blur's length is the Gaussian's standard deviation, as a sigma is).
@@ -57,7 +65,7 @@ class LivenessImmersiveFrame extends StatelessWidget {
     required this.below,
     this.footer,
     this.footerReserve = 32,
-    this.tint = kLivenessTint,
+    this.dimRoom = false,
     this.onSize,
   });
 
@@ -81,8 +89,9 @@ class LivenessImmersiveFrame extends StatelessWidget {
   /// The height [footer] needs, kept clear of [below].
   final double footerReserve;
 
-  /// How much of the background colour covers the feed, 0 to 1.
-  final double tint;
+  /// The room has read as dark: the surround is the flow's light background,
+  /// over more of the display, so the screen lights the face.
+  final bool dimRoom;
 
   /// The size of the box the camera is cover-fit to, whenever it changes.
   final ValueChanged<Size>? onSize;
@@ -90,6 +99,9 @@ class LivenessImmersiveFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
+    // Black, as the document camera's surround; the flow's light background
+    // only in a dark room, where it lights the face.
+    final surround = dimRoom ? colors.background : kLivenessScrim;
     final blurs = LivenessBlurScope.of(context);
     final still = MediaQuery.disableAnimationsOf(context);
     // Read from the VIEW: the flow's sheet strips the inherited padding (see
@@ -121,13 +133,19 @@ class LivenessImmersiveFrame extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
+            // Black under the camera, as the document camera's (2026-12-02).
+            const ColoredBox(color: kLivenessScrim),
             preview,
             // One surface over everything except the window.
             ClipPath(
               clipper: _OutsideWindow(window),
               child: TweenAnimationBuilder<double>(
                 tween: Tween(
-                  end: blurs ? tint : math.max(tint, kLivenessFlatTint),
+                  end: dimRoom
+                      ? kLivenessDimRoomTint
+                      : blurs
+                          ? kLivenessTint
+                          : kLivenessFlatTint,
                 ),
                 duration: still
                     ? Duration.zero
@@ -135,7 +153,7 @@ class LivenessImmersiveFrame extends StatelessWidget {
                 curve: Curves.easeOut,
                 builder: (context, opacity, _) {
                   final fill = ColoredBox(
-                    color: colors.background.withValues(alpha: opacity),
+                    color: surround.withValues(alpha: opacity),
                   );
                   if (!blurs) return fill;
                   return BackdropFilter(

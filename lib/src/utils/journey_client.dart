@@ -82,6 +82,22 @@ void recordJourneyEvent(String code, {String? detail}) {
   } catch (_) {}
 }
 
+/// Records the applicant choosing the ID's country (StepLog.recordCountryChoice)
+/// without ever failing the caller.
+void recordCountryChoice(String? from, String to) {
+  try {
+    StepLog.recordCountryChoice(from, to);
+  } catch (_) {}
+}
+
+/// Records the applicant choosing an ID for one check
+/// (StepLog.recordIdTypeChoice) without ever failing the caller.
+void recordIdTypeChoice(int slot, String country, String idType, {String? currentIdType}) {
+  try {
+    StepLog.recordIdTypeChoice(slot, country, idType, currentIdType: currentIdType);
+  } catch (_) {}
+}
+
 /// Why a camera would not start, as the journey names it: another app holding
 /// it, no camera at all, or anything else.
 String cameraFailureDetail(String code, String? description) {

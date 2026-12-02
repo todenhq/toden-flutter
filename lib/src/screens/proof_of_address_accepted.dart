@@ -5,6 +5,7 @@ import '../config/proof_of_address.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/sheet_parts.dart';
 import '../widgets/themed_sheet.dart';
 import 'proof_of_address_kinds.dart';
 
@@ -93,7 +94,9 @@ Future<void> showPoaAcceptedSheet(
       ),
     );
 
-/// The sheet's body: a title, a line, then one card per kind.
+/// The sheet's body: one soft grouped card (the chip intro's language,
+/// 2026-12-02): each kind's glyph in a round tinted tile, its period as a
+/// chip and its documents ticked below; the kind picked on the step tinted.
 class PoaAcceptedSheet extends StatelessWidget {
   final List<PoaDocumentType> kinds;
   final PoaDocumentType selected;
@@ -110,24 +113,33 @@ class PoaAcceptedSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.verificationText;
+    final otherLabel = poa.otherLabel?.trim();
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
+        // The title and its line are in the house sheet header.
+        padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
+        child: SheetCard(
           children: [
-            // The title and its line are in the house sheet header.
-            for (final kind in kinds) ...[
-              _KindCard(
-                kind: kind,
-                chosen: kind == selected,
-                poa: poa,
-                label: labelFor(kind),
-              ),
-              if (kind != kinds.last) const SizedBox(height: 12),
-            ],
+            for (var i = 0; i < kinds.length; i++)
+              Builder(builder: (context) {
+                final kind = kinds[i];
+                // The org's own name for 'other' stands alone.
+                final documents = kind == PoaDocumentType.other && (otherLabel?.isNotEmpty ?? false)
+                    ? [otherLabel!]
+                    : [for (final s in acceptedPoaSubtypes(kind, poa.documentSubtypes)) t(poaSubtypeKey(s))];
+                final period = poaPeriodLabel(poaKindDays(poa, kind), t);
+                return SheetRow(
+                  key: ValueKey(kind),
+                  first: i == 0,
+                  icon: poaTypeIcon(kind),
+                  title: labelFor(kind),
+                  selected: kind == selected,
+                  semanticsLabel: '${labelFor(kind)}, $period: ${documents.join(', ')}',
+                  child: _KindDetails(period: period, documents: documents),
+                );
+              }),
           ],
         ),
       ),
@@ -135,97 +147,42 @@ class PoaAcceptedSheet extends StatelessWidget {
   }
 }
 
-class _KindCard extends StatelessWidget {
-  final PoaDocumentType kind;
-  final bool chosen;
-  final ProofOfAddressConfig poa;
-  final String label;
+/// Under a kind's name in the sheet: its period as a tinted chip, then its
+/// documents, ticked.
+class _KindDetails extends StatelessWidget {
+  final String period;
+  final List<String> documents;
 
-  const _KindCard({
-    required this.kind,
-    required this.chosen,
-    required this.poa,
-    required this.label,
-  });
+  const _KindDetails({required this.period, required this.documents});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final t = context.verificationText;
-    final otherLabel = poa.otherLabel?.trim();
-    // The org's own name for 'other' stands alone.
-    final documents = kind == PoaDocumentType.other && (otherLabel?.isNotEmpty ?? false)
-        ? [otherLabel!]
-        : [for (final s in acceptedPoaSubtypes(kind, poa.documentSubtypes)) t(poaSubtypeKey(s))];
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: chosen ? colors.primary.withValues(alpha: 0.04) : colors.background,
-        borderRadius: BorderRadius.circular(UiRadius.md),
-        border: Border.all(
-          color: chosen ? colors.primary.withValues(alpha: 0.4) : colors.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: chosen ? colors.primary : colors.backgroundSecondary,
-                  borderRadius: BorderRadius.circular(UiRadius.xs),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        PoaValidityChip(label: period),
+        const SizedBox(height: 4),
+        for (final document in documents)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: UiIcon(UiIcons.check, size: 14, color: colors.primary),
                 ),
-                child: UiIcon(
-                  poaTypeIcon(kind),
-                  size: 16,
-                  color: chosen ? colors.onPrimary : colors.textSecondary,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(document, style: text.bodySmall.copyWith(color: colors.textDark)),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.label.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 8),
-              PoaValidityChip(
-                label: poaPeriodLabel(poaKindDays(poa, kind), t),
-                large: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          for (final document in documents)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: UiIcon(UiIcons.check, size: 14, color: colors.primary),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      document,
-                      style: text.bodySmall.copyWith(color: colors.textDark, height: 1.33),
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

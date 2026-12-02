@@ -108,14 +108,13 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
     return Padding(
       padding: const EdgeInsets.only(bottom: UiSpacing.md),
       child: Container(
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          // The card is the LIFTED surface and the wells inside it are the page
-          // colour — the web SDK's arrangement (`bg-secondary` card over a
-          // `bg-background` well). These were the other way round here, so the
-          // card read as the page and its wells floated above it.
-          color: done ? colors.primary50 : colors.backgroundSecondary,
-          border: Border.all(color: done ? colors.primary200 : colors.border),
-          borderRadius: BorderRadius.circular(UiRadius.md),
+          // The chip intro's soft card (2026-12-02): no border, the wells
+          // inside it in the page colour. Its state is the tile's (a green
+          // check), so the card itself stays one colour.
+          color: colors.surfaceSoft,
+          borderRadius: BorderRadius.circular(UiRadius.lg),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,28 +129,27 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                     children: [
                       DocumentMarker(
                           done: done, position: position, total: total),
-                      const SizedBox(width: UiSpacing.sm + 4),
+                      const SizedBox(width: UiSpacing.md),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              label,
-                              style: text.label
-                                  .copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            if (description != null) ...[
-                              const SizedBox(height: 4),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               Text(
-                                description,
-                                style: text.bodySmall.copyWith(
-                                  color:
-                                      colors.textDark.withValues(alpha: 0.75),
-                                ),
+                                label,
+                                style: text.heading3.copyWith(color: colors.textDark),
                               ),
+                              if (description != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  description,
+                                  style: text.bodySmall.copyWith(color: colors.textSecondary),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                       const SizedBox(width: UiSpacing.sm),
@@ -165,7 +163,7 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                 ],
               ),
             ),
-            Divider(height: 1, thickness: 1, color: colors.border),
+            Divider(height: 0.5, thickness: 0.5, color: colors.border),
             Padding(
               padding: const EdgeInsets.all(UiSpacing.sm + 4),
               child: signing

@@ -135,7 +135,8 @@ ReadyContent readyLivenessFor(String livenessMode, {String? gestureSet}) =>
 /// Passport"). The step's heading above already names the document and says
 /// what to do, so the stock title and sentence are left out (user,
 /// 2026-11-16); a workflow's own words for them are still shown. The picture
-/// sits in the screen's tinted box.
+/// stands on the page with its frame marks: a box round it was a frame round
+/// a frame (redesign 2026-12-02). The name reads mid-sentence ([inSentence]).
 ReadyContent documentReady({
   required String name,
   required DocumentSpecimenSubject subject,
@@ -156,6 +157,25 @@ ReadyContent documentReady({
       checklist: readyDocument.checklist,
       ownTitleOnly: true,
       ownBodyOnly: true,
-      heroBoxed: true,
-      textVars: {'document': name},
+      textVars: {'document': inSentence(name)},
     );
+
+/// The document kinds named by common nouns, which a sentence writes in
+/// lower case.
+final RegExp _commonNoun = RegExp(
+  r"^(passport|international|driver['’]s|national|residence|voter['’]s|identity)\b",
+  caseSensitive: false,
+);
+
+/// PURE. A document's name as it reads mid-sentence: "Have your passport with
+/// you", not "Have your Passport with you" (2026-12-02). Only names that are
+/// common nouns are lowered, and an abbreviation keeps its capitals
+/// ("national ID"); a proper name ("Ghana Card") or an abbreviation ("NIN
+/// slip") stays as it is. Mirrors the React Native SDK's readyPrimerContent.ts.
+String inSentence(String name) {
+  if (!_commonNoun.hasMatch(name.trim())) return name;
+  return name
+      .split(' ')
+      .map((word) => word.length > 1 && word == word.toUpperCase() ? word : word.toLowerCase())
+      .join(' ');
+}

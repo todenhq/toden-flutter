@@ -359,6 +359,10 @@ class UserData {
   final String? dateOfBirth;
   final String? gender;
   final String? address;
+  /// The applicant's phone number in international format (a plus, the
+  /// country code, then the number, e.g. +2348012345678). The phone
+  /// verification step opens filled in with it, and the person can change it.
+  /// A session started by the organisation's server carries it as `phone`.
   final String? phoneNumber;
 
   /// The business's display name, for `{businessName}` tokens in consent copy
@@ -367,8 +371,9 @@ class UserData {
   /// SDK. Display-only: never submitted.
   final String? businessName;
 
-  /// The applicant's email, when you already hold it. Not asked for in the flow:
-  /// it is submitted so your organisation can have the applicant emailed about a
+  /// The applicant's email, when you already hold it. The email verification
+  /// step opens filled in with it (the person can change it), and it is
+  /// submitted so your organisation can have the applicant emailed about a
   /// decision, for example once their verification is approved.
   final String? email;
 
@@ -389,7 +394,8 @@ class UserData {
         dateOfBirth: json['dateOfBirth'] as String?,
         gender: json['gender'] as String?,
         address: json['address'] as String?,
-        phoneNumber: json['phoneNumber'] as String?,
+        // `phone` is the session's own key (core userData.phone); `phoneNumber` the SDK's.
+        phoneNumber: (json['phoneNumber'] ?? json['phone']) as String?,
         businessName: json['businessName'] as String?,
         email: json['email'] as String?,
       );
@@ -423,10 +429,15 @@ class WorkflowCountryOption {
   /// pinned entry keeps its list; an absent one offers everything.
   final List<List<String>?>? multiIdSlots;
 
+  /// Multi-ID in this country: `false` runs an ordinary single-ID verification
+  /// here; null (absent) or `true` follows the workflow's [VerificationConfig.multiId].
+  final bool? multiId;
+
   const WorkflowCountryOption({
     required this.country,
     this.idTypes,
     this.multiIdSlots,
+    this.multiId,
   });
 
   factory WorkflowCountryOption.fromJson(Map<String, dynamic> json) =>
@@ -442,6 +453,7 @@ class WorkflowCountryOption {
                     .toList(growable: false)
                 : null))
             .toList(growable: false),
+        multiId: json['multiId'] is bool ? json['multiId'] as bool : null,
       );
 }
 
@@ -782,8 +794,10 @@ class VerificationConfig {
   final NfcConfig? nfc;
 
   /// What the flow verifies: `'individual'` (default) or `'business'` (KYB).
-  /// Normally set by a resolved workflow — a live business flow requires a
-  /// published KYB workflow. When `'business'`, [business] carries the registry
+  /// Normally set by a resolved workflow. Without one, `'business'` with
+  /// [business] runs KYB from this config: the session is started as a business
+  /// one, and the organisation needs KYB without a workflow switched on by
+  /// Toden. When `'business'`, [business] carries the registry
   /// config and the flow is consent → business-details → (questionnaire) →
   /// submitted (no capture/liveness).
   final String subjectType;

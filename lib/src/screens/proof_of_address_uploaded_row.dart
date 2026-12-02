@@ -15,6 +15,9 @@ import '../widgets/icons/icons.dart';
 // page opens it full screen (the document review's zoom, Replace to hand).
 // The preview renders the in-memory bytes from the picker; a PDF (the SDK
 // ships no PDF renderer) and a restored upload show a document page instead.
+// Drawn as the chip intro's cards are (background_ask_parts.dart; user,
+// 2026-12-02): one soft card, the document and what it is above a hairline,
+// and its two actions as the card's foot, Remove in the error colour.
 // Mirrors the web SDK's steps/PoaUploadedCard and the RN twin.
 
 class PoaUploadedCard extends StatelessWidget {
@@ -47,133 +50,150 @@ class PoaUploadedCard extends StatelessWidget {
     final t = context.verificationText;
     final name = (fileName?.trim().isNotEmpty ?? false) ? fileName! : typeLabel;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: BorderRadius.circular(UiRadius.md),
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
-        children: [
-          PoaPage(
-            bytes: isPdf ? null : previewBytes,
-            isPdf: isPdf,
-            label: typeLabel,
-            onReplace: onReplace,
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  t('proofOfAddress.uploaded'),
-                  style: text.bodySmall.copyWith(
-                    color: UiColors.success,
-                    fontWeight: FontWeight.w600,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(UiRadius.lg),
+      child: ColoredBox(
+        color: colors.surfaceSoft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: UiSpacing.md, vertical: 20),
+              child: Row(
+                children: [
+                  PoaPage(
+                    bytes: isPdf ? null : previewBytes,
+                    isPdf: isPdf,
+                    label: typeLabel,
+                    onReplace: onReplace,
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.label.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    if (country != null) ...[
-                      UiCountryFlag(country: country, size: 16),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        typeLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall.copyWith(color: colors.textSecondary),
-                      ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            const UiIcon(UiIcons.badgeCheck, size: 16, color: UiColors.success),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                t('proofOfAddress.uploaded'),
+                                style: text.bodySmall.copyWith(
+                                  color: UiColors.success,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.heading3.copyWith(color: colors.textDark),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            if (country != null) ...[
+                              UiCountryFlag(country: country, size: 16),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                typeLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall.copyWith(color: colors.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _Action(
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 0.5, thickness: 0.5, color: colors.border),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Action(
                       icon: UiIcons.rotateCcw,
                       label: t('proofOfAddress.replace'),
-                      outlined: true,
                       onTap: onReplace,
                     ),
-                    _Action(
+                  ),
+                  VerticalDivider(width: 0.5, thickness: 0.5, color: colors.border),
+                  Expanded(
+                    child: _Action(
                       icon: UiIcons.x,
                       label: t('proofOfAddress.remove'),
-                      outlined: false,
+                      danger: true,
                       onTap: onRemove,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// A pill action: Replace (outlined) or Remove (quiet). 32 tall, its touch
-/// area padded out to the 44pt minimum.
+/// One half of the card's foot: Replace in the brand's colour, Remove in the
+/// error colour, each 52pt tall.
 class _Action extends StatelessWidget {
   final UiIconData icon;
   final String label;
-  final bool outlined;
+  final bool danger;
   final VoidCallback onTap;
 
   const _Action({
     required this.icon,
     required this.label,
-    required this.outlined,
     required this.onTap,
+    this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final fg = outlined ? colors.textDark : colors.textSecondary;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(UiRadius.full),
-      side: outlined ? BorderSide(color: colors.border) : BorderSide.none,
-    );
+    final tint = danger ? UiColors.error : colors.primary;
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Material(
-          color: Colors.transparent,
-          shape: shape,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  UiIcon(icon, size: 14, color: fg),
-                  const SizedBox(width: 6),
-                  Text(label, style: text.bodySmall.copyWith(color: fg, fontWeight: FontWeight.w500)),
-                ],
-              ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          highlightColor: danger ? colors.errorBg : colors.primary.withValues(alpha: 0x14 / 255),
+          splashColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                UiIcon(icon, size: 16, color: tint),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: text.bodyMedium.copyWith(color: tint, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -272,7 +292,7 @@ class PoaPage extends StatelessWidget {
             decoration: BoxDecoration(
               color: UiColors.success,
               shape: BoxShape.circle,
-              border: Border.all(color: colors.background, width: 4),
+              border: Border.all(color: colors.surfaceSoft, width: 4),
             ),
             child: const UiIcon(UiIcons.check, size: 14, color: Colors.white),
           ),

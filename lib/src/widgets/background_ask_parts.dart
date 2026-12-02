@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../presence/presence_background_allow_steps.dart';
 import 'icons/icons.dart';
+import 'sheet_parts.dart';
 
 // The pieces of the "allow all the time" screen. Mirrors the React Native SDK's
 // screens/BackgroundAskParts.tsx; keep the two in lockstep.
 
 class AskReason {
-  const AskReason(this.icon, this.title, this.caption, {this.done = false});
+  const AskReason(this.icon, this.title, this.caption, {this.done = false, this.stage});
 
   final UiIconData icon;
   final String title;
@@ -16,6 +17,10 @@ class AskReason {
 
   /// Already done: a check in place of the icon (the chip intro's photo page).
   final bool done;
+
+  /// When it happens, small above the title ("Today", "Then"): the success
+  /// screen's address check, where the steps are a timeline (2026-12-02).
+  final String? stage;
 }
 
 /// An icon in two soft rings. The radar (the area around the address being
@@ -27,88 +32,77 @@ class AskHero extends StatelessWidget {
   final UiIconData icon;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    return Container(
-      width: 76,
-      height: 76,
-      decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.08), shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(color: colors.primary.withValues(alpha: 0.18), shape: BoxShape.circle),
-        alignment: Alignment.center,
-        child: UiIcon(icon, size: 26, color: colors.primary),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SheetHero(icon: icon);
 }
 
 /// The reasons as one grouped card, so they read as a single answer.
 class AskReasons extends StatelessWidget {
-  const AskReasons({super.key, required this.reasons});
+  const AskReasons({super.key, required this.reasons, this.numbered = false});
 
   final List<AskReason> reasons;
+
+  /// Wear each row's place on its tile: the order is the point (the address
+  /// intro's three steps; user, 2026-12-02).
+  final bool numbered;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(UiRadius.lg),
-      child: ColoredBox(
-        color: colors.backgroundSecondary,
-        child: Column(
-          children: [
-            for (var i = 0; i < reasons.length; i++) ...[
-              if (i > 0) Divider(height: 0.5, thickness: 0.5, color: colors.border),
-              Semantics(
-                label: '${reasons[i].title}. ${reasons[i].caption}'
-                    '${reasons[i].done ? ' Done.' : ''}',
-                excludeSemantics: true,
-                child: Padding(
-                  padding: const EdgeInsets.all(UiSpacing.md),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: (reasons[i].done ? UiColors.success : colors.primary)
-                              .withValues(alpha: 0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: reasons[i].done
-                            ? const UiIcon(UiIcons.circleCheck, size: 20, color: UiColors.success)
-                            : UiIcon(reasons[i].icon, size: 20, color: colors.primary),
-                      ),
-                      const SizedBox(width: UiSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              reasons[i].title,
-                              style: text.heading3.copyWith(color: colors.textDark),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              reasons[i].caption,
-                              style: text.bodySmall.copyWith(color: colors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+    return SheetCard(
+      children: [
+        for (var i = 0; i < reasons.length; i++) ...[
+          if (i > 0) const SheetHairline(),
+          Semantics(
+            label: '${numbered ? '${i + 1}. ' : ''}'
+                '${reasons[i].stage != null ? '${reasons[i].stage}, ' : ''}'
+                '${reasons[i].title}. ${reasons[i].caption}'
+                '${reasons[i].done ? ' Done.' : ''}',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.all(UiSpacing.md),
+              child: Row(
+                children: [
+                  SheetTile(
+                    icon: reasons[i].done ? UiIcons.badgeCheck : reasons[i].icon,
+                    success: reasons[i].done,
+                    badge: numbered ? SheetNumberBadge(number: i + 1) : null,
                   ),
-                ),
+                  const SizedBox(width: UiSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (reasons[i].stage case final String stage) ...[
+                          Text(
+                            stage,
+                            style: text.bodySmall.copyWith(
+                              color: reasons[i].done ? UiColors.success : colors.textSecondary,
+                              fontSize: 12,
+                              height: 16 / 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                        ],
+                        Text(
+                          reasons[i].title,
+                          style: text.heading3.copyWith(color: colors.textDark),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          reasons[i].caption,
+                          style: text.bodySmall.copyWith(color: colors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -132,7 +126,7 @@ class AskNextStep extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(UiSpacing.md),
         decoration: BoxDecoration(
-          color: colors.primary.withValues(alpha: 0.10),
+          color: colors.primary.withValues(alpha: SheetTint.note),
           borderRadius: BorderRadius.circular(UiRadius.lg),
         ),
         child: Row(
@@ -141,7 +135,7 @@ class AskNextStep extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.18),
+                color: colors.primary.withValues(alpha: SheetTint.innerRing),
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,

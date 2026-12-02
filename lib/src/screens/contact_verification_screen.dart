@@ -1,3 +1,4 @@
+import '../config/contact_prefill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,6 +35,30 @@ class _ContactVerificationScreenState
   final _emailCtrl = TextEditingController();
   String _destination = '';
   bool _phoneValid = false;
+
+  /// The number the phone field opens on, read once (see initState).
+  String? _phoneSeed;
+
+  @override
+  void initState() {
+    super.initState();
+    // Both open on what the organisation passed when it started the session
+    // (`userData.email`, `userData.phone`, 2026-11-30); the person can change them.
+    final state = ref.read(kYCNotifierProvider);
+    final user = ref.read(verificationConfigProvider).userData;
+    if (_isPhone) {
+      final seed = seededPhone(state.phoneNumber ?? user?.phoneNumber, _settings.defaultCountry);
+      if (seed.e164.isNotEmpty) {
+        _phoneSeed = seed.e164;
+        _destination = seed.e164;
+        _phoneValid = seed.valid;
+      }
+    } else {
+      final email = (state.emailAddress ?? user?.email ?? '').trim();
+      _emailCtrl.text = email;
+      _destination = email;
+    }
+  }
   String? _challengeId;
   DateTime? _expiresAt;
   String _code = '';
@@ -249,6 +274,7 @@ class _ContactVerificationScreenState
           ContactEntryPanel(
             isPhone: _isPhone,
             emailController: _emailCtrl,
+            phoneValue: _phoneSeed,
             defaultCountry: settings.defaultCountry,
             geoCountry: settings.geoCountry,
             dialCountries: settings.dialCountries,

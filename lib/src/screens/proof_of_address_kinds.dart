@@ -5,6 +5,7 @@ import '../config/proof_of_address.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/sheet_parts.dart';
 
 // ─── Proof of Address — the document kind ─────────────────────────────────────
 //
@@ -15,6 +16,13 @@ import '../widgets/icons/icons.dart';
 // a radio group, with no heading (the kinds' names say what the choice is).
 // Locked once a file is attached, so the kind cannot drift from the document
 // already uploaded.
+//
+// Drawn as the chip intro's grouped card (background_ask_parts.dart; user,
+// 2026-12-02): one soft card, a round tinted tile leading each row with the
+// kind's glyph, a hairline between rows; the radio at the row's end, the
+// chosen row lightly tinted, and how recent the kind must be riding on its
+// name's own line (a small calendar and the period in the brand's colour, no
+// fill), wrapping under a long name rather than squeezing it.
 //
 // The org's own name for the 'other' kind stands alone, without the generic
 // documents under it: "Council tax letter" is not an insurance policy.
@@ -29,36 +37,34 @@ UiIconData poaTypeIcon(PoaDocumentType type) => switch (type) {
       PoaDocumentType.other => UiIcons.fileText,
     };
 
-/// A kind's validity, as a small chip: a calendar and "3 months".
+/// A kind's validity, as a tinted chip: a calendar and "3 months" in the
+/// brand's colour (the accepted documents sheet; 2026-12-02).
 class PoaValidityChip extends StatelessWidget {
   final String label;
 
-  /// The sheet's chip is a size up from the list's.
-  final bool large;
-
-  const PoaValidityChip({super.key, required this.label, this.large = false});
+  const PoaValidityChip({super.key, required this.label});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
-    final text = context.myazaText;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: large ? 8 : 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: colors.backgroundSecondary,
+        color: colors.primary.withValues(alpha: SheetTint.note),
         borderRadius: BorderRadius.circular(UiRadius.full),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          UiIcon(UiIcons.calendar, size: large ? 12 : 10, color: colors.textSecondary),
-          const SizedBox(width: 4),
+          UiIcon(UiIcons.calendar, size: 12, color: colors.primary),
+          const SizedBox(width: 5),
           Text(
             label,
-            style: text.bodySmall.copyWith(
-              fontSize: large ? 11 : 10,
-              fontWeight: FontWeight.w500,
-              color: colors.textSecondary,
+            style: context.myazaText.bodySmall.copyWith(
+              fontSize: 12,
+              height: 16 / 12,
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -93,31 +99,52 @@ class PoaKindList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return SheetCard(
+      children: [
+        for (var i = 0; i < kinds.length; i++) ...[
+          if (i > 0) const SheetHairline(),
+          _KindRow(
+            key: ValueKey(kinds[i]),
+            kind: kinds[i],
+            checked: kinds[i] == value,
+            enabled: enabled,
+            poa: poa,
+            label: labelFor(kinds[i]),
+            language: language,
+            onTap: () => onChanged(kinds[i]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// How recent a kind must be, on its name's line: a small calendar and the
+/// period in the brand's colour, no fill (2026-12-02).
+class PoaPeriodMark extends StatelessWidget {
+  const PoaPeriodMark({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.myazaColors;
-    final radius = BorderRadius.circular(UiRadius.md);
-    return Container(
-      decoration: BoxDecoration(borderRadius: radius, border: Border.all(color: colors.border)),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final kind in kinds) ...[
-              _KindRow(
-                key: ValueKey(kind),
-                kind: kind,
-                checked: kind == value,
-                enabled: enabled,
-                poa: poa,
-                label: labelFor(kind),
-                language: language,
-                onTap: () => onChanged(kind),
-              ),
-              if (kind != kinds.last) Divider(height: 1, thickness: 1, color: colors.border),
-            ],
-          ],
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        UiIcon(UiIcons.calendar, size: 12, color: colors.primary),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: context.myazaText.bodySmall.copyWith(
+            fontSize: 12,
+            height: 16 / 12,
+            fontWeight: FontWeight.w600,
+            color: colors.primary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -153,25 +180,29 @@ class _KindRow extends StatelessWidget {
         ? null
         : poaKindSummary(kind, poa.documentSubtypes, t, language: language);
     final period = poaPeriodLabel(poaKindDays(poa, kind), t);
+    final tint = colors.primary.withValues(alpha: SheetTint.outerRing);
 
     final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.all(UiSpacing.md),
       child: Row(
         children: [
-          _Radio(checked: checked),
-          const SizedBox(width: 10),
+          SheetTile(icon: poaTypeIcon(kind)),
+          const SizedBox(width: UiSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  label,
-                  style: text.label.copyWith(
-                    fontSize: 13,
-                    height: 1.38,
-                    fontWeight: checked ? FontWeight.w600 : FontWeight.w500,
-                  ),
+                // The period rides on the name's own line (user, 2026-12-02):
+                // a chip under the examples made every row taller.
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    Text(label, style: text.heading3.copyWith(color: colors.textDark)),
+                    PoaPeriodMark(label: period),
+                  ],
                 ),
                 if (summary != null) ...[
                   const SizedBox(height: 2),
@@ -179,18 +210,14 @@ class _KindRow extends StatelessWidget {
                     summary,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall.copyWith(
-                      fontSize: 11,
-                      height: 1.38,
-                      color: colors.textSecondary,
-                    ),
+                    style: text.bodySmall.copyWith(color: colors.textSecondary),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          PoaValidityChip(label: period),
+          const SizedBox(width: UiSpacing.md),
+          SheetRadio(on: checked),
         ],
       ),
     );
@@ -200,69 +227,18 @@ class _KindRow extends StatelessWidget {
       checked: checked,
       enabled: enabled,
       button: true,
+      label: [label, summary, period].whereType<String>().join(', '),
+      excludeSemantics: true,
       child: Opacity(
         opacity: !enabled && !checked ? 0.5 : 1,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          color: checked ? colors.primary.withValues(alpha: 0.05) : colors.background,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: enabled ? onTap : null,
-              child: Stack(
-                children: [
-                  row,
-                  // The chosen row's edge marks it, as well as its radio.
-                  if (checked)
-                    Positioned(
-                      left: 0,
-                      top: 8,
-                      bottom: 8,
-                      child: Container(
-                        width: 3,
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(UiRadius.full),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+        child: Material(
+          color: checked ? tint : Colors.transparent,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            highlightColor: tint,
+            splashColor: Colors.transparent,
+            child: row,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A 16px radio: a ring, filled with a dot when checked.
-class _Radio extends StatelessWidget {
-  final bool checked;
-  const _Radio({required this.checked});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      width: 16,
-      height: 16,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: checked ? colors.primary : colors.gray300, width: 1.5),
-      ),
-      child: AnimatedScale(
-        scale: checked ? 1 : 0,
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOutBack,
-        child: Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
         ),
       ),
     );

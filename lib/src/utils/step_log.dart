@@ -63,6 +63,27 @@ const Map<String, Set<String>> kJourneyEventDetails = {
   'flow_closed': {},
   // The SDK's own error code, checked by shape rather than listed.
   'error_shown': {},
+  // The applicant's own choice of the ID's country and ID type, checked by
+  // shape rather than listed (_kChoiceShapes).
+  'country_selected': {},
+  'country_changed': {},
+  'id_type_selected': {},
+  'id_type_changed': {},
+};
+
+const String _country = '[A-Z]{2}';
+const String _idPick = '$_country:[a-z0-9][a-z0-9_-]{0,39}';
+
+/// The country and ID choices carry what was picked, in a fixed shape shared
+/// with kyc-core and the web and React Native SDKs: `NG`, `NG>KE`,
+/// `NG:passport`, `NG:nin>KE:passport`. Only an ISO country code and the
+/// SDK's own ID key can fit, so it is never free text; a detail that does not
+/// fit drops the event.
+final Map<String, RegExp> _kChoiceShapes = {
+  'country_selected': RegExp('^$_country\$'),
+  'country_changed': RegExp('^$_country>$_country\$'),
+  'id_type_selected': RegExp('^$_idPick\$'),
+  'id_type_changed': RegExp('^$_idPick>$_idPick\$'),
 };
 
 /// Codes after which the progress is saved at once, so the journey reaches the
@@ -101,6 +122,9 @@ class StepLog {
   static final List<Map<String, dynamic>> _clicks = [];
   static final List<Map<String, dynamic>> _events = [];
   static final Map<String, int> _eventCounts = {};
+  /// Each multi-ID check's last ID picked by the applicant (0 on a single-ID
+  /// run), as `CC:idType`.
+  static final Map<int, String> _idPicks = {};
   static Map<String, dynamic>? _client;
   static DateTime? _lastSaveAsked;
 
@@ -115,6 +139,7 @@ class StepLog {
     _clicks.clear();
     _events.clear();
     _eventCounts.clear();
+    _idPicks.clear();
     _lastSaveAsked = null;
   }
 
@@ -138,7 +163,11 @@ class StepLog {
     final at = (now ?? DateTime.now()).toUtc();
     final step = currentStep;
     String? d;
-    if (code == 'error_shown') {
+    final choiceShape = _kChoiceShapes[code];
+    if (choiceShape != null) {
+      if (detail == null || !choiceShape.hasMatch(detail)) return;
+      d = detail;
+    } else if (code == 'error_shown') {
       d = detail != null && _errorCodeShape.hasMatch(detail) ? detail : 'other';
     } else if (details.isNotEmpty) {
       d = detail != null && details.contains(detail) ? detail : (details.contains('other') ? 'other' : null);
@@ -159,6 +188,44 @@ class StepLog {
     final count = (_eventCounts[code] ?? 0) + 1;
     _eventCounts[code] = count;
     if (_kSaveAtOnce.contains(code) || (_kSaveFromSecond.contains(code) && count >= 2)) _askToSave(at);
+  }
+
+  /// Records the applicant choosing the ID's country: `country_selected` when
+  /// none was in place ([from] null), `country_changed` (`from>to`) when it
+  /// replaces one, and nothing for the same country again. Called only where
+  /// the applicant picks (the country step, the country field above the IDs,
+  /// "Switch to {country}"), never for a guessed, passed-in or restored
+  /// country. Mirrors the web SDK's recordCountryChoice.
+  static void recordCountryChoice(String? from, String to, {DateTime? now}) {
+    final next = to.toUpperCase();
+    final previous = from?.toUpperCase();
+    if (previous == next) return;
+    if (previous != null && previous.isNotEmpty) {
+      recordEvent('country_changed', detail: '$previous>$next', now: now);
+    } else {
+      recordEvent('country_selected', detail: next, now: now);
+    }
+  }
+
+  /// Records the applicant choosing [idType] in [country] for one check
+  /// ([slot], 0 on a single-ID run): `id_type_selected` (`CC:idType`) for the
+  /// check's first pick, `id_type_changed` (`AA:from>BB:to`) when it replaces
+  /// an earlier one, and nothing for the same ID in the same country again.
+  ///
+  /// The earlier pick is [currentIdType], the selection in place, with the
+  /// country in effect (so an ID kept across "Switch to {country}" is not a
+  /// change when picked again), else the check's own last pick this run,
+  /// which outlives a country change: that clears the selection, yet the
+  /// applicant did choose it. Picks on another check are never the "from".
+  static void recordIdTypeChoice(int slot, String country, String idType, {String? currentIdType, DateTime? now}) {
+    final to = '${country.toUpperCase()}:$idType';
+    final earlier = currentIdType != null ? '${country.toUpperCase()}:$currentIdType' : _idPicks[slot];
+    _idPicks[slot] = to;
+    if (earlier == null) {
+      recordEvent('id_type_selected', detail: to, now: now);
+    } else if (earlier != to) {
+      recordEvent('id_type_changed', detail: '$earlier>$to', now: now);
+    }
   }
 
   static void _askToSave(DateTime at) {

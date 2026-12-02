@@ -34,7 +34,11 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
   /// file input gets that choice from the browser).
   Future<void> _pickFile() async {
     _rebuild(() => _error = null);
-    final source = await showMediaSourceSheet(context, allowCamera: false);
+    final source = await showMediaSourceSheet(
+      context,
+      allowCamera: false,
+      title: context.verificationText('proofOfAddress.action.file'),
+    );
     if (source == null || !mounted) return;
     await _pickFrom(() => source == MediaSource.files
         ? pickPoaFile()

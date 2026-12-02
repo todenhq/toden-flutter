@@ -22,6 +22,9 @@ class ContactEntryPanel extends StatelessWidget {
   final bool enabled;
   final ValueChanged<String> onEmailChanged;
   final void Function(String e164, bool isValid) onPhoneChanged;
+
+  /// The number the phone field opens on (E.164).
+  final String? phoneValue;
   final List<String> offeredChannels;
   final String pickedChannel;
   final ValueChanged<String> onPickChannel;
@@ -37,6 +40,7 @@ class ContactEntryPanel extends StatelessWidget {
     required this.offeredChannels,
     required this.pickedChannel,
     required this.onPickChannel,
+    this.phoneValue,
     this.geoCountry,
     this.dialCountries = const [],
   });
@@ -47,6 +51,7 @@ class ContactEntryPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ContactDestinationField(
+          phoneValue: phoneValue,
           isPhone: isPhone,
           emailController: emailController,
           defaultCountry: defaultCountry,

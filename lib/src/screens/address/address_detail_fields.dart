@@ -88,13 +88,13 @@ class AddressSectionHeading extends StatelessWidget {
     final text = context.myazaText;
     return Padding(
       padding: const EdgeInsets.only(bottom: UiSpacing.sm),
+      // Sentence case, as the chip intro's labels (2026-12-02).
       child: Text(
-        title.toUpperCase(),
+        title,
         style: text.bodySmall.copyWith(
           color: colors.textSecondary,
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-          letterSpacing: 0.8,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
         ),
       ),
     );

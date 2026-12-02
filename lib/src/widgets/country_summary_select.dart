@@ -43,7 +43,9 @@ class CountrySummaryCopy {
 }
 
 /// The flag's diameter, the size the web row draws (h-10 w-10).
-const double kCountrySummaryFlagSize = 40;
+// 48 with the accent ring (2026-12-01): the ring takes 4px each side, so the
+// flag itself stays 40, the size it was before the ring.
+const double kCountrySummaryFlagSize = 48;
 
 class CountrySummarySelect extends StatelessWidget {
   /// ISO-2 codes on offer.
@@ -111,7 +113,9 @@ class CountrySummarySelect extends StatelessWidget {
     // 16 above and below the 40px flag: the height of the ID cards under it
     // (16 + 40 + 16 and the border), so the two stack as one list.
     final body = Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16),
+      // 12 with the 48px ringed flag keeps the row its height: the flag grows
+      // into the padding, not the row (2026-12-01).
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 12),
       child: Row(
         children: [
           _Flag(country: shown),
@@ -178,20 +182,8 @@ class _Flag extends StatelessWidget {
         child: UiIcon(UiIcons.mapPin, size: 16, color: colors.textSecondary),
       );
     }
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: colors.background, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: colors.textDark.withValues(alpha: 0.08),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: UiCountryFlag(country: country, size: kCountrySummaryFlagSize - 4),
-    );
+    // Ringed in the flag's own colour, as the country lists draw it (2026-12-01).
+    return UiFlagMark(country: country, size: kCountrySummaryFlagSize);
   }
 }
 

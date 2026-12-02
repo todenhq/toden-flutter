@@ -35,9 +35,6 @@ class DocumentUploadOnlyView extends StatelessWidget {
 
   final VoidCallback onPick;
 
-  /// Sits above the tap target (the screen's required-document pill).
-  final Widget? header;
-
   const DocumentUploadOnlyView({
     super.key,
     required this.idTypeLabel,
@@ -47,7 +44,6 @@ class DocumentUploadOnlyView extends StatelessWidget {
     required this.onPick,
     this.error,
     this.onDismissError,
-    this.header,
   });
 
   @override
@@ -55,10 +51,6 @@ class DocumentUploadOnlyView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (header != null) ...[
-          header!,
-          const SizedBox(height: UiSpacing.md),
-        ],
         Expanded(
           child: SingleChildScrollView(
             // Clear of the home indicator, read from the view for the reason

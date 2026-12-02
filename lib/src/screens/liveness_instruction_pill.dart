@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/immersive_glass.dart';
 import 'liveness_frosted.dart';
 
 /// What the line over the camera is saying, which decides its mark.
@@ -23,8 +24,10 @@ enum LivenessInstructionTone {
 ///  - It is read out. The person is looking at their own face, and somebody
 ///    using a screen reader cannot see the words at all, so every change is
 ///    announced (a live region).
-///  - A warning carries a mark as well as its red, and a finished step a tick
-///    as well as its green: the colour is never the only signal.
+///  - The words are white on the document camera's dark glass (2026-12-02),
+///    and the mark carries the tone: amber for a warning, green for a
+///    finished step, as the document camera's instruction does. The colour
+///    is never the only signal.
 ///  - The words change in place. The pill keeps its position and eases to its
 ///    new width while one line fades into the next, where it used to jump.
 class LivenessInstructionPill extends StatelessWidget {
@@ -44,7 +47,6 @@ class LivenessInstructionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
     final still = MediaQuery.disableAnimationsOf(context);
     final duration =
         still ? Duration.zero : const Duration(milliseconds: 220);
@@ -53,7 +55,7 @@ class LivenessInstructionPill extends StatelessWidget {
       LivenessInstructionTone.warning => const UiIcon(
           UiIcons.triangleAlert,
           size: 20,
-          color: UiColors.error,
+          color: UiColors.warning,
         ),
       LivenessInstructionTone.done => const UiIcon(
           UiIcons.circleCheck,
@@ -63,12 +65,6 @@ class LivenessInstructionPill extends StatelessWidget {
       LivenessInstructionTone.prompt => leading,
     };
 
-    // The green of a finished step does not reach 4.5:1 on a light surface,
-    // so the tick carries it and the words stay the text colour.
-    final textColor = tone == LivenessInstructionTone.warning
-        ? UiColors.error
-        : colors.textDark;
-
     return Center(
       child: Semantics(
         container: true,
@@ -76,7 +72,6 @@ class LivenessInstructionPill extends StatelessWidget {
         label: text,
         child: ExcludeSemantics(
           child: LivenessFrostedPill(
-            opacity: 0.92,
             child: AnimatedSize(
               duration: duration,
               curve: Curves.easeOutCubic,
@@ -96,7 +91,7 @@ class LivenessInstructionPill extends StatelessWidget {
                       child: Text(
                         text,
                         style: context.myazaText.heading3
-                            .copyWith(color: textColor),
+                            .copyWith(color: ImmersiveGlass.text),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -131,7 +126,6 @@ class LivenessStepCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
     if (screenReaderOnly) {
       return Semantics(
         container: true,
@@ -145,8 +139,9 @@ class LivenessStepCount extends StatelessWidget {
       child: LivenessFrostedPill(
         child: Text(
           'Step $step of $total',
+          // White on the document camera's dark glass (2026-12-02).
           style: context.myazaText.bodySmall.copyWith(
-            color: colors.textDark,
+            color: ImmersiveGlass.text,
             fontWeight: FontWeight.w600,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),

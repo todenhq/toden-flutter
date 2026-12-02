@@ -81,7 +81,7 @@ void main() {
     testWidgets('a section heading reads as the group label', (tester) async {
       await tester
           .pumpWidget(_host(const AddressSectionHeading('Area and region')));
-      expect(find.text('AREA AND REGION'), findsOneWidget);
+      expect(find.text('Area and region'), findsOneWidget);
     });
   });
 

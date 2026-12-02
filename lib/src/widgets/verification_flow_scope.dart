@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/verification_config.dart';
+import '../config/pinned_workflow.dart' show WorkflowMount;
 import '../providers/address_book_provider.dart';
 import '../providers/business_documents_provider.dart';
 import '../providers/camera_provider.dart';
@@ -30,15 +31,27 @@ ThemeMode initialThemeMode(VerificationAppearance? a) => switch (a?.theme) {
     };
 
 /// The ProviderScope overrides a flow mounts with, optionally carrying the
-/// server config a workflow resolution already fetched. One list, so a notifier
-/// added here reaches every host.
+/// server config a workflow resolution already fetched and, on a workflow
+/// mount, the props and version it resolved ([workflow]), so a resumed session
+/// pinned to another version can switch to it. One list, so a notifier added
+/// here reaches every host.
 List<Override> verificationFlowOverrides(
   VerificationConfig config,
-  ServerSdkConfig? preloaded,
-) =>
+  ServerSdkConfig? preloaded, {
+  WorkflowMount? workflow,
+}) =>
     [
-      // Config must be first — the notifiers read it during build.
-      verificationConfigProvider.overrideWithValue(config),
+      // Config must be first — the notifiers read it during build. A workflow
+      // mount's config yields to the pinned config a resumed session switches
+      // to; a prop-configured mount has nothing to switch to and keeps the
+      // plain value, so a host rebuilding it with new props still updates it.
+      if (workflow == null)
+        verificationConfigProvider.overrideWithValue(config)
+      else
+        verificationConfigProvider.overrideWith((ref) => ref.watch(pinnedWorkflowConfigProvider) ?? config),
+      workflowMountProvider.overrideWithValue(workflow),
+      // Per flow, so one flow's pinned config never reaches another.
+      pinnedWorkflowConfigProvider.overrideWith((ref) => null),
       if (preloaded != null)
         preloadedServerConfigProvider.overrideWithValue(preloaded),
       // Scope all three KYC notifiers to this container so they read

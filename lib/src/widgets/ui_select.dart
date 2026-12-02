@@ -90,6 +90,9 @@ class UiSelect<T> extends StatelessWidget {
       isScrollControlled: true,
       // What is being picked, in the house sheet header.
       title: sheetTitle ?? hint,
+      // The select keeps its own style, sheet header included (user,
+      // 2026-12-02).
+      classicHeader: true,
       builder: (sheetContext) => _OptionsSheet<T>(
         options: options,
         selected: value,
@@ -171,7 +174,14 @@ class _OptionsSheet<T> extends StatefulWidget {
 }
 
 class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
+  final _search = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -218,39 +228,52 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
           children: [
             if (widget.searchable)
               // Pinned above the list, so it stays put while results scroll.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  UiSpacing.md,
-                  0,
-                  UiSpacing.md,
-                  UiSpacing.sm,
+              // The country picker's search row (dial_code_picker.dart; user,
+              // 2026-12-02): a plain 44pt row with a hairline under it.
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: colors.border, width: 0.5)),
                 ),
-                child: TextField(
-                  autofocus: false,
-                  autocorrect: false,
-                  onChanged: (value) => setState(() => _query = value),
-                  style: text.label,
-                  decoration: InputDecoration(
-                    hintText: 'Search',
-                    hintStyle: text.label.copyWith(color: colors.textMuted),
-                    prefixIcon: UiIcon(UiIcons.search,
-                        size: 16, color: colors.textMuted),
-                    isDense: true,
-                    filled: true,
-                    fillColor: colors.backgroundSecondary,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: UiSpacing.sm,
-                      vertical: 10,
+                child: Row(
+                  children: [
+                    UiIcon(UiIcons.search, size: 16, color: colors.textSecondary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _search,
+                        autofocus: false,
+                        autocorrect: false,
+                        style: text.input,
+                        cursorColor: colors.primary,
+                        onChanged: (value) => setState(() => _query = value),
+                        decoration: InputDecoration.collapsed(
+                          hintText: 'Search',
+                          hintStyle: text.input.copyWith(color: colors.textMuted),
+                        ),
+                      ),
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.sm),
-                      borderSide: BorderSide(color: colors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.sm),
-                      borderSide: BorderSide(color: colors.primary),
-                    ),
-                  ),
+                    if (_query.isNotEmpty)
+                      Semantics(
+                        button: true,
+                        label: 'Clear search',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() {
+                            _search.clear();
+                            _query = '';
+                          }),
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Center(
+                              child: UiIcon(UiIcons.x, size: 14, color: colors.textSecondary),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             if (visible.isEmpty)
@@ -266,58 +289,63 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
               fit: widget.searchable ? FlexFit.tight : FlexFit.loose,
               child: ListView.builder(
                 shrinkWrap: !widget.searchable,
-                padding: const EdgeInsets.only(bottom: UiSpacing.sm),
+                // The country picker's list padding (the web's p-1.5, pb-6).
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, UiSpacing.lg),
                 itemCount: visible.length,
                 itemBuilder: (context, i) {
                   final option = visible[i];
                   final isSelected = option.value == selected;
-                  return InkWell(
-                    onTap: () => Navigator.of(context).pop(option.value),
-                    // The web SDK's option row (min-h-11 py-2 gap-2.5): a 44pt
-                    // minimum, 8pt above and below, so a list of banks reads as
-                    // a list rather than a column of cards.
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: UiSpacing.md,
-                        vertical: UiSpacing.sm,
-                      ),
-                      child: Row(
-                        children: [
-                          if (option.leading != null) ...[
-                            option.leading!,
-                            const SizedBox(width: 10),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  option.label,
-                                  style: text.label.copyWith(
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected ? colors.primary : null,
-                                  ),
-                                ),
-                                if (option.description != null)
-                                  Text(
-                                    option.description!,
-                                    style: text.bodySmall.copyWith(
-                                      color: colors.textSecondary,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                  final corner = BorderRadius.circular(UiRadius.xs);
+                  // The country picker's row (DialCodeRow; user, 2026-12-02):
+                  // 56pt, rounded, the current answer filled rather than
+                  // ticked, a fill under the finger too.
+                  return Semantics(
+                    inMutuallyExclusiveGroup: true,
+                    checked: isSelected,
+                    child: Material(
+                      color: isSelected ? colors.backgroundSecondary : Colors.transparent,
+                      borderRadius: corner,
+                      child: InkWell(
+                        onTap: () => Navigator.of(context).pop(option.value),
+                        borderRadius: corner,
+                        highlightColor: colors.backgroundSecondary,
+                        splashColor: Colors.transparent,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 56),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          child: Row(
+                            children: [
+                              if (option.leading != null) ...[
+                                option.leading!,
+                                const SizedBox(width: 12),
                               ],
-                            ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      option.label,
+                                      style: text.body.copyWith(
+                                        color: colors.textDark,
+                                        fontWeight: isSelected ? FontWeight.w500 : FontWeight.w400,
+                                      ),
+                                    ),
+                                    if (option.description != null)
+                                      Text(
+                                        option.description!,
+                                        style: text.bodySmall.copyWith(
+                                          color: colors.textSecondary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          if (isSelected)
-                            UiIcon(UiIcons.check,
-                                size: 18, color: colors.primary),
-                        ],
+                        ),
                       ),
                     ),
                   );

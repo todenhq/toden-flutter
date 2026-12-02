@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import 'sheet_parts.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
+import 'ui_button.dart';
 
 // ─── Media source sheet ───────────────────────────────────────────────────────
 //
@@ -15,106 +17,65 @@ import 'icons/icons.dart';
 enum MediaSource { photoLibrary, camera, files }
 
 /// Presents the source choices and resolves to the pick, or null if dismissed.
-/// [allowFiles] hides the Files row for image-only flows.
+/// [allowFiles] hides the Files row for image-only flows. [title] heads the
+/// sheet, left-aligned, when the caller names what is being added.
+///
+/// Drawn in the chip intro's language (sheet_parts.dart; 2026-12-02): the
+/// sources as one soft grouped card with round tinted tiles, no chevrons,
+/// and a quiet Cancel under it.
 Future<MediaSource?> showMediaSourceSheet(
   BuildContext context, {
   bool allowFiles = true,
   bool allowCamera = true,
   String filesLabel = 'Choose a file',
   String filesSubtitle = 'PDF or image from Files',
+  String? title,
 }) {
   // Via showUiSheet so the sheet's own route carries the SDK palette —
   // otherwise it renders light over a dark flow.
   return showUiSheet<MediaSource>(
     context,
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: UiSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _SourceTile(
-              icon: UiIcons.image,
-              title: 'Photo Library',
-              subtitle: 'Pick an existing photo',
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(MediaSource.photoLibrary),
-            ),
-            if (allowCamera)
-              _SourceTile(
-                icon: UiIcons.camera,
-                title: 'Take Photo',
-                subtitle: 'Use the camera',
-                onTap: () => Navigator.of(sheetContext).pop(MediaSource.camera),
-              ),
-            if (allowFiles)
-              _SourceTile(
-                icon: UiIcons.fileText,
-                title: filesLabel,
-                subtitle: filesSubtitle,
-                onTap: () => Navigator.of(sheetContext).pop(MediaSource.files),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _SourceTile extends StatelessWidget {
-  final UiIconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _SourceTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: UiSpacing.md,
-          vertical: UiSpacing.md,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primary50,
-                borderRadius: BorderRadius.circular(UiRadius.sm),
-              ),
-              child: UiIcon(icon, size: 20, color: colors.primary),
-            ),
-            const SizedBox(width: UiSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (sheetContext) {
+      final colors = sheetContext.myazaColors;
+      final rows = <(UiIconData, String, String, MediaSource)>[
+        (UiIcons.image, 'Photo Library', 'Pick an existing photo', MediaSource.photoLibrary),
+        if (allowCamera) (UiIcons.camera, 'Take Photo', 'Use the camera', MediaSource.camera),
+        if (allowFiles) (UiIcons.fileText, filesLabel, filesSubtitle, MediaSource.files),
+      ];
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: kSheetBodyPadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null) ...[
+                Semantics(header: true, child: Text(title, style: sheetContext.myazaText.heading2)),
+                const SizedBox(height: UiSpacing.md),
+              ],
+              SheetCard(
                 children: [
-                  Text(title,
-                      style: text.label.copyWith(fontWeight: FontWeight.w600)),
-                  Text(subtitle,
-                      style:
-                          text.bodySmall.copyWith(color: colors.textSecondary)),
+                  for (var i = 0; i < rows.length; i++)
+                    SheetRow(
+                      first: i == 0,
+                      icon: rows[i].$1,
+                      title: rows[i].$2,
+                      caption: rows[i].$3,
+                      onTap: () => Navigator.of(sheetContext).pop(rows[i].$4),
+                    ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: UiSpacing.sm),
+              UiButton.ghost(
+                label: 'Cancel',
+                labelColor: colors.textSecondary,
+                onPressed: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }

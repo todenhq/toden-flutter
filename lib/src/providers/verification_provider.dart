@@ -1,3 +1,4 @@
+import '../config/business_session.dart';
 import '../config/bank_account.dart';
 import 'bank_account_submission.dart';
 import 'dart:convert';
@@ -15,6 +16,7 @@ import '../config/business.dart';
 import '../config/business_application.dart';
 import '../config/business_document_groups.dart';
 import '../config/document_capture_preview.dart';
+import '../config/document_country_switch.dart' show DocumentCountryHint, idTypesOfferedIn;
 import '../config/document_people.dart';
 import '../config/document_people_sources.dart';
 import '../config/country_id_types.dart';
@@ -58,6 +60,7 @@ import 'step_resubmit.dart' show carriesIdEvidence;
 import '../config/multi_id.dart';
 import '../config/submit_recovery.dart' show RefusedIdCheck;
 import '../config/resumed_application.dart';
+import '../config/pinned_workflow.dart';
 
 part 'verification_provider.g.dart';
 
@@ -83,6 +86,19 @@ VerificationConfig verificationConfig(Ref ref) {
 /// needed to add it.
 final preloadedServerConfigProvider =
     Provider<ServerSdkConfig?>((ref) => null);
+
+/// A workflow mount's props and fetched version (config/pinned_workflow.dart).
+/// Null (the default) on a prop-configured mount, which has no other version
+/// to switch to. Overridden in the ProviderScope by verificationFlowOverrides.
+final workflowMountProvider = Provider<WorkflowMount?>((ref) => null);
+
+/// The pinned config a resumed session switched the flow to, or null while the
+/// flow runs the config it mounted with. On a workflow mount
+/// [verificationConfigProvider] reads it first, so the notifier (which reads
+/// the config on every use) and every screen see the switch at once, while the
+/// notifier itself, its session id and its progress stay as they are. Scoped
+/// per flow by verificationFlowOverrides.
+final pinnedWorkflowConfigProvider = StateProvider<VerificationConfig?>((ref) => null);
 
 /// The API client, as a provider so tests can stub the network. Null (the
 /// default) means "build one from the mounted config"; a plain provider (not
@@ -293,15 +309,34 @@ class VerificationNotifier extends _$VerificationNotifier {
 
   VerificationConfig get _config => ref.read(verificationConfigProvider);
 
-  VerificationApiService get api =>
-      ref.read(verificationApiServiceProvider) ??
-      VerificationApiService(
-        baseUrl: resolveBaseUrl(_config.apiKey, devUrl: _config.devUrl),
-        apiKey: _config.apiKey,
-        deviceId: uploadDeviceIdSource(
-          deviceIntelligence: _config.deviceIntelligence,
-        ),
-      );
+  VerificationApiService get api {
+    final provided = ref.read(verificationApiServiceProvider);
+    if (provided != null) {
+      // A host-provided service names this run's session on its uploads too.
+      provided.uploadSession = _uploadSessionId;
+      return provided;
+    }
+    return VerificationApiService(
+      baseUrl: resolveBaseUrl(_config.apiKey, devUrl: _config.devUrl),
+      apiKey: _config.apiKey,
+      deviceId: uploadDeviceIdSource(
+        deviceIntelligence: _config.deviceIntelligence,
+      ),
+      uploadSession: _uploadSessionId,
+    );
+  }
+
+  /// The attempt session an upload names (as the web SDK sends it): read at
+  /// upload time, and null rather than a throw when the state is not built
+  /// yet or the notifier has gone.
+  String? _uploadSessionId() {
+    if (_disposed) return null;
+    try {
+      return state.sessionId;
+    } catch (_) {
+      return null;
+    }
+  }
 
   // ── Step navigation ────────────────────────────────────────────────────────
   //
@@ -322,7 +357,14 @@ class VerificationNotifier extends _$VerificationNotifier {
     VerificationStep.nfc,
   };
 
+  /// The last step change was Back onto the ID list, so a list of one steps on
+  /// back past itself instead of picking that ID again (IdTypeScreen). Any
+  /// other step change drops it.
+  bool get arrivedBackOnIdList => _arrivedBackOnIdList;
+  bool _arrivedBackOnIdList = false;
+
   void nextStep() {
+    _arrivedBackOnIdList = false;
     final order = buildStepOrder(_config, state);
     final idx = order.indexOf(state.currentStep);
     if (idx < 0 || idx + 1 >= order.length) return;
@@ -338,9 +380,38 @@ class VerificationNotifier extends _$VerificationNotifier {
         _idEvidenceSteps.contains(state.currentStep) &&
         !_idEvidenceSteps.contains(next)) {
       commitMultiIdSlot(plan.last ? next : VerificationStep.idType);
+      _passSoleIdList();
       return;
     }
     _moveToStep(next);
+    _passSoleIdList();
+  }
+
+  /// The one ID the ID list would offer, or null when it offers a choice (or
+  /// is not ready, or picks the country on the same screen, which is still a
+  /// choice). The same narrowing as IdTypeScreen, so the two cannot disagree.
+  IdTypeConfig? soleIdTypeOption() {
+    if (state.serverConfig.status != ServerConfigStatus.ready) return null;
+    if (countryOnIdTypeStep(_config, state)) return null;
+    var options = idTypesOfferedIn(_config, state, effectiveCountry(_config, state));
+    final plan = multiIdPlan();
+    if (plan != null) options = options.where((t) => plan.safeOptions.contains(t.key)).toList();
+    return options.length == 1 ? options.first : null;
+  }
+
+  /// Landed on the ID list going forward with ONE ID to offer: it is no
+  /// choice, so the ID is picked and the flow moves straight on to its number
+  /// or capture in the same state change, so the list is never built (user,
+  /// 2026-12-02: it flashed for a frame when the screen picked it). Mirrors the
+  /// web and React Native SDKs, whose list picks it before it is painted.
+  void _passSoleIdList() {
+    if (state.currentStep != VerificationStep.idType) return;
+    final sole = soleIdTypeOption();
+    if (sole == null) return;
+    setIdType(sole);
+    final order = buildStepOrder(_config, state);
+    final at = order.indexOf(VerificationStep.idType);
+    if (at >= 0 && at + 1 < order.length) _moveToStep(order[at + 1]);
   }
 
   /// The chip payload as the wire wants it. One builder, so a check's chip and
@@ -370,12 +441,9 @@ class VerificationNotifier extends _$VerificationNotifier {
     if (cfg == null || _config.subjectType == 'business') return null;
 
     final country = effectiveCountry(_config, state);
-    final entry = (_config.countries ?? const <WorkflowCountryOption>[])
-        .cast<WorkflowCountryOption?>()
-        .firstWhere(
-          (c) => c?.country.toUpperCase() == country.toUpperCase(),
-          orElse: () => null,
-        );
+    final entry = multiIdCountryEntry(_config.countries, country);
+    // A country that switched multi-ID off runs an ordinary single-ID check.
+    if (entry?.multiId == false) return null;
 
     // The country's pinned list, else everything the server granted there.
     // Same resolver the ID picker uses, so the options offered there and the
@@ -407,11 +475,11 @@ class VerificationNotifier extends _$VerificationNotifier {
   ///
   /// The SELFIE and its video are run-level and deliberately untouched: one
   /// selfie covers every ID in the run.
-  void commitMultiIdSlot(VerificationStep nextStep) {
-    final idType = state.selectedIdType;
-    if (idType == null) return;
+  /// The check being walked, as a slot: what a commit stores, and what a
+  /// draft keeps.
+  MultiIdSlot _workingSlot(IdTypeConfig idType) {
     final media = state.mediaIds;
-    final slot = MultiIdSlot(
+    return MultiIdSlot(
       idType: idType.key,
       idNumber: state.idNumber,
       documentFront: media.documentFront,
@@ -419,10 +487,26 @@ class VerificationNotifier extends _$VerificationNotifier {
       documentFrontVideo: media.documentFrontVideo,
       documentBackVideo: media.documentBackVideo,
       chipData: state.nfcChipData,
-      // The review travels with its ID; clearing the picked ID below drops
-      // the working copy, so the next ID opens on its own camera.
+      // The review travels with its ID; clearing the picked ID drops the
+      // working copy, so the next ID opens on its own camera.
       preview: state.documentPreview,
     );
+  }
+
+  /// Multi-ID: what a later check held when the applicant stepped back out of
+  /// it, by its place in the run, so walking forward to it again finds the
+  /// same ID with its number and photos still there (user, 2026-12-02: the
+  /// BVN was empty again after Back to consent and forward). Put back only
+  /// when that check picks the same ID; dropped when it is committed or the
+  /// country changes. In memory only.
+  final Map<int, MultiIdSlot> _multiIdDrafts = {};
+
+  void commitMultiIdSlot(VerificationStep nextStep) {
+    final idType = state.selectedIdType;
+    if (idType == null) return;
+    final media = state.mediaIds;
+    final slot = _workingSlot(idType);
+    _multiIdDrafts.remove(state.multiIdSlotIndex);
     state = state.copyWith(
       // A reopened ID goes back in front of the IDs held behind it.
       multiIdSlots: [...state.multiIdSlots, slot, ...state.multiIdHeldSlots],
@@ -447,6 +531,9 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// held ones are dropped.
   void uncommitMultiIdSlot() {
     if (state.multiIdSlots.isEmpty) return;
+    // The check being left keeps what it held, for when it is reached again.
+    final leaving = state.selectedIdType;
+    if (leaving != null) _multiIdDrafts[state.multiIdSlotIndex] = _workingSlot(leaving);
     _reopenMultiIdSlot(state.multiIdSlots.length - 1, held: const []);
   }
 
@@ -485,6 +572,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       // Same for the chip: one this ID never read is cleared, not kept.
       nfcChipData: last.chipData,
       clearNfcChipData: last.chipData == null,
+      // The code held is of the ID being left, not this one.
+      clearMrzScan: true,
       // Its review comes back with it, so the capture reopens on the photos
       // it took rather than on the camera.
       documentPreview: last.preview,
@@ -510,6 +599,20 @@ class VerificationNotifier extends _$VerificationNotifier {
     final idx = order.indexOf(state.currentStep);
     if (idx <= 0) return;
     final prev = order[idx - 1];
+    // Multi-ID: a later check left with ONE possible ID skipped its picker on
+    // the way in (IdTypeScreen picks it), so Back from its number or capture
+    // steps into the check before it, as Back from the picker does, rather
+    // than onto a picker with a list of one (2026-12-02, BVN as the second
+    // ID). Mirrors the web SDK's lib/capture-back.ts backFromCheckAction.
+    if (prev == VerificationStep.idType &&
+        _idEvidenceSteps.contains(state.currentStep) &&
+        state.multiIdSlots.isNotEmpty) {
+      final plan = multiIdPlan();
+      if (plan != null && plan.index > 0 && plan.safeOptions.length <= 1) {
+        uncommitMultiIdSlot();
+        return;
+      }
+    }
     // Multi-ID: every ID was committed on the way out of its capture, which
     // cleared it, so the capture screen behind this step has no ID to show.
     // Back reopens the last ID with what it captured instead.
@@ -521,6 +624,14 @@ class VerificationNotifier extends _$VerificationNotifier {
     }
     // A finished liveness step is landed on like any other: it opens on its
     // "already taken" screen (LivenessScreen), never on the camera again.
+    // Back onto an ID list of one goes on past it, to the step before it, in
+    // the same state change, so the list is never built on the way back
+    // either.
+    if (prev == VerificationStep.idType && idx >= 2 && soleIdTypeOption() != null) {
+      _moveToStep(order[idx - 2]);
+      return;
+    }
+    _arrivedBackOnIdList = prev == VerificationStep.idType;
     _moveToStep(prev);
   }
 
@@ -542,16 +653,75 @@ class VerificationNotifier extends _$VerificationNotifier {
 
   /// Picks the country in a multi-region flow. Clears the selected ID (the new
   /// country has its own ID list) and any captured document phase.
+  ///
+  /// The exception: the country a document from elsewhere names, picked after
+  /// "Choose another country" ([VerificationState.documentCountryHint]). The
+  /// ID and its review are kept, so the capture reopens on the photos already
+  /// taken and checked; Core reuses the reading it made of them.
+  ///
+  /// A multi-ID run part-walked in the old country restarts: its committed and
+  /// held IDs belong to that country, and the new one may not run multi-ID at
+  /// all.
   void setCountry(String country) {
     if (country == state.selectedCountry) return;
+    final restartsRun = _hasMultiIdProgress;
+    if (restartsRun) _multiIdDrafts.clear();
+    final hint = state.documentCountryHint;
+    if (hint != null && hint.country == country.toUpperCase()) {
+      state = state.copyWith(
+        selectedCountry: country,
+        countryAutoPicked: false,
+        selectedIdType: hint.idType,
+        documentPreview: hint.preview,
+        clearDocumentCountryHint: true,
+        multiIdSlots: restartsRun ? const [] : null,
+        multiIdHeldSlots: restartsRun ? const [] : null,
+        multiIdSlotIndex: restartsRun ? 0 : null,
+      );
+      return;
+    }
     state = state.copyWith(
       selectedCountry: country,
       countryAutoPicked: false,
       clearSelectedIdType: true,
+      clearDocumentCountryHint: true,
+      multiIdSlots: restartsRun ? const [] : null,
       multiIdHeldSlots: const [],
+      multiIdSlotIndex: restartsRun ? 0 : null,
       documentScanPhase: 'front',
       docReviewPhase: 'camera',
     );
+  }
+
+  /// Any part of a multi-ID run walked: a committed ID, one held behind a
+  /// reopened check, or a check index past the first.
+  bool get _hasMultiIdProgress =>
+      state.multiIdSlots.isNotEmpty ||
+      state.multiIdHeldSlots.isNotEmpty ||
+      state.multiIdSlotIndex > 0;
+
+  /// "Switch to {country}" on a document from another country
+  /// (config/document_country_switch.dart): the country becomes the one the
+  /// document names and [idType] that country's entry for the same ID. The
+  /// photos, their uploads and the capture's progress are all kept, unlike
+  /// [setCountry]: they are of this document, which is now the right one.
+  ///
+  /// Never on a part-walked multi-ID run, whose committed IDs belong to the
+  /// old country.
+  void switchDocumentCountry(String country, IdTypeConfig idType) {
+    if (_hasMultiIdProgress) return;
+    state = state.copyWith(
+      selectedCountry: country.toUpperCase(),
+      countryAutoPicked: false,
+      selectedIdType: idType,
+      clearDocumentCountryHint: true,
+    );
+  }
+
+  /// Remembers what "Choose another country" leaves, so picking the country
+  /// the document names keeps it ([setCountry]).
+  void offerDocumentCountry(DocumentCountryHint hint) {
+    state = state.copyWith(documentCountryHint: hint);
   }
 
   /// Declare a GUESSED country (the address scope's IP default, a geocode
@@ -577,6 +747,7 @@ class VerificationNotifier extends _$VerificationNotifier {
       selectedIdType: idType,
       mediaIds: changed ? state.mediaIds.withDocument() : null,
       clearNfcChipData: changed,
+      clearMrzScan: changed,
       clearIdNumber: changed,
       multiIdHeldSlots: changed ? const [] : null,
       // A kept review is of the ID it was taken for; another ID is captured
@@ -586,6 +757,23 @@ class VerificationNotifier extends _$VerificationNotifier {
       documentScanPhase: 'front',
       docReviewPhase: 'camera',
     );
+    // A later check walked before, the same ID picked again: what it held
+    // comes back (its number, its photos, its review).
+    final draft = changed ? _multiIdDrafts[state.multiIdSlotIndex] : null;
+    if (draft != null && draft.idType == idType.key) {
+      state = state.copyWith(
+        idNumber: draft.idNumber,
+        mediaIds: state.mediaIds.withDocument(
+          front: draft.documentFront,
+          back: draft.documentBack,
+          frontVideo: draft.documentFrontVideo,
+          backVideo: draft.documentBackVideo,
+        ),
+        nfcChipData: draft.chipData,
+        documentPreview: draft.preview,
+        docReviewPhase: draft.preview != null ? 'review' : 'camera',
+      );
+    }
   }
 
   /// Called by DocumentCaptureScreen as it leaves with a finished capture: on
@@ -819,6 +1007,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// Jump to a specific step (used by submit recovery to return the applicant
   /// to a contact step, and by that step to return to `submitted`).
   void goToStep(VerificationStep step) {
+    _arrivedBackOnIdList = false;
     if (state.currentStep != step) _moveToStep(step);
   }
 
@@ -885,6 +1074,8 @@ class VerificationNotifier extends _$VerificationNotifier {
         _ => null,
       },
       clearDocumentPreview: true,
+      // The refused document is photographed again.
+      clearMrzScan: true,
       docReviewPhase: 'camera',
       documentScanPhase: 'front',
     );
@@ -912,9 +1103,31 @@ class VerificationNotifier extends _$VerificationNotifier {
   }
 
   /// Records the MRZ read off the captured document photo (the BAC key), so the
-  /// chip step doesn't need its own camera pass.
-  void setMrzScan(MrzScan scan) {
-    state = state.copyWith(mrzScan: scan);
+  /// chip step doesn't need its own camera pass. [side] is the photo it was
+  /// read from (`front` / `back`), so a retake of the other side keeps it.
+  void setMrzScan(MrzScan scan, {String? side}) {
+    state = state.copyWith(mrzScan: scan, mrzScanSide: documentSideOrNull(side));
+  }
+
+  /// Records the chip's access key the server's capture check read off the
+  /// zone, unless a code is already held: it stands in for the on-device
+  /// read, which often misses on a hand-held photo, and never replaces one.
+  /// [side] is the side the answering check was asked about.
+  void adoptCheckedMrzScan(MrzScan scan, {String? side}) {
+    if (state.mrzScan != null) return;
+    state = state.copyWith(mrzScan: scan, mrzScanSide: documentSideOrNull(side));
+  }
+
+  /// Drops the photo page's code: the document is being photographed again,
+  /// so the chip step must not try a key read from the old photo. With
+  /// [retakenSide], only that side is being photographed again: a code read
+  /// off the other side stays (one of unknown side goes, to be safe).
+  void clearMrzScan({String? retakenSide}) {
+    if (state.mrzScan == null) return;
+    final from = state.mrzScanSide;
+    final retaken = documentSideOrNull(retakenSide);
+    if (retaken != null && from != null && from != retaken) return;
+    state = state.copyWith(clearMrzScan: true);
   }
 
   /// The business fields whose change means a DIFFERENT company is being
@@ -1641,7 +1854,12 @@ class VerificationNotifier extends _$VerificationNotifier {
     // Multi-ID: every check was committed as a slot, and the whole run submits
     // as ONE verification the server judges by the pass policy. The FIRST slot
     // fills the single-ID fields.
-    final multiSlots = state.multiIdSlots.length >= 2 ? state.multiIdSlots : null;
+    // A country that runs single-ID never sends idChecks, whatever slots a
+    // restored or abandoned multi-ID walk left behind.
+    final multiSlots = state.multiIdSlots.length >= 2 &&
+            !multiIdSwitchedOff(_config.countries, effectiveCountry(_config, state))
+        ? state.multiIdSlots
+        : null;
     final primary = multiSlots?.first;
 
     final request = VerifyRequest(
@@ -1780,6 +1998,8 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// is 4.4.0's request.
   Future<SessionStartResponse> _mintSession({String? deviceRef, Map<String, dynamic>? device, bool anyScope = false}) {
     final externalUserId = (_config.userId ?? _config.metadata?['userId'])?.toString();
+    // KYB without a workflow: the session is started as a business one.
+    final businessConfig = businessSessionConfig(_config);
     return startWithMountToken(
       apiKey: _config.apiKey,
       externalUserId: externalUserId,
@@ -1788,7 +2008,15 @@ class VerificationNotifier extends _$VerificationNotifier {
       anyScope: anyScope,
       // A resume needs deviceRef with a publishable key: without it a
       // re-mount mints a new session instead of rebinding this one.
-      start: (headers) => headers.isEmpty
+      start: (headers) => businessConfig != null
+          ? api.startBusinessSession(
+              externalUserId: externalUserId,
+              deviceRef: deviceRef,
+              device: device,
+              config: businessConfig,
+              headers: headers,
+            )
+          : headers.isEmpty
           ? api.startSession(
               externalUserId: externalUserId, workflowId: _config.workflowId, deviceRef: deviceRef, device: device)
           : api.startSessionWithUserToken(
@@ -1856,6 +2084,9 @@ class VerificationNotifier extends _$VerificationNotifier {
       final device = await DeviceMetadataService.instance.collect().catchError((_) => <String, dynamic>{});
       final res = await _mintSession(deviceRef: deviceRef, device: device);
       state = state.copyWith(sessionId: res.sessionId, sessionUrl: res.url);
+      // Before the restore, so the snapshot is read against the flow Core
+      // will judge it by.
+      _runPinnedWorkflow(res);
       // Resuming: put the user back where they were, exactly as web does.
       // The stored snapshot hydrates the state (session_restore.dart), so
       // their step, captures and typed data survive an app restart.
@@ -1872,6 +2103,9 @@ class VerificationNotifier extends _$VerificationNotifier {
           // longer has the screen the snapshot names.
           offeredAddressSteps: addressStepsFor(_config, state),
           offeredCountries: [for (final c in _config.countries ?? const <WorkflowCountryOption>[]) c.country],
+          // The saved bank account restores only while this flow's step offers its country.
+          bankAccount: _config.bankAccount,
+          businessFlow: bankAccountForBusiness(_config),
           // Where the applicant goes when the flow has no address region at
           // all: the first step AFTER where the region would sit that the real
           // order actually contains. Computed from the order, never guessed.
@@ -1908,6 +2142,22 @@ class VerificationNotifier extends _$VerificationNotifier {
       // config/session_declined.dart, config/repeat_refusal.dart).
       if (sessionStartStopsFlow(e)) endOnSessionRefusal(e);
     }
+  }
+
+  /// A resumed session pinned to another published version than the one the
+  /// mount fetched runs its pinned config (config/pinned_workflow.dart).
+  /// Someone still on the opening step moves to the pinned flow's opening
+  /// step, as when the server config lands; the session id and everything
+  /// typed so far stay.
+  void _runPinnedWorkflow(SessionStartResponse res) {
+    final pinned = pinnedWorkflowConfig(ref.read(workflowMountProvider), res);
+    if (pinned == null) return;
+    final before = openingStep(_config, serverConfig: state.serverConfig);
+    ref.read(pinnedWorkflowConfigProvider.notifier).state = pinned;
+    final after = openingStep(_config, serverConfig: state.serverConfig);
+    state = state.copyWith(currentStep: state.currentStep == before && after != before ? after : null);
+    // A sent-back session's kept ID is carried by the pinned config.
+    state = withKeptIdType(_config, state);
   }
 
   /// The server refused this session as cancelled. Replaces the whole flow

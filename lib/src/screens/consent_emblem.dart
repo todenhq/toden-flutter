@@ -20,9 +20,10 @@ import '../widgets/toden_mark.dart';
 // mark, and a shield when it has none. Mirrors the web SDK's
 // steps/ConsentEmblem.
 
-/// The square's side and corner radius, and the mark's size on it.
+/// The square's side and the mark's size on it. Its corner is the
+/// workflow's own ([UiRadius.sm]): never rounder than the workflow's corners
+/// (2026-12-02).
 const double kConsentEmblemSize = 64;
-const double kConsentEmblemRadius = 20;
 const double kConsentEmblemMarkSize = 36;
 
 class ConsentEmblem extends ConsumerWidget {
@@ -70,7 +71,7 @@ class ConsentEmblem extends ConsumerWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colors.backgroundSecondary,
-          borderRadius: BorderRadius.circular(kConsentEmblemRadius),
+          borderRadius: BorderRadius.circular(UiRadius.sm),
         ),
         child: child,
       ),

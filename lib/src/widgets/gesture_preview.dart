@@ -43,7 +43,9 @@ class GesturePreview extends StatefulWidget {
   const GesturePreview({
     super.key,
     this.gestures = kAllPreviewGestures,
-    this.width = 176,
+    // A little larger since the ready screen dropped its box (2026-12-02),
+    // as the document's picture is: the picture is what the screen is about.
+    this.width = 196,
   });
 
   /// The gestures to run through, round and round. None: it comes in and

@@ -13,9 +13,11 @@ import '../config/capture_config.dart';
 import '../config/capture_hints.dart';
 import '../config/document_capture_check.dart';
 import '../config/document_capture_preview.dart';
+import '../config/document_country_switch.dart';
 import '../config/document_capture_methods.dart';
 import '../config/document_recordings.dart';
 import '../config/document_guide.dart';
+import '../config/nfc_intro.dart' show isPassportId;
 import '../config/document_specimen.dart';
 import '../config/document_turn.dart' show screenGuideAspect;
 import '../config/id_types.dart';
@@ -47,6 +49,8 @@ import '../utils/permissions.dart';
 import 'document_handover.dart';
 import 'document_turn_reading.dart';
 import '../widgets/document_capture_check_notice.dart';
+import '../widgets/wrong_country_sheet.dart';
+import '../widgets/captured_tick.dart' show kCapturedTickDuration;
 import '../widgets/document_ghost.dart' show DocumentSpecimenSubject, kTurnOverHold;
 import '../widgets/document_info_pill.dart' show shortDocumentLabel;
 import '../widgets/document_review.dart';
@@ -66,7 +70,7 @@ import '../i18n/text_scope.dart';
 import '../utils/click_log.dart';
 import '../widgets/ui_spinner.dart';
 import '../config/scope.dart';
-import '../utils/journey_client.dart' show recordJourneyEvent, captureRejectionDetail;
+import '../utils/journey_client.dart' show recordCountryChoice, recordJourneyEvent, captureRejectionDetail;
 
 // ─── Scan phase ───────────────────────────────────────────────────────────────
 //
@@ -146,6 +150,11 @@ class _DocumentCaptureScreenState
   bool _recordAudio = false;
 
   bool _isCapturing = false;
+
+  /// The side was just taken by the camera: its tick shows in the frame for
+  /// [kCapturedTickDuration] before the flow moves on (2026-12-02). Auto-capture
+  /// and the shutter stay held meanwhile, as [_isCapturing] is still set.
+  bool _sideCaptured = false;
 
   // Android's native CameraX camera (see NativeDocumentCamera). Null on iOS and
   // on the Android fallback, where the Flutter camera plugin drives the feed.
@@ -230,6 +239,11 @@ class _DocumentCaptureScreenState
   // uploaded and their mediaIds committed, so continuing anyway just advances.
   // Cleared by any retake: the next Continue uploads and checks again.
   List<CaptureProblem> _captureProblems = const [];
+
+  /// The country the document names, when the check said it is from another
+  /// one (config/document_country_switch.dart). Read only with
+  /// [_captureProblems].
+  String? _detectedCountry;
 
   // Ensures the camera_permission_denied error is reported to onError once.
   bool _cameraPermissionReported = false;
@@ -613,7 +627,7 @@ class _DocumentCaptureScreenState
     final mrz = extractMrz(lines);
     final wantsMrz = _wantsMrz;
     if (mrz != null && wantsMrz && state.mrzScan == null) {
-      ref.read(kYCNotifierProvider.notifier).setMrzScan(mrz);
+      ref.read(kYCNotifierProvider.notifier).setMrzScan(mrz, side: _liveSide);
     }
     if (mrz != null && _phase == _ScanPhase.cameraFront) {
       _mrzReadAt = DateTime.now();
@@ -768,7 +782,7 @@ class _DocumentCaptureScreenState
     final mrz = extractMrz(lines);
     final wantsMrz = _wantsMrz;
     if (mrz != null && wantsMrz && state.mrzScan == null) {
-      ref.read(kYCNotifierProvider.notifier).setMrzScan(mrz);
+      ref.read(kYCNotifierProvider.notifier).setMrzScan(mrz, side: _liveSide);
     }
 
     final idType = state.selectedIdType;
@@ -1121,13 +1135,26 @@ class _DocumentCaptureScreenState
           await rotateJpegClockwise(framedRaw, _turn.captureUndoDegrees);
       if (!mounted) return;
 
+      // A side taken shows the liveness step's tick in the frame for a moment,
+      // is felt and is announced (2026-12-02), before the flow moves on.
+      setState(() => _sideCaptured = true);
+      await Future<void>.delayed(kCapturedTickDuration);
+      if (!mounted) return;
+      setState(() => _sideCaptured = false);
+      // Left during the tick (Back): the photo is not handed on.
+      if (!_inCameraPhase) {
+        _resetAutoCapture();
+        setState(() => _isCapturing = false);
+        return;
+      }
+
       if (_phase == _ScanPhase.cameraFront) {
         setState(() {
           _frontBytes = cropped;
           _frontSource = DocumentSideSource.camera;
           _isCapturing = false;
         });
-        _maybeReadMrz([bytes, cropped]);
+        _maybeReadMrz([bytes, cropped], side: 'front');
         _resetAutoCapture();
         _afterSide(isBack: false);
       } else {
@@ -1186,7 +1213,24 @@ class _DocumentCaptureScreenState
   /// it; trying only the crop threw away the better image. Whichever hits
   /// first wins, and failing both simply leaves the chip step to scan for
   /// itself, exactly as before.
-  void _maybeReadMrz(List<Uint8List> candidates) {
+  /// Moved on by a retake of that side, so a photo-page read still running
+  /// for the photo it replaced cannot land after the retake cleared the code.
+  /// Per side: retaking the back must not throw away the front's read.
+  final Map<String, int> _mrzReadGeneration = {'front': 0, 'back': 0};
+
+  /// Moves the read guard on for each retaken side.
+  void _supersedeMrzReads(List<String> sides) {
+    for (final side in sides) {
+      _mrzReadGeneration[side] = (_mrzReadGeneration[side] ?? 0) + 1;
+    }
+  }
+
+  /// The side the live camera frames show, for a code read off them.
+  String get _liveSide => _phase == _ScanPhase.cameraBack ? 'back' : 'front';
+
+  /// [side] is the capture the [candidates] are of, recorded with the code so
+  /// a retake of the other side keeps it.
+  void _maybeReadMrz(List<Uint8List> candidates, {required String side}) {
     final state = ref.read(kYCNotifierProvider);
     final idType = state.selectedIdType;
     if (idType == null || !idType.supportsNfc) return;
@@ -1199,6 +1243,8 @@ class _DocumentCaptureScreenState
     // once the screen is disposed. The notifier belongs to the flow, so a late
     // result still reaches the chip step, which switches over when it lands.
     final notifier = ref.read(kYCNotifierProvider.notifier);
+    // A retake while this runs makes its answer the old photo's.
+    final generation = _mrzReadGeneration[side];
     unawaited(() async {
       final recognizer = TextRecognitionService();
 
@@ -1231,10 +1277,11 @@ class _DocumentCaptureScreenState
             }
             continue;
           }
+          if (generation != _mrzReadGeneration[side]) return;
           if (kDebugMode) {
             debugPrint('[Verification] MRZ read from captured photo');
           }
-          notifier.setMrzScan(scan);
+          notifier.setMrzScan(scan, side: side);
           return;
         } catch (_) {
           // Never surfaces — the chip step's own scanner is the fallback.
@@ -1321,7 +1368,7 @@ class _DocumentCaptureScreenState
           _frontVideoPath = null;
           _isCapturing = false;
         });
-        _maybeReadMrz([compressed]);
+        _maybeReadMrz([compressed], side: 'front');
         _resetAutoCapture();
         _afterSide(isBack: false);
       } else {
@@ -1430,6 +1477,11 @@ class _DocumentCaptureScreenState
   // can only follow one of these, so they are the one place to clear it.)
 
   void _retakeFront() {
+    // The photo page's code goes with the photo: a retake may be of another
+    // document, whose chip the old key would not unlock. This retake drops
+    // BOTH photos, so the code goes whichever side it was read from.
+    _supersedeMrzReads(const ['front', 'back']);
+    ref.read(kYCNotifierProvider.notifier).clearMrzScan();
     setState(() {
       _restored = false;
       _frontBytes = null;
@@ -1446,6 +1498,10 @@ class _DocumentCaptureScreenState
   }
 
   void _retakeBack() {
+    // An ID card's zone is on its back. Only the back is photographed again,
+    // so a code read off the kept front stays.
+    _supersedeMrzReads(const ['back']);
+    ref.read(kYCNotifierProvider.notifier).clearMrzScan(retakenSide: 'back');
     setState(() {
       _restored = false;
       _backBytes = null;
@@ -1539,7 +1595,11 @@ class _DocumentCaptureScreenState
         },
         onStill: (side, mediaId) {
           notifier.setDocumentMediaId(mediaId, side: side);
-          checks.add(_checkSide(api, mediaId, side));
+          // The front uploads first, so the back's check can name it.
+          final front = side == 'back'
+              ? ref.read(kYCNotifierProvider).mediaIds.documentFront
+              : null;
+          checks.add(_checkSide(api, mediaId, side, frontMediaId: front));
         },
         onRecording: (side, mediaId) => notifier.setMediaId(
           side == 'back' ? 'documentBackVideo' : 'documentFrontVideo',
@@ -1551,7 +1611,9 @@ class _DocumentCaptureScreenState
 
       // Bounded by each check's own timeout, and an unanswered check is no
       // problem, so this can only ever ask for a retake.
-      final problems = captureCheckProblems(await Future.wait(checks));
+      final results = await Future.wait(checks);
+      _adoptChipAccess(notifier, results);
+      final problems = captureCheckProblems(results);
       if (!mounted) return;
       if (problems.isNotEmpty) {
         // On the drop-off journey: the first problem, the one a retake fixes first.
@@ -1563,7 +1625,10 @@ class _DocumentCaptureScreenState
           _isUploading = false;
           _uploadRetryInfo = null;
           _captureProblems = problems;
+          _detectedCountry = detectedIssuingCountry(results);
         });
+        // Another country is asked in its own sheet, over the review.
+        if (isWrongCountry(problems)) unawaited(_openWrongCountrySheet());
         return;
       }
       _advance();
@@ -1591,13 +1656,31 @@ class _DocumentCaptureScreenState
     }
   }
 
+  /// The chip's access key the check read off the zone, taken as the photo
+  /// page's code when the device's own read missed it (it often does on a
+  /// hand-held photo), so the chip step goes straight to the read. Only for a
+  /// chip-capable ID with the chip step on, as [_maybeReadMrz]; an on-device
+  /// read already held is kept, and a retake drops either.
+  void _adoptChipAccess(
+    VerificationNotifier notifier,
+    List<DocumentCaptureCheckResult?> results,
+  ) {
+    if (!_wantsMrz) return;
+    final read = chipAccessRead(
+      results,
+      passport: isPassportId(ref.read(kYCNotifierProvider).selectedIdType?.key),
+    );
+    if (read != null) notifier.adoptCheckedMrzScan(read.scan, side: read.side);
+  }
+
   /// Asks the server whether it can read one uploaded side. Resolves to null
   /// on any failure (see [VerificationApiService.checkDocumentCapture]).
   Future<DocumentCaptureCheckResult?> _checkSide(
     VerificationApiService api,
     String mediaId,
-    String side,
-  ) {
+    String side, {
+    String? frontMediaId,
+  }) {
     final config = ref.read(verificationConfigProvider);
     final state = ref.read(kYCNotifierProvider);
     final idType = state.selectedIdType?.key;
@@ -1614,6 +1697,7 @@ class _DocumentCaptureScreenState
       idType: idType,
       workflowId: applicantLeg ? config.applicantWorkflowId : config.workflowId,
       sessionId: applicantLeg ? null : state.sessionId,
+      frontMediaId: frontMediaId,
     );
   }
 
@@ -1653,11 +1737,88 @@ class _DocumentCaptureScreenState
   /// The document was issued in another country than the one picked: back to
   /// where the country is picked ([countryChangeStep]). Picking another one
   /// clears the ID type, so the applicant chooses their ID and captures it
-  /// again; the photos here go with this screen. Leaving the step also lowers
-  /// the immersive flag (the provider's `_moveToStep`).
+  /// again; the photos here go with this screen. The exception is the country
+  /// the document names: this review is left as a hint, and picking that
+  /// country reopens it (config/document_country_switch.dart). Leaving the
+  /// step also lowers the immersive flag (the provider's `_moveToStep`).
   void _changeCountry(VerificationStep step) {
+    final notifier = ref.read(kYCNotifierProvider.notifier);
+    final detected = _detectedCountry;
+    final target = _switchTarget();
+    final front = _frontBytes;
+    if (detected != null && target != null && front != null) {
+      notifier.offerDocumentCountry(DocumentCountryHint(
+        country: detected,
+        idType: target,
+        preview: DocumentCapturePreview(
+          idType: target.key,
+          front: front,
+          back: _backBytes,
+          frontRecording: _frontVideoPath,
+          backRecording: _backVideoPath,
+        ),
+      ));
+    }
     setState(() => _captureProblems = const []);
-    ref.read(kYCNotifierProvider.notifier).goToStep(step);
+    notifier.goToStep(step);
+  }
+
+  /// The same ID in the country the document names, or null when no switch
+  /// can be offered ([documentCountrySwitchTarget]).
+  IdTypeConfig? _switchTarget() => documentCountrySwitchTarget(
+        ref.read(verificationConfigProvider),
+        ref.read(kYCNotifierProvider),
+        _detectedCountry,
+      );
+
+  /// What the wrong-country sheet and its reminder say.
+  WrongCountryFacts _wrongCountryFacts() => WrongCountryFacts(
+        picked: _specimenCountryCode() ?? '',
+        detected: _detectedCountry,
+        doc: captureDocumentNoun(ref.read(kYCNotifierProvider).selectedIdType?.key),
+        uploadOnly: _uploadOnly,
+        canSwitch: _switchTarget() != null,
+        canChangeCountry: _changeCountryAction() != null,
+      );
+
+  /// Asks about a document from another country (wrong_country_sheet.dart).
+  /// Put away without an answer, the review keeps the reminder.
+  Future<void> _openWrongCountrySheet() async {
+    final action = await showWrongCountrySheet(context, _wrongCountryFacts());
+    if (!mounted || action == null) return;
+    switch (action) {
+      case WrongCountryAction.switchCountry:
+        final target = _switchTarget();
+        final detected = _detectedCountry;
+        if (target != null && detected != null) _switchCountry(detected, target);
+      case WrongCountryAction.otherDocument:
+        _retakeFront();
+      case WrongCountryAction.chooseCountry:
+        _changeCountryAction()?.call();
+    }
+  }
+
+  /// Takes the country the document names and moves on with these photos.
+  /// They are already uploaded and checked, and Core kept its reading of
+  /// them, so nothing is captured, uploaded or read again: the next step is
+  /// exactly where a clean Continue would have gone.
+  ///
+  /// Only the country is settled by it: a cut-off photo, a face or a barcode
+  /// the check could not read is still raised, as it would be after a clean
+  /// Continue, rather than slipping through to be declined later.
+  void _switchCountry(String country, IdTypeConfig idType) {
+    final from = effectiveCountry(ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider));
+    ref.read(kYCNotifierProvider.notifier).switchDocumentCountry(country, idType);
+    // The applicant's choice, so it is on the journey once it took; the ID
+    // stays as it is.
+    if (ref.read(kYCNotifierProvider).selectedCountry == country.toUpperCase()) {
+      recordCountryChoice(from, country);
+    }
+    final rest = _captureProblems
+        .where((p) => p.kind != CaptureProblemKind.wrongCountry)
+        .toList();
+    setState(() => _captureProblems = rest);
+    if (rest.isEmpty) _advance();
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -1676,9 +1837,8 @@ class _DocumentCaptureScreenState
         _ScanPhase.cameraFront || _ScanPhase.cameraBack => _buildUploadOnly(
             idTypeConfig: idTypeConfig,
             isBack: _phase == _ScanPhase.cameraBack,
-            isTwoSided: _needsBack,
           ),
-        _ScanPhase.frontPreview => _buildFrontPreview(idTypeConfig),
+        _ScanPhase.frontPreview => _buildFrontPreview(),
         _ScanPhase.review       => _buildReview(idTypeConfig),
       };
     }
@@ -1706,11 +1866,6 @@ class _DocumentCaptureScreenState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The web shows which document is expected on this screen too — it
-          // is the last point before the camera where the user can still go
-          // back and pick a different ID.
-          _RequiredPill(idTypeLabel: shortDocumentLabel(idTypeConfig)),
-          const SizedBox(height: UiSpacing.md),
           // Expanded, because the step now fills the viewport rather than
           // sitting inside the sheet's scroll view: the primer scrolls itself,
           // and an unbounded child in a bounded Column overflows instead of
@@ -1789,7 +1944,7 @@ class _DocumentCaptureScreenState
           idTypeConfig: idTypeConfig,
           isTwoSided: _needsBack,
         ),
-      _ScanPhase.frontPreview => _buildFrontPreview(idTypeConfig),
+      _ScanPhase.frontPreview => _buildFrontPreview(),
       _ScanPhase.review       => _buildReview(idTypeConfig),
     };
   }
@@ -1816,6 +1971,8 @@ class _DocumentCaptureScreenState
           isLoading: isLoading,
           error: error,
           isBack: isBack,
+          twoSided: isTwoSided,
+          captured: _sideCaptured,
           isProcessing: _isCapturing,
           guideAspect: _screenGuideAspect(idTypeConfig),
           guideBand: _guideBand,
@@ -1906,7 +2063,6 @@ class _DocumentCaptureScreenState
   Widget _buildUploadOnly({
     required IdTypeConfig idTypeConfig,
     required bool isBack,
-    required bool isTwoSided,
   }) {
     return DocumentUploadOnlyView(
       idTypeLabel: idTypeConfig.label,
@@ -1916,28 +2072,15 @@ class _DocumentCaptureScreenState
       error: _pickError,
       onDismissError: () => setState(() => _pickError = null),
       onPick: _onUpload,
-      header: _RequiredPill(
-        idTypeLabel: shortDocumentLabel(idTypeConfig),
-        sideBadge: isTwoSided ? (isBack ? 'Back Side' : 'Front Side') : null,
-        stepLabel: isTwoSided ? (isBack ? 'Step 2 of 2' : 'Step 1 of 2') : null,
-      ),
     );
   }
 
   // ── Front preview ──────────────────────────────────────────────────────────
 
-  Widget _buildFrontPreview(IdTypeConfig idTypeConfig) {
+  Widget _buildFrontPreview() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Required pill + step label
-        _RequiredPill(
-          idTypeLabel: shortDocumentLabel(idTypeConfig),
-          sideBadge: 'Front Side',
-          stepLabel: 'Step 1 of 2',
-        ),
-        const SizedBox(height: UiSpacing.md),
-
         // Captured front image. Expanded + contain rather than natural height
         // + cover: the step fills the viewport now, so an image sized to its
         // own aspect pushes the buttons off a short screen with nothing to
@@ -2031,8 +2174,6 @@ class _DocumentCaptureScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _RequiredPill(idTypeLabel: shortDocumentLabel(idTypeConfig)),
-        const SizedBox(height: UiSpacing.md),
         Expanded(
           child: DocumentReview(
             front: _frontBytes!,
@@ -2078,18 +2219,21 @@ class _DocumentCaptureScreenState
               .slideY(begin: -0.2, end: 0, duration: 250.ms),
           const SizedBox(height: UiSpacing.sm),
         ],
-        // The capture check could not read a side: retake it, or continue
-        // anyway (a detector can miss, so this is never a dead end). A cut-off
-        // document or one from another country has no way through; the
-        // latter offers "Change country" when the flow lets them pick one.
-        if (!_isUploading && _captureProblems.isNotEmpty)
+        // A document from another country is asked in a sheet; put away, the
+        // review keeps a reminder that opens it again. Anything a retake
+        // fixes: retake it, or continue anyway (a detector can miss), never
+        // past a cut-off document.
+        if (!_isUploading && isWrongCountry(_captureProblems))
+          WrongCountryReminder(
+            facts: _wrongCountryFacts(),
+            onSeeOptions: () => unawaited(_openWrongCountrySheet()),
+          )
+        else if (!_isUploading && _captureProblems.isNotEmpty)
           DocumentCaptureCheckNotice(
             problems: _captureProblems,
             uploadOnly: _uploadOnly,
             onRetake: (side) => side == 'back' ? _retakeBack() : _retakeFront(),
             onContinueAnyway: _continueAnyway,
-            country: _specimenCountry() ?? '',
-            onChangeCountry: _changeCountryAction(),
           )
         else if (!_isUploading)
           UiButton(
@@ -2099,80 +2243,6 @@ class _DocumentCaptureScreenState
               _uploadError != null ? UiIcons.rotateCcw : UiIcons.check,
             ),
           ),
-      ],
-    );
-  }
-}
-
-// ─── Required pill ────────────────────────────────────────────────────────────
-
-class _RequiredPill extends StatelessWidget {
-  final String idTypeLabel;
-  final String? sideBadge;
-  final String? stepLabel;
-
-  const _RequiredPill({
-    required this.idTypeLabel,
-    this.sideBadge,
-    this.stepLabel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text   = context.myazaText;
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: colors.primary50,
-              borderRadius: BorderRadius.circular(UiRadius.full),
-              border: Border.all(color: colors.primary200),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UiIcon(UiIcons.creditCard,
-                    size: 13, color: colors.primary),
-                const SizedBox(width: 5),
-                Text(
-                  'Required:  $idTypeLabel',
-                  style: text.bodySmall.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (sideBadge != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: colors.primary100,
-                      borderRadius:
-                          BorderRadius.circular(UiRadius.full),
-                    ),
-                    child: Text(
-                      sideBadge!,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        if (stepLabel != null) ...[
-          const SizedBox(width: UiSpacing.sm),
-          Text(stepLabel!, style: text.bodySmall),
-        ],
       ],
     );
   }

@@ -53,7 +53,9 @@ class MultiIdProgress extends ConsumerWidget {
         ),
         decoration: BoxDecoration(
           color: colors.backgroundSecondary,
-          borderRadius: BorderRadius.circular(UiRadius.md),
+          // The base corner buttons, inputs and cards use (the web strip's
+          // rounded-xl); md read rounder than everything around it.
+          borderRadius: BorderRadius.circular(UiRadius.sm),
           border: Border.all(color: colors.border),
         ),
         child: Row(

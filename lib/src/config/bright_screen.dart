@@ -50,11 +50,16 @@ bool livenessCameraRunning({
 /// and stays lit for the rest of the step (the selfie review after it, a
 /// retake) so the theme does not flip back and forth under the person. The
 /// latch is dropped only by leaving the step.
+///
+/// [cameraDone] (the selfie taken and being checked) drops the latch: no face
+/// is left to light, so the flow goes back to its own theme and a dark flow
+/// stays dark (user, 2026-12-02). A retake lights it again.
 bool livenessStepLit({
   required bool alreadyLit,
   required bool cameraRunning,
+  bool cameraDone = false,
 }) =>
-    alreadyLit || cameraRunning;
+    !cameraDone && (alreadyLit || cameraRunning);
 
 /// Whether the screen brightness should be held at full: lit AND the app is
 /// in the foreground. A backgrounded app gives the screen back to the person.

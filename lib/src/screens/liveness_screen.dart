@@ -75,8 +75,13 @@ import '../widgets/ui_alert.dart';
 import '../widgets/native_camera_preview.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/captured_tick.dart';
+import '../widgets/immersive_glass.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/ui_spinner.dart';
+import '../config/selfie_capture_check.dart';
+import 'selfie_checking.dart';
+import 'liveness_window_mark.dart';
 
 // ─── Liveness screen ──────────────────────────────────────────────────────────
 
@@ -321,6 +326,40 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   int _lastFaceFrameStride = 0;
 
   bool _isUploadingSelfie = false;
+
+  // The server's selfie check (config/selfie_capture_check.dart): pending
+  // while it answers, then its answer (null: unknown, which asks nothing).
+  bool _selfieCheckPending = false;
+  SelfieCaptureCheckResult? _selfieCheck;
+
+  /// Retakes the check asked for, so Continue anyway is offered after a few.
+  int _checkRetakes = 0;
+
+  /// What the selfie check asks for, if anything.
+  SelfieRetakeAdvice? get _selfieCheckAdvice => selfieRetakeAdvice(_selfieCheck, _checkRetakes);
+
+  /// A retake begins: counted when the check asked for it, and the check starts over.
+  void _noteRetakeForCheck() {
+    if (_selfieCheckAdvice != null) _checkRetakes++;
+    _selfieCheck = null;
+    _selfieCheckPending = false;
+  }
+
+  /// Asks whether the face comparison can read the selfie just uploaded.
+  /// Never holds the flow up: a failure or a timeout answers null.
+  Future<void> _checkSelfie(String mediaId) async {
+    if (mounted) setState(() => _selfieCheckPending = true);
+    final notifier = ref.read(kYCNotifierProvider.notifier);
+    final sessionId = ref.read(kYCNotifierProvider).sessionId;
+    final answer = await notifier.api.checkSelfieCapture(mediaId: mediaId, sessionId: sessionId);
+    if (!mounted) return;
+    // Only for the selfie still on screen: a retake under it starts over.
+    if (ref.read(kYCNotifierProvider).mediaIds.selfie != mediaId) return;
+    setState(() {
+      _selfieCheck = answer;
+      _selfieCheckPending = false;
+    });
+  }
   String? _selfieUploadError;
   ({int attempt, int total})? _selfieRetryInfo;
 
@@ -1640,6 +1679,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       );
       if (mounted) setState(() => _selfieRetryInfo = null);
       report(() => notifier.setMediaId('selfie', selfieMediaId));
+      // Can the face comparison read it? Asked now, beside the video upload,
+      // so a selfie it cannot read is taken again before the verification is
+      // charged and held or declined.
+      unawaited(_checkSelfie(selfieMediaId));
       // The hash of exactly what was sent, for the signed capture at submit.
       report(() => notifier.setUploadSha256('selfie',
           mediaId: selfieMediaId, sha256: uploadSha256(bytes)));
@@ -1740,7 +1783,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   /// selfie stayed soft through every automatic retake: its notice and its
   /// Retake are then the way out (liveness/sharpest_still.dart).
   bool get _selfieReviewShown =>
-      ref.read(verificationConfigProvider).showsSelfieReviewOption || _softSelfie;
+      ref.read(verificationConfigProvider).showsSelfieReviewOption || _softSelfie || _selfieCheckAdvice != null;
 
   /// The selfie kept is still soft after the automatic retakes.
   bool _softSelfie = false;
@@ -1863,6 +1906,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   }
 
   void _retryLiveness() {
+    _noteRetakeForCheck();
     // Without this, the central copy set at completion would immediately
     // re-open the review the retake is trying to leave.
     ref.read(kYCNotifierProvider.notifier).clearSelfie();
@@ -1936,13 +1980,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   bool _wantsImmersive = false;
 
   /// How long the frame is held after the photo before the review takes
-  /// over: the close of the ring, and full screen the scan that follows it.
-  int _closeHoldMs() {
-    final scans = _wantsImmersive &&
-        !WidgetsBinding
-            .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
-    return scans ? kLivenessScanHoldMs : 600;
-  }
+  /// over: the close of the ring, and full screen the shutter and the tick
+  /// that follow it. The tick shows with reduced motion too (it fades in), so
+  /// the hold does not shorten for it (2026-12-02).
+  int _closeHoldMs() => _wantsImmersive ? kLivenessScanHoldMs : 600;
 
   /// Marks this build as one that takes the whole screen, and returns
   /// [screen] once the shell has handed it over. For the frame or two before
@@ -2122,11 +2163,14 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
         immersive: verificationForReview.selfieImage != null,
         selfieBase64: verificationForReview.selfieImage,
         onRetake: () {
+          _noteRetakeForCheck();
           ref.read(kYCNotifierProvider.notifier).clearSelfie();
           // Fall back into the normal start chain (ready primer onwards).
           setState(() {});
         },
         onContinue: _onSelfieAccepted,
+        checkAdvice: _selfieCheckAdvice,
+        checking: _selfieCheckPending,
         isUploading: _isUploadingSelfie,
         uploadError: _selfieUploadError,
         retryInfo: _selfieRetryInfo,
@@ -2216,6 +2260,25 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       if (_leftStep && verificationForReview.currentStep == VerificationStep.liveness) {
         return _alreadyTaken(verificationForReview);
       }
+      // A fresh selfie hands over once the check has answered: one it cannot
+      // read keeps the review instead (_selfieReviewShown). While it is asked,
+      // the step says so, as the document step does while its photo is checked
+      // (document_handover.dart), never the camera's "getting ready" loader.
+      if (_selfieCheckPending || (_isUploadingSelfie && _selfieCheck == null)) {
+        // The camera is done, so there is no face left to light: the flow goes
+        // back to its own theme, header and footer included, and a dark flow
+        // stays dark (user, 2026-12-02). A retake lights it again.
+        _lit = livenessStepLit(alreadyLit: _lit, cameraRunning: false, cameraDone: true);
+        _publishCameraOn(_lit);
+        // In the flow's own theme, as the review is.
+        return LivenessOwnTheme.wrap(
+          context,
+          (context) => ColoredBox(
+            color: context.myazaColors.background,
+            child: SelfieChecking(retryInfo: _selfieRetryInfo),
+          ),
+        );
+      }
       return _handOver();
     }
 
@@ -2245,6 +2308,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       attemptsLeft: livenessState.isFailed ? _attemptsLeft : null,
       onSelfieAccepted: _onSelfieAccepted,
       onRetakeSelfie: _retryLiveness,
+      selfieCheckAdvice: _selfieCheckAdvice,
+      selfieChecking: _selfieCheckPending,
       isUploadingSelfie: _isUploadingSelfie,
       selfieUploadError: _selfieUploadError,
       selfieRetryInfo: _selfieRetryInfo,
@@ -2404,6 +2469,10 @@ class _ActiveView extends StatelessWidget {
   final String? attemptsLeft;
   final VoidCallback onSelfieAccepted;
   final VoidCallback onRetakeSelfie;
+
+  /// What the selfie check asks for (null: nothing), and whether it is still answering.
+  final SelfieRetakeAdvice? selfieCheckAdvice;
+  final bool selfieChecking;
   final bool isUploadingSelfie;
   final String? selfieUploadError;
   final ({int attempt, int total})? selfieRetryInfo;
@@ -2458,6 +2527,8 @@ class _ActiveView extends StatelessWidget {
     required this.isBright,
     required this.onSelfieAccepted,
     required this.onRetakeSelfie,
+    this.selfieCheckAdvice,
+    this.selfieChecking = false,
     required this.isUploadingSelfie,
     required this.selfieUploadError,
     required this.selfieRetryInfo,
@@ -2482,6 +2553,8 @@ class _ActiveView extends StatelessWidget {
         scene: livenessState.selfieScene,
         onRetake: onRetakeSelfie,
         onContinue: onSelfieAccepted,
+        checkAdvice: selfieCheckAdvice,
+        checking: selfieChecking,
         isUploading: isUploadingSelfie,
         uploadError: selfieUploadError,
         retryInfo: selfieRetryInfo,
@@ -2588,7 +2661,7 @@ class _ActiveView extends StatelessWidget {
             phase == LivenessPhase.challengePassed,
         child: LivenessImmersiveFrame(
           onSize: onFrameSize,
-          tint: litForDimRoom ? kLivenessDimRoomTint : kLivenessTint,
+          dimRoom: litForDimRoom,
           preview: _LivePreview(
             controller: controller,
             nativeTextureId: nativeTextureId,
@@ -2711,6 +2784,13 @@ class _SelfieReviewView extends StatelessWidget {
   final String? selfieBase64;
   final VoidCallback onRetake;
   final VoidCallback onContinue;
+
+  /// What the selfie check asks for (null: nothing). Retake then leads, and
+  /// Continue is held back where the check does not allow it.
+  final SelfieRetakeAdvice? checkAdvice;
+
+  /// The selfie check is still answering: Continue waits for it.
+  final bool checking;
   final bool isUploading;
   final String? uploadError;
   final ({int attempt, int total})? retryInfo;
@@ -2736,6 +2816,8 @@ class _SelfieReviewView extends StatelessWidget {
     required this.selfieBase64,
     required this.onRetake,
     required this.onContinue,
+    this.checkAdvice,
+    this.checking = false,
     required this.isUploading,
     required this.uploadError,
     required this.retryInfo,
@@ -2770,31 +2852,54 @@ class _SelfieReviewView extends StatelessWidget {
             .slideY(begin: -0.2, end: 0, duration: 250.ms)
         : null;
 
+    final advice = done ? null : checkAdvice;
+    // Continue waits for the check, and stays back when it asks for a retake that cannot be skipped.
+    final continueHeld = uploadError == null && (checking || (advice != null && !advice.canContinue));
+    final retakeButton = advice != null
+        ? UiButton(
+            label: kSelfieCheckRetake,
+            onPressed: isUploading ? null : onRetake,
+            leadingIcon: const UiIcon(UiIcons.rotateCcw),
+          )
+        : UiButton.outline(
+            label: context.verificationText('common.retake'),
+            onPressed: isUploading ? null : onRetake,
+            leadingIcon: const UiIcon(UiIcons.rotateCcw),
+          );
+    final continueLabel = uploadError != null
+        ? 'Try Again'
+        : advice != null
+            ? context.verificationText('common.continueAnyway')
+            : context.verificationText('common.continue');
+    final continueIcon = UiIcon(uploadError != null ? UiIcons.rotateCcw : UiIcons.check);
+    final continuePressed = isUploading || continueHeld ? null : onContinue;
     final actions = Row(
       children: [
         if (!done) ...[
-          Expanded(
-            child: UiButton.outline(
-              label: context.verificationText('common.retake'),
-              onPressed: isUploading ? null : onRetake,
-              leadingIcon: const UiIcon(UiIcons.rotateCcw),
-            ),
-          ),
+          Expanded(child: retakeButton),
           const SizedBox(width: UiSpacing.md),
         ],
         Expanded(
-          child: UiButton(
-            label: uploadError != null
-                ? 'Try Again'
-                : context.verificationText('common.continue'),
-            onPressed: isUploading ? null : onContinue,
-            leadingIcon: UiIcon(
-              uploadError != null ? UiIcons.rotateCcw : UiIcons.check,
-            ),
-          ),
+          child: advice != null
+              ? UiButton.outline(label: continueLabel, onPressed: continuePressed, leadingIcon: continueIcon)
+              : UiButton(label: continueLabel, onPressed: continuePressed, leadingIcon: continueIcon),
         ),
       ],
     );
+    // The selfie check's request, or its progress, in place of the soft-photo notice.
+    final Widget photoNote = advice != null
+        ? UiAlert(
+            variant: UiAlertVariant.warning,
+            title: kSelfieCheckRetake,
+            message: selfieProblemMessage(advice.problem),
+          )
+        : checking
+            ? Text(
+                kSelfieCheckChecking,
+                textAlign: TextAlign.center,
+                style: context.myazaText.bodySmall.copyWith(color: context.myazaColors.textSecondary),
+              )
+            : SelfieSoftNotice(selfieBase64: selfieBase64);
 
     // Full screen: the photo where the camera was, in the same window, so the
     // review is the camera held still rather than a different screen. A
@@ -2823,8 +2928,9 @@ class _SelfieReviewView extends StatelessWidget {
                       : done
                           ? kSelfieDoneTitle
                           : 'Selfie captured',
+                  // White on the document camera's dark glass (2026-12-02).
                   style: context.myazaText.label.copyWith(
-                    color: colors.textDark,
+                    color: ImmersiveGlass.text,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -2857,7 +2963,7 @@ class _SelfieReviewView extends StatelessWidget {
                 ),
                 const SizedBox(height: UiSpacing.sm),
               ] else
-                SelfieSoftNotice(selfieBase64: selfieBase64),
+                photoNote,
               actions,
             ],
           ),
@@ -2954,7 +3060,7 @@ class _SelfieReviewView extends StatelessWidget {
             ),
           ),
         ] else
-          SelfieSoftNotice(selfieBase64: selfieBase64),
+          photoNote,
 
         if (failed != null) ...[
           const SizedBox(height: UiSpacing.lg),
@@ -2996,8 +3102,9 @@ class _ImmersiveLoading extends StatelessWidget {
         child: LivenessFrostedPill(
           child: Text(
             'Getting the camera ready…',
+            // White on the document camera's dark glass (2026-12-02).
             style: context.myazaText.label.copyWith(
-              color: colors.textDark,
+              color: ImmersiveGlass.text,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -3300,6 +3407,22 @@ class _CameraCircle extends StatelessWidget {
     };
   }
 
+  /// Full screen: something is in the way, or the check failed, so the
+  /// line's bed turns red under it. No face is not a warning here: the line
+  /// breathes instead while the camera looks (the React Native SDK's).
+  bool get _cutoutWarning =>
+      phase != LivenessPhase.loading &&
+      (hasWarning || phase == LivenessPhase.failed);
+
+  /// Full screen, the line's bed is white, as the document camera's lines and
+  /// the four-sided line's waiting sides (2026-12-02); red on a warning, and
+  /// fainter while the camera loads.
+  Color _cutoutTrack() => _cutoutWarning
+      ? UiColors.error
+      : phase == LivenessPhase.loading
+          ? const Color.fromRGBO(255, 255, 255, 0.2)
+          : const Color.fromRGBO(255, 255, 255, 0.35);
+
   @override
   Widget build(BuildContext context) {
     // Window-derived so the circle fits a short phone.
@@ -3319,6 +3442,7 @@ class _CameraCircle extends StatelessWidget {
     // border; the ring is painted over that border, outside the clip, so the
     // arc and the border are the same line.
     final sideLine = cutout ? sides : null;
+    final lineWarning = cutout && _cutoutWarning;
     return SizedBox(
       width: circleSize + 6,
       height: frameHeight + 6,
@@ -3359,11 +3483,13 @@ class _CameraCircle extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    // Full screen the window is a plain hole in the tint: no
+                    // Full screen the window is a hole in the tint with no
                     // hairline inside it and no glow round it (web and React
-                    // Native have neither; user 2026-11-18, "remove it").
+                    // Native have neither; user 2026-11-18, "remove it"). It
+                    // carries the Toden mark, as glass the face is seen
+                    // through (user, 2026-12-02).
                     if (cutout)
-                      const SizedBox.shrink()
+                      const LivenessWindowMark()
                     else if (hasNative)
                       NativeCameraPreview(
                         textureId: nativeTextureId!,
@@ -3398,15 +3524,16 @@ class _CameraCircle extends StatelessWidget {
                       ),
 
 
-                    // Soft green wash over the whole circle when a challenge passes
-                    // (mirrors the web SDK's bg-success/20 flash). Sits behind the
-                    // checkmark badge below.
+                    // A step landed, a head direction included: the same tick
+                    // a document side shows (captured_tick.dart; 2026-12-02).
+                    // It pops in, or fades in for less motion, where the old
+                    // badge snapped. The side turning green is not enough by
+                    // itself to say "done".
                     if (phase == LivenessPhase.challengePassed)
-                      ColoredBox(
-                        color: UiColors.success.withValues(alpha: 0.20),
-                      )
-                          .animate()
-                          .fadeIn(duration: 200.ms, curve: Curves.easeOut),
+                      CapturedTick(
+                        visible: true,
+                        borderRadius: BorderRadius.circular(circleSize / 2),
+                      ),
 
                     // The shutter: a white flash as the still is taken. It used
                     // to sit on `capturing` reading "Got it!", announcing a photo
@@ -3416,39 +3543,16 @@ class _CameraCircle extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.85),
                       ).animate().fadeOut(duration: 600.ms, curve: Curves.easeOut),
 
-                    // Full screen: a line of light runs down the face once the
-                    // photo is taken, so the wait reads as the photo being
-                    // looked at. Skipped when the person asked for less motion.
-                    if (cutout &&
-                        phase == LivenessPhase.complete &&
-                        !MediaQuery.of(context).disableAnimations)
-                      const LivenessScanSweep(),
-
-                    // Animated checkmark badge when challenge passes
-                    if (phase == LivenessPhase.challengePassed)
-                      Center(
-                        child: Container(
-                          width: 72,
-                          height: 72,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: UiColors.success,
-                          ),
-                          child: const UiIcon(
-                            UiIcons.check,
-                            color: Colors.white,
-                            size: 42,
-                          ),
-                        ),
-                      )
-                          .animate()
-                          .scale(
-                            begin: const Offset(0.4, 0.4),
-                            end: const Offset(1.0, 1.0),
-                            duration: 450.ms,
-                            curve: Curves.easeOutBack,
-                          )
-                          .fadeIn(duration: 200.ms, curve: Curves.easeOut),
+                    // Then the tick a document side shows (user, 2026-12-02):
+                    // the selfie is taken, and said so. It replaced a pass of
+                    // light down the window, which looked as if the phone
+                    // were examining the picture.
+                    if (phase == LivenessPhase.complete)
+                      CapturedTick(
+                        visible: true,
+                        announcement: 'Selfie taken',
+                        borderRadius: BorderRadius.circular(circleSize / 2),
+                      ),
                   ],
                 ),
               ),
@@ -3456,34 +3560,41 @@ class _CameraCircle extends StatelessWidget {
           ),
           // Head directions: one part of the line per side, not drawn while
           // the camera loads or on a failure (the web SDK's SideRing).
-          if (sideLine != null)
-            if (phase != LivenessPhase.loading && phase != LivenessPhase.failed)
-              LivenessSideLine(
-                asked: sideLine.asked,
-                done: sideLine.done,
-                run: sideLine.run,
-                // A warning turns the waiting sides red.
-                warning: borderColor == colors.primary200 ? null : borderColor,
-                green: UiColors.success,
-              )
-            else
-              const SizedBox.shrink()
-          else
-          // Only the painter repaints as the ring moves.
-          IgnorePointer(
-            child: CustomPaint(
-              painter: LivenessWindowLinePainter(
-                ring,
-                ringColor,
-                // Full screen, the line is green from its first pixel, and
-                // the painter draws its own track under it, outside the
-                // window.
-                fixed: cutout ? UiColors.success : null,
-                track: cutout ? borderColor : null,
-                segments: cutout ? segments : 1,
-                outside: cutout,
-              ),
-            ),
+          // While the face is still being found the line breathes, as the
+          // document camera's corners do while it looks (2026-12-02): a
+          // still, dark picture still reads as a camera that is looking.
+          LivenessLineBreath(
+            searching: cutout &&
+                phase == LivenessPhase.positioning &&
+                !faceDetected,
+            warning: lineWarning,
+            child: sideLine != null
+                ? (phase != LivenessPhase.loading && phase != LivenessPhase.failed
+                    ? LivenessSideLine(
+                        asked: sideLine.asked,
+                        done: sideLine.done,
+                        run: sideLine.run,
+                        // A warning turns the waiting sides red.
+                        warning: lineWarning ? UiColors.error : null,
+                        green: UiColors.success,
+                      )
+                    : const SizedBox.shrink())
+                // Only the painter repaints as the ring moves.
+                : IgnorePointer(
+                    child: CustomPaint(
+                      painter: LivenessWindowLinePainter(
+                        ring,
+                        ringColor,
+                        // Full screen, the line is green from its first pixel,
+                        // and the painter draws its own track under it,
+                        // outside the window.
+                        fixed: cutout ? UiColors.success : null,
+                        track: cutout ? _cutoutTrack() : null,
+                        segments: cutout ? segments : 1,
+                        outside: cutout,
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),

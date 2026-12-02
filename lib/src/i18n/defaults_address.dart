@@ -4,19 +4,15 @@
 // the texts became customisable.
 
 const Map<String, String> kAddressTextDefaults = {
-  'address.intro.badge': 'Address verification',
   'address.intro.title': 'Let’s confirm your address',
   'address.intro.description':
       'This address will be verified over the coming days. Your part takes a minute; the rest happens on its own.',
-  'address.intro.step1.stage': 'Your part',
   'address.intro.step1.title': 'Pin your address',
   'address.intro.step1.caption': 'Put the pin right on your building. Takes a minute.',
-  'address.intro.step2.stage': 'After that',
   'address.intro.step2.title': 'Quiet check-ins',
   'address.intro.step2.caption': 'Keep location on; your phone confirms it over the coming days.',
   'address.intro.step2.caption.background':
       'Allow location all the time when asked. Your phone then confirms it on its own, even with the app closed.',
-  'address.intro.step3.stage': 'Then',
   'address.intro.step3.title': 'Confirmed',
   'address.intro.step3.caption': 'You’ll be notified. That is it.',
   'address.intro.howItWorks.title': 'How it works',

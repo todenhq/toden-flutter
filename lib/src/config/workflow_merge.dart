@@ -3,6 +3,7 @@ import 'biometric_options.dart';
 import 'business.dart';
 import 'contact_verification.dart';
 import 'verification_config.dart';
+import 'app_country.dart';
 import 'nfc_config.dart';
 import 'address_collection.dart';
 import 'proof_of_address.dart';
@@ -13,6 +14,22 @@ import '../providers/step_resubmit.dart';
 import 'multi_id.dart';
 import 'liveness_attempts.dart' show maxLivenessAttemptsFrom;
 import '../i18n/translate.dart' show parseWorkflowTexts;
+
+/// The config a workflow mount runs: [flow] merged over the consumer's [props]
+/// (flow wins), the KYB [applicant] workflow overlaid, and the app's own
+/// `country` applied last, onto the countries the workflow offers
+/// (config/app_country.dart). One function for both places a workflow config
+/// is installed, the workflow gate and a resumed session's pinned config
+/// (config/pinned_workflow.dart), so the two can never merge differently.
+VerificationConfig workflowConfigFor(
+  VerificationConfig props,
+  WorkflowFlowConfig flow,
+  ApplicantWorkflow? applicant,
+) =>
+    applyAppCountry(
+      overlayApplicantWorkflow(mergeWorkflowIntoConfig(props, flow), applicant),
+      props.country,
+    );
 
 /// Merges a resolved workflow's config over the consumer's [base] config —
 /// **flow wins** on every key it defines; props fill the gaps (so a dev can

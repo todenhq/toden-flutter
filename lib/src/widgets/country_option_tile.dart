@@ -67,7 +67,8 @@ class CountryOptionTile extends StatelessWidget {
             padding: const EdgeInsets.all(UiSpacing.md),
             child: Row(
               children: [
-                UiCountryFlag(country: code, size: 40),
+                // Ringed in the flag's own colour, as the country lists draw it.
+                UiFlagMark(country: code, size: 44),
                 const SizedBox(width: UiSpacing.md),
                 Expanded(
                   child: Text(

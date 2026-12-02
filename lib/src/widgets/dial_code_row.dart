@@ -10,8 +10,9 @@ import 'country_flag.dart';
 // they are the same control in two positions, and the pinned one only differs
 // by carrying a tag and a hairline beneath it. Mirrors the RN DialCodeRow.
 //
-// Drawn as the web sheet draws its options (CountrySummarySelect): a 44px
-// rounded row, a 20px flag, the current answer filled rather than ticked.
+// Drawn as the web sheet draws its options (CountrySummarySelect): a rounded
+// row, the flag ringed in its accent at the bank list's size (UiFlagMark,
+// 2026-12-01), the current answer filled rather than ticked.
 
 class DialCodeRow extends StatelessWidget {
   final String iso;
@@ -49,13 +50,13 @@ class DialCodeRow extends StatelessWidget {
         highlightColor: colors.backgroundSecondary,
         splashColor: Colors.transparent,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                UiCountryFlag(country: iso, size: 20),
-                const SizedBox(width: 10),
+                UiFlagMark(country: iso, size: 44),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Row(
                     children: [

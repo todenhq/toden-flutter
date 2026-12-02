@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import 'icons/icons.dart';
+import 'sheet_parts.dart';
 import '../i18n/text_scope.dart';
 
 // ─── The pieces of a supporting-document card ────────────────────────────────
@@ -9,8 +10,9 @@ import '../i18n/text_scope.dart';
 // Split out of the card itself only for the file-length rule; they are that
 // card's own furniture and nothing else builds them.
 
-/// A count while the document is outstanding, and a state anybody can read
-/// once it is not. One document needs no number, so it wears a document glyph.
+/// The chip intro's round tinted tile (2026-12-02): a document glyph, its
+/// place on a small badge when there are several, and a green check once it
+/// is provided, so the state reads without the number.
 class DocumentMarker extends StatelessWidget {
   const DocumentMarker({
     super.key,
@@ -24,30 +26,11 @@ class DocumentMarker extends StatelessWidget {
   final int total;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
-    return Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: done ? colors.primary : colors.primary100,
-        shape: BoxShape.circle,
-      ),
-      child: done
-          ? UiIcon(UiIcons.check, size: 16, color: colors.onPrimary)
-          : total > 1
-              ? Text(
-                  '$position',
-                  style: text.bodySmall.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                )
-              : UiIcon(UiIcons.fileText, size: 14, color: colors.primary),
-    );
-  }
+  Widget build(BuildContext context) => SheetTile(
+        icon: done ? UiIcons.badgeCheck : UiIcons.fileText,
+        success: done,
+        badge: !done && total > 1 ? SheetNumberBadge(number: position) : null,
+      );
 }
 
 /// Required or optional, in a word as well as a colour.
@@ -94,17 +77,17 @@ class DocumentReads extends StatelessWidget {
       padding: const EdgeInsets.all(UiSpacing.sm + 4),
       decoration: BoxDecoration(
         color: colors.background,
-        borderRadius: BorderRadius.circular(UiRadius.sm),
+        borderRadius: BorderRadius.circular(UiRadius.md),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Sentence case, as the chip intro's labels (2026-12-02).
           Text(
-            context.verificationText('supportingDocuments.card.reads').toUpperCase(),
+            context.verificationText('supportingDocuments.card.reads'),
             style: text.bodySmall.copyWith(
               color: colors.textSecondary,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
             ),
           ),
           const SizedBox(height: UiSpacing.sm),
@@ -115,12 +98,12 @@ class DocumentReads extends StatelessWidget {
               for (final read in reads)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: UiSpacing.sm,
+                    horizontal: UiSpacing.sm + 2,
                     vertical: 4,
                   ),
+                  // Tinted chips (2026-12-02).
                   decoration: BoxDecoration(
-                    color: colors.backgroundSecondary,
-                    border: Border.all(color: colors.border),
+                    color: colors.primary.withValues(alpha: SheetTint.note),
                     borderRadius: BorderRadius.circular(UiRadius.full),
                   ),
                   child: Row(
@@ -128,7 +111,10 @@ class DocumentReads extends StatelessWidget {
                     children: [
                       UiIcon(UiIcons.check, size: 12, color: colors.primary),
                       const SizedBox(width: 4),
-                      Text(read, style: text.bodySmall),
+                      Text(
+                        read,
+                        style: text.bodySmall.copyWith(color: colors.textDark, fontWeight: FontWeight.w500),
+                      ),
                     ],
                   ),
                 ),

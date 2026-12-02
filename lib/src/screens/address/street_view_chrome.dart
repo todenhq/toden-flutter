@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../config/theme.dart';
 import '../../i18n/text_scope.dart';
 
 // ─── The framing chrome over the Street View panorama ────────────────────────
@@ -34,7 +35,8 @@ class StreetViewChrome extends StatelessWidget {
               rect: frame,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  // Never rounder than the workflow's corners (2026-12-02).
+                  borderRadius: BorderRadius.circular(UiRadius.sm),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.95),
                     width: 2,
@@ -79,7 +81,7 @@ class _DimPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final outside = Path()..addRect(Offset.zero & size);
     final hole = Path()
-      ..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(16)));
+      ..addRRect(RRect.fromRectAndRadius(frame, Radius.circular(UiRadius.sm)));
     canvas.drawPath(
       Path.combine(PathOperation.difference, outside, hole),
       Paint()..color = Colors.black.withValues(alpha: 0.45),

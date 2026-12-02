@@ -66,10 +66,14 @@ double myazaSheetRadius(BuildContext context) {
 /// drag surface: it is the one part of the panel that never scrolls, so a
 /// downward swipe on it reaches the sheet instead of the list.
 class _UiSheetHeader extends StatelessWidget {
-  const _UiSheetHeader({this.title, this.description});
+  const _UiSheetHeader({this.title, this.description, this.classic = false});
 
   final String? title;
   final String? description;
+
+  /// The header as it was before the 2026-12-02 redesign: the select and the
+  /// country picker keep their own style (user).
+  final bool classic;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +119,51 @@ class _UiSheetHeader extends StatelessWidget {
       );
     }
 
+    if (!classic) {
+      // Drawn as the chip intro's title is (2026-12-02): the larger heading
+      // and its line in the softer text, with room under them.
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: handle),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 6, 6, UiSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(title, style: text.heading2),
+                        ),
+                        if (description != null) ...[
+                          const SizedBox(height: UiSpacing.xs),
+                          Text(
+                            description!,
+                            style: text.bodyMedium.copyWith(color: colors.textSecondary),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const UiSheetCloseButton(),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    // The header as it was, for the select and the country picker
+    // (user, 2026-12-02).
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -193,6 +242,10 @@ Future<T?> showUiSheet<T>(
   /// edited), and an optional line under it.
   String? title,
   String? description,
+
+  /// Keep the header as it was before the 2026-12-02 redesign: the select
+  /// and the country picker keep their own style (user).
+  bool classicHeader = false,
 }) {
   final theme = Theme.of(context);
   final colors = context.myazaColors;
@@ -256,7 +309,11 @@ Future<T?> showUiSheet<T>(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _UiSheetHeader(title: title, description: description),
+                        _UiSheetHeader(
+                          title: title,
+                          description: description,
+                          classic: classicHeader,
+                        ),
                         Flexible(child: Builder(builder: builder)),
                       ],
                     )
@@ -308,8 +365,14 @@ Future<DateTime?> showUiDatePicker(
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        // The calendar on the chip intro's soft card (2026-12-02).
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
+          padding: const EdgeInsets.all(UiSpacing.sm + 4),
+          decoration: BoxDecoration(
+            color: colors.surfaceSoft,
+            borderRadius: BorderRadius.circular(UiRadius.lg),
+          ),
           child: CalendarDatePicker(
             initialDate: initial,
             firstDate: firstDate,

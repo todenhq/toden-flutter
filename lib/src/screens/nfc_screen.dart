@@ -2,10 +2,11 @@ import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/theme.dart';
-import '../widgets/nfc_read_progress.dart';
+import '../widgets/nfc_read_ring.dart';
 import '../widgets/nfc_read_sheet.dart';
 import '../widgets/nfc_scan_illustration.dart';
 import '../providers/verification_provider.dart';
@@ -185,12 +186,25 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
           dateOfBirth: scan.dateOfBirth,
           dateOfExpiry: scan.dateOfExpiry,
         ),
+        // The iOS sheet names the document in hand (2026-12-02).
+        document: isPassportId(ref.read(kYCNotifierProvider).selectedIdType?.key)
+            ? ChipDocument.passport
+            : ChipDocument.card,
         onStage: _setStage,
         aaChallenge: aaChallenge,
       );
       if (!mounted) return;
-      _closeSheet();
       ref.read(kYCNotifierProvider.notifier).setNfcChipData(data);
+      // The ring closes and the tick shows for a moment (nfc_read_ring.dart)
+      // before the success panel, as a captured document side does
+      // (2026-12-02). A chip read has no shutter, no sound, nothing physical:
+      // the haptic is what makes it land, with the tick. Hardware without one
+      // does nothing.
+      _setStage(NfcReadStage.done);
+      HapticFeedback.mediumImpact();
+      await Future<void>.delayed(kNfcTickHold);
+      if (!mounted) return;
+      _closeSheet();
       // Confirm before moving on: the chip read is invisible (no shutter, no
       // preview), so without this the step just vanishes and the user can't
       // tell whether it worked.
@@ -268,23 +282,14 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
     final scan = _scan;
 
     if (_phase == _Phase.success) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          NfcSuccessPanel(
-            scan: scan,
-            dg1Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg1Base64,
-            dg2Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg2Base64,
-            missingSod:
-                ref.read(kYCNotifierProvider).nfcChipData?.missingSod ?? false,
-            onRetry: _rescan,
-          ),
-          const SizedBox(height: UiSpacing.xl),
-          UiButton(
-            label: context.verificationText('common.continue'),
-            onPressed: () => ref.read(kYCNotifierProvider.notifier).nextStep(),
-          ),
-        ],
+      return NfcSuccessPanel(
+        scan: scan,
+        dg1Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg1Base64,
+        dg2Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg2Base64,
+        missingSod:
+            ref.read(kYCNotifierProvider).nfcChipData?.missingSod ?? false,
+        onContinue: () => ref.read(kYCNotifierProvider.notifier).nextStep(),
+        onRetry: _rescan,
       );
     }
 
@@ -299,43 +304,48 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
           ),
           const SizedBox(height: UiSpacing.md),
           MrzScanView(onScanned: _onScanned),
+        ] else if (_phase == _Phase.reading && nfcRingShowing(_stage)) ...[
+          // Once the chip is found, the ring takes the screen (redesign
+          // 2026-12-02): the illustration has done its job of showing where
+          // to hold the phone.
+          const SizedBox(height: UiSpacing.lg),
+          NfcReadRing(stage: _stage),
         ] else ...[
           const NfcScanIllustration(),
           const SizedBox(height: UiSpacing.lg),
           // The header already says where to hold the document, so the body
-          // says only what is happening. Waiting for the chip is the progress
-          // row's own line (nfc.waiting); the builder preview draws the same.
-          if (_phase != _Phase.reading || _stage != NfcReadStage.waiting) ...[
+          // says only what is happening. The illustration's field is already
+          // moving, so there is no spinner beside the words.
+          if (_phase == _Phase.reading)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                switch (_stage) {
+                  // Android took the tag before our reader started and will
+                  // not hand it over again, so the ONLY thing that recovers
+                  // is a physical lift and replace.
+                  NfcReadStage.repositionNeeded => NfcReadStage.repositionNeeded.detail,
+                  _ => context.verificationText('nfc.waiting'),
+                },
+                style: text.bodyMedium.copyWith(
+                  color: context.myazaColors.textDark,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            )
+          else ...[
             Text(
-              _phase == _Phase.reading
-                  ? switch (_stage) {
-                      // Android took the tag before our reader started and
-                      // will not hand it over again, so the ONLY thing that
-                      // recovers is a physical lift and replace. Without this
-                      // case the screen fell through to "Chip found", the
-                      // opposite of the truth.
-                      NfcReadStage.repositionNeeded =>
-                        'Lift your document away from the phone, then place '
-                            'it back against the top edge.',
-                      // The chip IS connected: the risk now is the user lifting
-                      // the document mid-read, so say that it is working.
-                      _ => 'Chip found. Keep still until this finishes.',
-                    }
-                  : 'We read your document’s details — the chip didn’t open.',
-              style: _phase == _Phase.reading
-                  ? text.bodySmall
-                      .copyWith(color: context.myazaColors.textSecondary)
-                  : text.bodyMedium,
+              'We read your document\u2019s details, but the chip didn\u2019t open.',
+              style: text.bodyMedium,
               textAlign: TextAlign.center,
             ),
-          ],
-          if (scan != null) ...[
-            const SizedBox(height: UiSpacing.md),
-            NfcScannedSummary(scan: scan),
-          ],
-          if (_phase == _Phase.reading) ...[
-            const SizedBox(height: UiSpacing.lg),
-            NfcReadProgress(stage: _stage),
+            // Shown BEFORE a retry, so the wrong document is obvious now
+            // rather than after an opaque unlock failure.
+            if (scan != null) ...[
+              const SizedBox(height: UiSpacing.md),
+              NfcScannedSummary(scan: scan),
+            ],
           ],
         ],
         if (_error != null) ...[

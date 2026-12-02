@@ -5,6 +5,7 @@ import '../i18n/text_scope.dart';
 import '../providers/verification_provider.dart';
 import '../widgets/country_summary_select.dart';
 import '../utils/click_log.dart';
+import '../utils/journey_client.dart' show recordCountryChoice;
 
 // ─── The ID's country, on the ID-type step ────────────────────────────────────
 //
@@ -68,6 +69,9 @@ class _IdCountryFieldState extends ConsumerState<IdCountryField> {
       onPick: (code) {
         if (code != state.selectedCountry) {
           logChoice('country');
+          // The opening guess above is not the applicant's choice, so only
+          // this pick is recorded (StepLog.recordCountryChoice).
+          recordCountryChoice(state.selectedCountry, code);
           ref.read(kYCNotifierProvider.notifier).setCountry(code);
         }
       },

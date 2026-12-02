@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../config/theme.dart';
+import 'fill_remaining.dart';
+import 'sheet_parts.dart';
 import 'ui_button.dart';
 import 'pulse_ring.dart';
 import 'ready_primer_content.dart';
@@ -54,20 +56,32 @@ class ReadyPrimer extends StatelessWidget {
     final heading = own(content.titleKey, content.ownTitleOnly);
     final description = own(content.bodyKey, content.ownBodyOnly);
     final hero = content.hero;
-    // The liveness picture stands on the page by itself: its own window is
-    // its frame, and a tinted box round it would be a frame round a frame. A
-    // glyph keeps the box, which gives it something to sit on, and so does
-    // the document's picture (heroBoxed; user, 2026-11-16).
+    // The pictures stand on the page by themselves: the liveness window and
+    // the document's frame marks are their own frames, and a tinted box round
+    // them would be a frame round a frame (the document's since 2026-12-02).
+    // A glyph keeps the box, which gives it something to sit on.
     final boxed = hero == null || content.heroBoxed;
 
     // TOP-ALIGNED, like the web. The sheet body guarantees the child at least
     // the viewport height, so a Center here parked the whole primer in the
     // middle of the sheet and left a dead band under the step indicator.
-    return SingleChildScrollView(
+    //
+    // The button at the foot, as the step's other screens have it (redesign
+    // 2026-12-02): a FillRemainingColumn gives the gap above it whatever
+    // height the rest leaves, so on a short phone the content scrolls above
+    // it instead. Not Column + Spacer: the pictures carry LayoutBuilders,
+    // which cannot answer the intrinsic sizes that would need.
+    return LayoutBuilder(builder: (context, constraints) {
+      final viewport = constraints.hasBoundedHeight
+          ? constraints.maxHeight - UiSpacing.md * 2
+          : double.infinity;
+      return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: UiSpacing.md),
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: FillViewportScope(
+        height: viewport,
+        child: FillRemainingColumn(
+          flexIndex: 3,
+          minFlexHeight: UiSpacing.lg,
           children: [
             // Hero. Whatever moves here (the ring, or the step's own picture)
             // is the ONLY looping element on the screen; more than one
@@ -130,37 +144,50 @@ class ReadyPrimer extends StatelessWidget {
             ),
             const SizedBox(height: 20), // space-y-5
 
-            // Expectations — same row idiom as the consent screen's
-            // "during this process we will" list.
-            for (final item in content.checklist) ...[
-              Row(
+            // Expectations, as one grouped card (the chip intro's,
+            // background_ask_parts.dart AskReasons; redesign 2026-12-02): a
+            // round tinted tile leading each row, a hairline between rows, the
+            // words at full contrast.
+            if (content.checklist.isEmpty)
+              const SizedBox.shrink()
+            else
+              SheetCard(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(UiRadius.xs),
+                  for (var i = 0; i < content.checklist.length; i++) ...[
+                    if (i > 0) const SheetHairline(),
+                    Semantics(
+                      label: t(content.checklist[i].labelKey, vars: vars),
+                      excludeSemantics: true,
+                      child: Padding(
+                        padding: const EdgeInsets.all(UiSpacing.md),
+                        child: Row(
+                          children: [
+                            SheetTile(icon: content.checklist[i].icon),
+                            const SizedBox(width: UiSpacing.md),
+                            Expanded(
+                              child: Text(
+                                t(content.checklist[i].labelKey, vars: vars),
+                                style: text.bodyMedium.copyWith(color: colors.textDark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    child: UiIcon(item.icon, size: 18, color: colors.primary),
-                  ),
-                  const SizedBox(width: 12), // gap-3
-                  Expanded(
-                    child: Text(t(item.labelKey, vars: vars),
-                        style: text.bodyMedium),
-                  ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 12), // space-y-3
-            ],
 
-            const SizedBox(height: 8),
+            // The gap above the button: whatever the rest leaves.
+            const SizedBox.shrink(),
             // One primary action. UiButton already clears the 44pt minimum.
             UiButton(
                 label: buttonLabel ?? t('primer.readyButton'),
                 onPressed: onReady),
           ],
         ),
-    ).animate().fadeIn(duration: 250.ms);
+      ),
+    );
+    }).animate().fadeIn(duration: 250.ms);
   }
 }

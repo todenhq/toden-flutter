@@ -10,10 +10,14 @@
 /// rule changes here it changes in sdk-react, sdk-react-native,
 /// kyc-core/src/lib/multi-id.ts and the dashboard's required-ids-model.ts in
 /// the same commit.
+///
+/// A country can opt out: its entry's `multiId: false` makes the run an
+/// ordinary single-ID one there (absent or true follows the workflow block).
 library;
 
 import '../services/nfc_reader.dart';
 import 'document_capture_preview.dart';
+import 'verification_config.dart' show WorkflowCountryOption;
 
 /// The workflow's multi-ID POLICY.
 class MultiIdConfig {
@@ -43,6 +47,24 @@ class MultiIdConfig {
     return MultiIdConfig(count: count, minPassed: minPassed);
   }
 }
+
+/// The [country] entry of a multi-region flow, or null when the flow lists no
+/// countries or not this one.
+WorkflowCountryOption? multiIdCountryEntry(
+  List<WorkflowCountryOption>? countries,
+  String country,
+) {
+  for (final entry in countries ?? const <WorkflowCountryOption>[]) {
+    if (entry.country.toUpperCase() == country.toUpperCase()) return entry;
+  }
+  return null;
+}
+
+/// The [country] entry switched multi-ID off: the run there is an ordinary
+/// single-ID one and its submission carries no idChecks. A flow without a
+/// countries list is governed by its multiId block alone.
+bool multiIdSwitchedOff(List<WorkflowCountryOption>? countries, String country) =>
+    multiIdCountryEntry(countries, country)?.multiId == false;
 
 /// One committed check: the ID, its number, and its uploaded documents.
 ///

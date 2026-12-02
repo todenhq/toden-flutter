@@ -179,3 +179,40 @@ MrzScan? parseMrz(String text, {DateTime? now}) {
   }
   return null;
 }
+
+/// The scan the chip step reads, built from an access key someone else read
+/// off the zone (the server's capture check): [dateOfBirth] and [dateOfExpiry]
+/// as YYMMDD, [documentNumber] without fillers. The centuries are inferred as
+/// [parseMrz] infers them; the chip key uses only YYMMDD, so they never change
+/// what unlocks it. Null when a date is not a real calendar date. No names: the
+/// key does not carry them, and the chip's own DG1 is shown after the read.
+MrzScan? mrzScanFromAccessKey({
+  required String format,
+  required String documentNumber,
+  required String dateOfBirth,
+  required String dateOfExpiry,
+  DateTime? now,
+}) {
+  final at = now ?? DateTime.now();
+  if (!RegExp(r'^[0-9]{6}$').hasMatch(dateOfBirth) ||
+      !RegExp(r'^[0-9]{6}$').hasMatch(dateOfExpiry) ||
+      documentNumber.isEmpty) {
+    return null;
+  }
+  final birth = _mrzDate(dateOfBirth, expiry: false, now: at);
+  final expires = _mrzDate(dateOfExpiry, expiry: true, now: at);
+  if (birth == null || expires == null) return null;
+  // DateTime rolls 31 February over into March, which would change the key.
+  bool sameDay(DateTime d, String yymmdd) =>
+      d.month == int.parse(yymmdd.substring(2, 4)) &&
+      d.day == int.parse(yymmdd.substring(4, 6));
+  if (!sameDay(birth, dateOfBirth) || !sameDay(expires, dateOfExpiry)) {
+    return null;
+  }
+  return MrzScan(
+    format: format,
+    documentNumber: documentNumber,
+    dateOfBirth: birth,
+    dateOfExpiry: expires,
+  );
+}

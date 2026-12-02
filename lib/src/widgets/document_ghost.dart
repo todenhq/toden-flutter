@@ -38,8 +38,9 @@ const Duration kGhostTurn = Duration(milliseconds: 800);
 const Duration kTurnOverHold = Duration(seconds: 5);
 
 /// When it starts to leave if nothing is framed: long enough to read it, find
-/// the document and bring it up to the camera.
-const Duration kDocumentGhostDuration = Duration(seconds: 5);
+/// the document and bring it up to the camera. Shorter since 2026-12-02, so it
+/// is out of the way sooner.
+const Duration kDocumentGhostDuration = Duration(milliseconds: 3500);
 
 /// A document in frame brings that forward, but never before it has been read.
 const Duration kDocumentGhostMinimum = Duration(seconds: 2);
@@ -49,8 +50,9 @@ const Duration kDocumentGhostMinimum = Duration(seconds: 2);
 const Duration kDocumentGhostFade = Duration(milliseconds: 1600);
 
 /// See-through, so the sample guides the person without hiding the camera: they
-/// have to see their own document arrive behind it.
-const double kDocumentGhostOpacity = 0.6;
+/// have to see their own document arrive behind it. Lighter since 2026-12-02:
+/// at 0.6 it washed the window milky over the person's own document.
+const double kDocumentGhostOpacity = 0.38;
 
 const Duration _fadeIn = Duration(milliseconds: 300);
 

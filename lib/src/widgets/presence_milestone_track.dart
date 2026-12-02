@@ -69,12 +69,14 @@ class PresenceMilestoneTrack extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Sentence case since 2026-12-02: the capitals
+                          // shouted over the title they introduce.
                           Text(
-                            milestones[i].stage.toUpperCase(),
+                            milestones[i].stage,
                             style: text.bodySmall.copyWith(
-                              fontSize: 10,
+                              fontSize: 12,
+                              height: 16 / 12,
                               fontWeight: FontWeight.w600,
-                              letterSpacing: 0.8,
                               color: milestones[i].active
                                   ? colors.primary
                                   : colors.textSecondary,

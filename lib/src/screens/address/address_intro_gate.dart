@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/background_ask_parts.dart';
 import '../../widgets/ui_button.dart';
-import '../../widgets/presence_milestone_track.dart';
-import '../../widgets/presence_milestones.dart';
 import 'address_intro_disclosures.dart';
 import '../../widgets/icons/icons.dart';
 import '../../i18n/text_scope.dart';
@@ -17,10 +16,12 @@ import '../../i18n/translate.dart' show TextFn;
 // mount work still runs behind it, so the GPS is warm by the time "Continue" is
 // tapped and the pin lands with no hesitation.
 //
-// Drawn in the SUCCESS CARD's language (the eyebrow badge, the milestone
-// track, the header band) so the promise made here and the "address check
-// active" card at the end read as two frames of one story. Mirrors the web and
-// RN SDKs' AddressIntroGate — keep the copy in lockstep.
+// Laid out as the chip intro is (nfc_intro_view.dart; user, 2026-12-02): the
+// hero (the address-check mark) in its soft rings, a title, the three steps
+// as one grouped card wearing their numbers, then the disclosures and the
+// button, coming in one after another. The eyebrow pill and the stage labels
+// above each step are gone; the hero and the order say it. Mirrors the web
+// and RN SDKs' AddressIntroGate — keep the copy in lockstep.
 
 // The second milestone's caption depends on which tier the org runs. With
 // background geofencing on, the "allow all the time" prompt is coming, and it
@@ -38,63 +39,72 @@ class AddressIntroGate extends StatelessWidget {
     this.background = false,
   });
 
-  List<PresenceMilestone> _milestones(TextFn t) => [
-        PresenceMilestone(
-          icon: UiIcons.mapPinHouse,
-          stage: t('address.intro.step1.stage'),
-          title: t('address.intro.step1.title'),
-          caption: t('address.intro.step1.caption'),
-          active: true,
+  List<AskReason> _steps(TextFn t) => [
+        AskReason(UiIcons.mapPinHouse, t('address.intro.step1.title'), t('address.intro.step1.caption')),
+        AskReason(
+          UiIcons.radar,
+          t('address.intro.step2.title'),
+          t(background ? 'address.intro.step2.caption.background' : 'address.intro.step2.caption'),
         ),
-        PresenceMilestone(
-          icon: UiIcons.radar,
-          stage: t('address.intro.step2.stage'),
-          title: t('address.intro.step2.title'),
-          caption: t(background
-              ? 'address.intro.step2.caption.background'
-              : 'address.intro.step2.caption'),
-        ),
-        PresenceMilestone(
-          icon: UiIcons.bellRing,
-          stage: t('address.intro.step3.stage'),
-          title: t('address.intro.step3.title'),
-          caption: t('address.intro.step3.caption'),
-        ),
+        AskReason(UiIcons.bellRing, t('address.intro.step3.title'), t('address.intro.step3.caption')),
       ];
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
+    final text = context.myazaText;
     final t = context.verificationText;
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // Each part fades and lifts in after the one before (the chip intro's
+    // entrance); all at rest when the platform asks for less motion.
+    Widget stagger(Widget child, int delayMs) => still
+        ? child
+        : child
+            .animate(delay: delayMs.ms)
+            .fadeIn(duration: 300.ms)
+            .moveY(begin: 8, end: 0, duration: 300.ms, curve: Curves.easeOut);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: UiSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PresenceCard(
-            header: PresenceHeaderBand(
-              badge: PresenceBadge(
-                leading: UiIcon(UiIcons.mapPinCheck,
-                    size: 12, color: colors.primary),
-                label: t('address.intro.badge'),
-              ),
-              title: t('address.intro.title'),
-              body: t('address.intro.description'),
-            ),
-            track: PresenceMilestoneTrack(
-              milestones: _milestones(t),
-              numbered: true,
-            ),
+          const SizedBox(height: UiSpacing.md),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: stagger(const AskHero(icon: UiIcons.mapPinCheck), 0),
           ),
           const SizedBox(height: UiSpacing.md),
-          AddressIntroDisclosures(background: background),
-          const SizedBox(height: UiSpacing.md),
-          UiButton(
-            label: t('address.intro.start'),
-            onPressed: onAcknowledge,
+          stagger(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: Text(t('address.intro.title'), style: text.heading2)),
+                const SizedBox(height: UiSpacing.xs),
+                Text(
+                  t('address.intro.description'),
+                  style: text.bodyMedium.copyWith(color: colors.textSecondary),
+                ),
+              ],
+            ),
+            120,
+          ),
+          const SizedBox(height: UiSpacing.lg),
+          stagger(AskReasons(reasons: _steps(t), numbered: true), 240),
+          const SizedBox(height: UiSpacing.lg),
+          stagger(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AddressIntroDisclosures(background: background),
+                const SizedBox(height: UiSpacing.lg),
+                UiButton(label: t('address.intro.start'), onPressed: onAcknowledge),
+              ],
+            ),
+            360,
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 250.ms);
+    );
   }
 }

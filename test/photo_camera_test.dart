@@ -129,11 +129,11 @@ void main() {
       expect(find.text(PhotoCopy.fitDocument), findsOneWidget);
       final hint = tester.getRect(find.byKey(kDocumentHintKey));
       expect(hint.top, immersiveHintTop(59));
+      // A plain instruction stands on its words alone (2026-12-02).
       expect(
           find.descendant(
-              of: find.byKey(kDocumentHintKey),
-              matching: findUiIcon(UiIcons.scanLine)),
-          findsOneWidget);
+              of: find.byKey(kDocumentHintKey), matching: find.byType(UiIcon)),
+          findsNothing);
     });
 
     testWidgets('a blank instruction draws no pill', (tester) async {
@@ -443,7 +443,7 @@ void main() {
   });
 
   group('the scan is unchanged', () {
-    testWidgets('side badge, no X, the scan-line shutter held by its gate',
+    testWidgets('the side in the pill, no X, the scan-line shutter held by its gate',
         (tester) async {
       _phone(tester);
       final handle = tester.ensureSemantics();

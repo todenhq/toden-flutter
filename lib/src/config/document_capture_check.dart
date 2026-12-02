@@ -1,4 +1,5 @@
 import '../services/api_service.dart' show DocumentCaptureCheckResult;
+import '../services/mrz_parser.dart' show MrzScan, mrzScanFromAccessKey;
 
 // ─── Document capture check ───────────────────────────────────────────────────
 //
@@ -28,6 +29,11 @@ import '../services/api_service.dart' show DocumentCaptureCheckResult;
 const String kCaptureCheckTitle = 'Check your photos';
 const String kCaptureCheckContinueAnyway = 'Continue anyway';
 const String kCaptureCheckChangeCountry = 'Change country';
+
+/// The country picker, on a document from another country. Replaced
+/// [kCaptureCheckChangeCountry] on the card (2026-12-01), as in the web and
+/// React Native SDKs; that constant stays for callers.
+const String kCaptureCheckChooseCountry = 'Choose another country';
 
 /// What the server found wrong on a side: a document issued in another
 /// country than the one picked, or something it could not find.
@@ -127,3 +133,115 @@ String captureProblemMessage(CaptureProblemKind kind, {String country = ''}) =>
 /// than taking them, so it says "Replace", as the review thumbnails do.
 String captureRetakeLabel(String side, {required bool uploadOnly}) =>
     '${uploadOnly ? 'Replace' : 'Retake'} ${side == 'back' ? 'back' : 'front'}';
+
+/// The country the document names (ISO alpha-2), from the first answer that
+/// said the document is from another country and named one. Null from an
+/// older server, or when no answer named one.
+String? detectedIssuingCountry(List<DocumentCaptureCheckResult?> results) {
+  for (final r in results) {
+    if (r != null && r.country == false && r.issuingCountry != null) {
+      return r.issuingCountry;
+    }
+  }
+  return null;
+}
+
+/// The chip's access key the check read off the zone (Core 2026-12-01), as
+/// the scan the chip step reads: from the first answer that carried a usable
+/// one, usually the front's. Null from an older server, or when none did. A
+/// [passport] reads as a TD3 zone, any other ID as TD1.
+MrzScan? chipAccessScan(
+  List<DocumentCaptureCheckResult?> results, {
+  required bool passport,
+  DateTime? now,
+}) =>
+    chipAccessRead(results, passport: passport, now: now)?.scan;
+
+/// [chipAccessScan] with the side of the answer it came from (`front` /
+/// `back`, or whatever an older server sent), so a retake of the other side
+/// keeps it.
+({MrzScan scan, String side})? chipAccessRead(
+  List<DocumentCaptureCheckResult?> results, {
+  required bool passport,
+  DateTime? now,
+}) {
+  for (final r in results) {
+    final access = r?.chipAccess;
+    if (r == null || access == null) continue;
+    final scan = mrzScanFromAccessKey(
+      format: passport ? 'TD3' : 'TD1',
+      documentNumber: access.documentNumber,
+      dateOfBirth: access.dateOfBirth,
+      dateOfExpiry: access.dateOfExpiry,
+      now: now,
+    );
+    if (scan != null) return (scan: scan, side: r.side);
+  }
+  return null;
+}
+
+// ─── A document from another country: the card's words ───────────────────────
+//
+// Names the country the document is from when Core said (2026-12-01), so the
+// applicant reads what happened rather than a rule, and is offered the one
+// tap that fixes it. Country arguments are names (countryLabel), not codes.
+
+/// How the card names the document: "passport", "driver's licence", or "ID".
+String captureDocumentNoun(String? idTypeKey) => switch (idTypeKey) {
+      'passport' => 'passport',
+      'drivers-license' => "driver's licence",
+      _ => 'ID',
+    };
+
+/// The card's title: the country the document is from, else the one it is not.
+String wrongCountryTitle({
+  required String doc,
+  required String picked,
+  String? detected,
+}) =>
+    detected == null
+        ? "This document isn't from $picked"
+        : 'This $doc is from $detected';
+
+/// The line under the title.
+String wrongCountrySubtitle(String picked) => 'You chose $picked.';
+
+/// What to do about it. [canSwitch]: "Switch to {detected}" is offered.
+/// [canChangeCountry]: the flow lets the applicant pick another country.
+String wrongCountryBody({
+  required String doc,
+  required String picked,
+  String? detected,
+  required bool canSwitch,
+  required bool canChangeCountry,
+}) {
+  if (detected != null && canSwitch) {
+    return 'Switch to $detected to continue with this $doc.';
+  }
+  if (detected != null && canChangeCountry) {
+    return "$detected isn't offered in this verification. "
+        'Use a document issued in $picked.';
+  }
+  if (canChangeCountry) {
+    return 'Use a document issued in $picked, or choose another country.';
+  }
+  return 'Use a document issued in $picked.';
+}
+
+/// The one-tap switch.
+String captureSwitchCountryLabel(String detected) => 'Switch to $detected';
+
+/// The comparison's caption over the picked country.
+const String kCaptureCheckYouChose = 'You chose';
+
+/// The comparison's caption over the country the document names.
+String captureYourDocumentCaption(String doc) => 'Your $doc';
+
+/// The reminder's button, left on the review when the sheet is put away.
+const String kCaptureCheckSeeOptions = 'See options';
+
+/// The retake, for a document from another country: a different document.
+/// Short enough for a 320pt phone; the button's flag says which country.
+String captureOtherDocumentLabel({required bool uploadOnly}) =>
+    '${uploadOnly ? 'Upload' : 'Scan'} another document';
+

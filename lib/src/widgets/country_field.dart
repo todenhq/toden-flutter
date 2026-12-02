@@ -64,9 +64,11 @@ class CountryField extends StatelessWidget {
           if (picked != null) onChanged(picked);
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(
+          // The 32px flag mark takes the height the text line and padding do
+          // without it, so the field keeps its height either way.
+          padding: EdgeInsets.symmetric(
             horizontal: UiSpacing.md,
-            vertical: UiSpacing.md,
+            vertical: hasValue ? 10 : UiSpacing.md,
           ),
           decoration: BoxDecoration(
             color: colors.background,
@@ -76,7 +78,7 @@ class CountryField extends StatelessWidget {
           child: Row(
             children: [
               if (hasValue) ...[
-                UiCountryFlag(country: country, size: 20),
+                UiFlagMark(country: country, size: 32),
                 const SizedBox(width: UiSpacing.sm),
               ],
               Expanded(

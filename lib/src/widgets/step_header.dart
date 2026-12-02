@@ -59,7 +59,8 @@ class StepHeader extends StatelessWidget {
                   ),
                   if (country != null) ...[
                     const SizedBox(width: UiSpacing.sm),
-                    UiCountryFlag(country: country, size: 20),
+                    // Ringed in the flag's own colour, as the country lists draw it.
+                    UiFlagMark(country: country, size: 28),
                   ],
                 ],
               ),

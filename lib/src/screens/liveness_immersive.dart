@@ -5,7 +5,7 @@
 //   liveness_immersive_controls.dart  back and close
 //   liveness_frosted.dart             surfaces for words over the camera
 //   liveness_instruction_pill.dart    the instruction, announced and marked
-//   liveness_window_effects.dart      the window's glow and the scan
+//   liveness_window_effects.dart      the window's glow and the hold after the photo
 //   liveness_blur_scope.dart          whether this phone can afford the blur
 //   liveness_own_theme.dart           the flow's own colours for the review
 export 'liveness_blur_scope.dart';

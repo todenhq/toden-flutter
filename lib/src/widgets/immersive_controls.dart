@@ -28,9 +28,11 @@ const kDocumentTorchKey = ValueKey('kyc.document.torch');
 const kDocumentUploadKey = ValueKey('kyc.document.upload');
 const kDocumentTopBarKey = ValueKey('kyc.document.topBar');
 const kDocumentBackKey = ValueKey('kyc.document.back');
+/// The side's words in the document pill ("· Front"). Named for the badge it
+/// replaced on 2026-12-02, so callers and tests keep finding the side.
 const kDocumentSideBadgeKey = ValueKey('kyc.document.sideBadge');
 
-/// Photo mode's close button, drawn where the scan draws its side badge.
+/// Photo mode's close button, at the right of the top bar.
 const kImmersiveCloseKey = ValueKey('kyc.camera.close');
 
 // Short captions under the side buttons. Hard-coded beside the other fixed
@@ -95,23 +97,25 @@ BoxDecoration _glass({Color color = ImmersiveGlass.fill}) => BoxDecoration(
 
 enum _TopBarSlot { back, pill, right }
 
-/// Back, document and side on one row. The document pill is centred on the
-/// screen and is the item that gives way on a narrow phone: it may use the
-/// width left between the two sides (the wider of them, mirrored, so it stays
-/// centred), and truncates its label past that. The React Native SDK's TopBar.
+/// Back and the document pill on one row; the pill names the side too, so
+/// both sides of the bar are one 44 button wide (2026-12-02: the side had a
+/// badge of its own). The document pill is centred on the screen and is the
+/// item that gives way on a narrow phone: it may use the width left between
+/// the two sides (mirrored, so it stays centred), and truncates its label past
+/// that. The React Native SDK's TopBar.
 ///
-/// In photo mode there is no side to name: [isBack] is null, and [onClose]
-/// puts the close button where the side badge goes. With neither, the right
-/// of the row is empty.
+/// In photo mode, and for a one-sided document, there is no side to name:
+/// [isBack] is null. [onClose] puts photo mode's close button at the right.
 class ImmersiveTopBar extends StatelessWidget {
   final VoidCallback? onBack;
   final String? country;
   final String documentLabel;
 
-  /// The scan's side badge: front (false) or back (true). Null leaves it out.
+  /// The side named in the pill: front (false) or back (true). Null leaves it
+  /// out.
   final bool? isBack;
 
-  /// Photo mode: close the whole flow. Drawn in place of the side badge.
+  /// Photo mode: close the whole flow, at the right of the bar.
   final VoidCallback? onClose;
 
   const ImmersiveTopBar({
@@ -125,9 +129,7 @@ class ImmersiveTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget? right = onClose != null
-        ? _CloseButton(onTap: onClose!)
-        : (isBack == null ? null : _SideBadge(isBack: isBack!));
+    final Widget? right = onClose != null ? _CloseButton(onTap: onClose!) : null;
     return CustomMultiChildLayout(
       delegate: _TopBarLayout(),
       children: [
@@ -136,7 +138,12 @@ class ImmersiveTopBar extends StatelessWidget {
         if (documentLabel.isNotEmpty)
           LayoutId(
             id: _TopBarSlot.pill,
-            child: DocumentInfoPill(label: documentLabel, country: country),
+            child: DocumentInfoPill(
+              label: documentLabel,
+              country: country,
+              isBack: onClose != null ? null : isBack,
+              sideKey: kDocumentSideBadgeKey,
+            ),
           ),
         if (right != null) LayoutId(id: _TopBarSlot.right, child: right),
       ],
@@ -243,52 +250,11 @@ class _CloseButton extends StatelessWidget {
       );
 }
 
-/// "FRONT" / "BACK": which face of the document is expected right now.
-class _SideBadge extends StatelessWidget {
-  final bool isBack;
-
-  const _SideBadge({required this.isBack});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: isBack ? 'Back of the document' : 'Front of the document',
-      excludeSemantics: true,
-      child: Container(
-        key: kDocumentSideBadgeKey,
-        height: kImmersiveTopBarHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: _glass(),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: primaryOnDark(context.myazaColors.primary),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              isBack ? 'BACK' : 'FRONT',
-              style: const TextStyle(
-                color: ImmersiveGlass.text,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// An instruction on the glass. The icon's colour carries the state, so the
-/// words stay white and legible over any scene.
+/// An instruction on the glass. The words always say what to do, white and
+/// legible over any scene; colour is never the only signal. The icon shows
+/// only where it adds meaning (2026-12-02): a warning (amber) when the person
+/// must fix something, a tick once the document is held. A plain instruction
+/// stands on its words alone.
 class ImmersiveHintPill extends StatelessWidget {
   final String text;
   final ImmersiveHintTone tone;
@@ -299,21 +265,19 @@ class ImmersiveHintPill extends StatelessWidget {
     required this.tone,
   });
 
-  static const Map<ImmersiveHintTone, UiIconData> _icons = {
-    ImmersiveHintTone.neutral: UiIcons.scanLine,
-    ImmersiveHintTone.action: UiIcons.info,
+  static const Map<ImmersiveHintTone, UiIconData?> _icons = {
+    ImmersiveHintTone.neutral: null,
+    ImmersiveHintTone.action: null,
     ImmersiveHintTone.ready: UiIcons.circleCheck,
     ImmersiveHintTone.warning: UiIcons.circleAlert,
   };
 
   @override
   Widget build(BuildContext context) {
-    final toneColour = switch (tone) {
-      ImmersiveHintTone.ready => UiColors.success,
-      ImmersiveHintTone.warning => UiColors.warning,
-      ImmersiveHintTone.action => primaryOnDark(context.myazaColors.primary),
-      ImmersiveHintTone.neutral => const Color.fromRGBO(255, 255, 255, 0.7),
-    };
+    // Amber for a warning (the words say what is wrong too); white otherwise.
+    final toneColour =
+        tone == ImmersiveHintTone.warning ? UiColors.warning : ImmersiveGlass.text;
+    final icon = _icons[tone];
     // A polite live region: a new instruction is read out as it arrives.
     return Semantics(
       container: true,
@@ -327,8 +291,10 @@ class ImmersiveHintPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            UiIcon(_icons[tone]!, size: 16, color: toneColour),
-            const SizedBox(width: 8),
+            if (icon != null) ...[
+              UiIcon(icon, size: 16, color: toneColour),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: Text(
                 text,
@@ -377,6 +343,10 @@ class ImmersiveBottomRow extends StatelessWidget {
   final double progress;
   final String? disabledReason;
 
+  /// The dwell round the shutter. Off where the guide draws it round the
+  /// frame (the document scan, since 2026-12-02).
+  final bool showProgress;
+
   /// The shutter's glyph: the scan line for a scan, a camera for a photo.
   final UiIconData shutterIcon;
 
@@ -394,6 +364,7 @@ class ImmersiveBottomRow extends StatelessWidget {
     this.busy = false,
     this.progress = 0,
     this.disabledReason,
+    this.showProgress = true,
     this.shutterIcon = UiIcons.scanLine,
     this.torchOn = false,
     this.onToggleTorch,
@@ -418,7 +389,7 @@ class ImmersiveBottomRow extends StatelessWidget {
           key: kDocumentShutterKey,
           onCapture: onCapture,
           busy: busy,
-          progress: progress,
+          progress: showProgress ? progress : 0,
           disabledReason: disabledReason,
           icon: shutterIcon,
         )),
@@ -552,7 +523,14 @@ class _SideButton extends StatelessWidget {
   }
 }
 
-/// The shutter: a white ring around the brand disc, the dwell drawn around it.
+/// The glyph on the white shutter: a deep grey, quiet but clear (well over
+/// 4.5:1 on white).
+const Color kShutterGlyph = Color.fromRGBO(12, 14, 22, 0.72);
+
+/// The camera's own shutter (redesign 2026-12-02): a white ring and a disc
+/// that shrinks a little under the finger. Ready, the disc is solid white;
+/// held back (corners not yet in the frame), it is hollow glass, so "not yet"
+/// reads as a shape, not a grey blob, and its label says why.
 class _ShutterButton extends StatelessWidget {
   final VoidCallback? onCapture;
   final bool busy;
@@ -573,9 +551,8 @@ class _ShutterButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final enabled = onCapture != null && !busy;
-    // Grey while the camera, or the corner gate, is holding it; the brand
-    // colour while busy too, under the spinner, as the React Native SDK.
-    final ready = onCapture != null || busy;
+    final ready = onCapture != null;
+    final solid = busy || ready;
     final reason = enabled ? null : disabledReason;
     const ring = kImmersiveShutterSize + 8;
     return Semantics(
@@ -590,8 +567,8 @@ class _ShutterButton extends StatelessWidget {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            // The dwell, drawn around the shutter: someone holding steady can
-            // see it working instead of wondering whether to press.
+            // The dwell, drawn around the shutter where the guide does not
+            // draw it round the frame (photo mode has none either way).
             if (progress > 0 && progress < 1)
               Positioned(
                 top: -4,
@@ -608,7 +585,7 @@ class _ShutterButton extends StatelessWidget {
             _Pressable(
               onTap: enabled ? onCapture : null,
               builder: (pressed) => Opacity(
-                opacity: busy ? 0.6 : (pressed ? 0.85 : 1),
+                opacity: busy ? 0.8 : 1,
                 child: Container(
                   width: kImmersiveShutterSize,
                   height: kImmersiveShutterSize,
@@ -617,21 +594,25 @@ class _ShutterButton extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 4),
                   ),
-                  child: Container(
-                    width: 62,
-                    height: 62,
+                  child: AnimatedContainer(
+                    key: kDocumentShutterDiscKey,
+                    duration: const Duration(milliseconds: 90),
+                    width: pressed ? 58 : 64,
+                    height: pressed ? 58 : 64,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: ready ? colors.primary : colors.gray400,
+                      color: solid ? Colors.white : ImmersiveGlass.fill,
                     ),
                     child: busy
                         ? const SizedBox.square(
                             dimension: kViewfinderSpinnerSize,
                             child:
-                                UiSpinner(color: Colors.white, strokeWidth: 2),
+                                UiSpinner(color: kShutterGlyph, strokeWidth: 2),
                           )
-                        : UiIcon(icon, size: 26, color: Colors.white),
+                        : UiIcon(icon,
+                            size: 24,
+                            color: solid ? kShutterGlyph : ImmersiveGlass.caption),
                   ),
                 ),
               ),
@@ -642,6 +623,9 @@ class _ShutterButton extends StatelessWidget {
     );
   }
 }
+
+/// The shutter's disc, so a test can read whether it is solid or glass.
+const kDocumentShutterDiscKey = ValueKey('kyc.document.shutterDisc');
 
 /// The dwell arc: radius 40, 3 wide, from 12 o'clock clockwise.
 class _DwellRingPainter extends CustomPainter {

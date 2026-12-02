@@ -29,6 +29,9 @@ class ContactDestinationField extends StatelessWidget {
   final ValueChanged<String> onEmailChanged;
   final void Function(String e164, bool isValid) onPhoneChanged;
 
+  /// The number the phone field opens on (E.164), e.g. the one the organisation passed.
+  final String? phoneValue;
+
   const ContactDestinationField({
     super.key,
     required this.isPhone,
@@ -37,6 +40,7 @@ class ContactDestinationField extends StatelessWidget {
     required this.enabled,
     required this.onEmailChanged,
     required this.onPhoneChanged,
+    this.phoneValue,
     this.geoCountry,
     this.dialCountries = const [],
   });
@@ -59,6 +63,7 @@ class ContactDestinationField extends StatelessWidget {
         const SizedBox(height: UiSpacing.xs),
         if (isPhone)
           PhoneNumberInput(
+            value: phoneValue,
             defaultCountry: defaultCountry,
             geoCountry: geoCountry,
             countries: dialCountries,

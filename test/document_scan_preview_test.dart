@@ -87,19 +87,37 @@ void main() {
     });
   });
 
+  // The camera's hold line, drawn round the sample as it is read (2026-12-02).
+  test('runs the hold line round the document as it is read, closed while the tick shows',
+      () {
+    double at(double t) => kScanComingIn + t;
+    expect(documentScanFrameAt(at(0), twoSided: false).trace, 0);
+    expect(documentScanFrameAt(at(0.8), twoSided: false).trace, closeTo(0.5, 1e-9));
+    expect(documentScanFrameAt(at(0.8), twoSided: false).traceOpacity, 1);
+    expect(documentScanFrameAt(at(2), twoSided: false).trace, 1);
+    expect(documentScanFrameAt(at(2), twoSided: false).traceOpacity, 1);
+    expect(documentScanFrameAt(at(2.5), twoSided: false).traceOpacity, 0);
+    // Gone while a two-sided document turns, round again on its back.
+    expect(documentScanFrameAt(at(3), twoSided: true).traceOpacity, 0);
+    expect(documentScanFrameAt(at(4), twoSided: true).traceOpacity, 1);
+    // Nothing while it comes in.
+    expect(documentScanFrameAt(0.2, twoSided: false).traceOpacity, 0);
+  });
+
   testWidgets(
       'takes the room it has, within its bounds, with room for the marks',
       (tester) async {
     for (final (room, doc) in [
-      (300.0, 260.0),
-      (250.0, 210.0),
+      (300.0, 248.0),
+      (250.0, 198.0),
       (600.0, 340.0)
     ]) {
       await tester.pumpWidget(_host(room, still: true));
       final box =
           tester.getSize(find.byKey(const ValueKey('document-scan-frame')));
-      expect(box.width, doc + 40, reason: 'room $room');
-      expect(box.height, (doc / 1.586).roundToDouble() + 44,
+      // The marks and the hold line clear of it (26 and 28 since 2026-12-02).
+      expect(box.width, doc + 52, reason: 'room $room');
+      expect(box.height, (doc / 1.586).roundToDouble() + 56,
           reason: 'room $room');
     }
     expect(

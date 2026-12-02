@@ -10,6 +10,7 @@ import '../../i18n/text_scope.dart';
 import '../../providers/verification_provider.dart';
 import '../../widgets/check_card.dart' show UiCheckBox;
 import '../../widgets/icons/icons.dart';
+import '../../widgets/sheet_parts.dart';
 import '../../widgets/themed_sheet.dart';
 import '../../widgets/ui_button.dart';
 import 'address_book_parts.dart';
@@ -56,19 +57,21 @@ class _SaveAddressSheetState extends ConsumerState<SaveAddressSheet> {
     final t = context.verificationText;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(UiSpacing.lg, UiSpacing.xs, UiSpacing.lg, UiSpacing.lg),
+      padding: kSheetBodyPadding,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         AddressBookSheetHeading(
           icon: UiIcons.bookUser,
           title: t('address.book.save.title'),
           description: t('address.book.save.description'),
         ),
-        const SizedBox(height: UiSpacing.md),
+        const SizedBox(height: UiSpacing.lg),
+        // The address on the chip intro's soft card, its pin in a round
+        // tinted tile (2026-12-02).
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(UiSpacing.md),
           decoration: BoxDecoration(
-            border: Border.all(color: colors.border),
-            borderRadius: BorderRadius.circular(UiRadius.md),
+            color: colors.surfaceSoft,
+            borderRadius: BorderRadius.circular(UiRadius.lg),
           ),
           child: Row(children: [
             if (preview.isNotEmpty)
@@ -79,17 +82,17 @@ class _SaveAddressSheetState extends ConsumerState<SaveAddressSheet> {
                     height: 44,
                     fit: BoxFit.cover,
                     semanticLabel: t('address.book.save.photo'),
-                    errorBuilder: (_, __, ___) => UiIcon(UiIcons.mapPin, size: 20, color: colors.primary)),
+                    errorBuilder: (_, __, ___) => const SheetTile(icon: UiIcons.mapPin)),
               )
             else
-              UiIcon(UiIcons.mapPin, size: 20, color: colors.primary),
-            const SizedBox(width: 12),
+              const SheetTile(icon: UiIcons.mapPin),
+            const SizedBox(width: UiSpacing.md),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(address == null ? '' : displayAddressLine(address),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: text.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                    style: text.heading3.copyWith(color: colors.textDark)),
                 if (hasPhoto) ...[
                   const SizedBox(height: 2),
                   Text(t('address.book.save.photo'), style: text.bodySmall.copyWith(color: colors.textSecondary)),
@@ -117,7 +120,7 @@ class _SaveAddressSheetState extends ConsumerState<SaveAddressSheet> {
               ),
             ),
           ),
-        const SizedBox(height: UiSpacing.md),
+        const SizedBox(height: UiSpacing.lg),
         UiButton(label: t('address.book.save.confirm'), onPressed: () => _decide(true)),
         const SizedBox(height: UiSpacing.sm),
         UiButton.ghost(label: t('address.book.save.skip'), onPressed: () => _decide(false)),

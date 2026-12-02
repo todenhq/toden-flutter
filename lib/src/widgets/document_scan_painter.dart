@@ -1,187 +1,133 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../config/document_guide.dart';
+import '../config/guide_outline.dart';
 
 // ─── Document scan painter ────────────────────────────────────────────────────
 //
 // The drawing half of DocumentScanOverlay, split out for the 200-line rule.
-// Layers, back to front: scrim → sweep → brackets → dwell ring.
+// Layers, back to front: the dimmed surround, the dwell's white line round the
+// window, then (painted by [DocumentGuideCornersPainter], so they can breathe
+// on their own opacity) the four white corner marks.
+
+/// The window's corner radius.
+const double kDocumentGuideRadius = 16;
+
+/// The corner marks' share of the window's short side.
+const double kDocumentGuideCornerShare = 0.14;
+
+/// The width of the corner marks and of the dwell's line.
+const double kDocumentGuideStroke = 3;
+
+/// The surround: dark enough that the document is the lit subject, and darker
+/// once the document is held, so the moment of capture reads as a focus.
+const double kDocumentScrimOpen = 0.5;
+const double kDocumentScrimLocked = 0.62;
 
 class DocumentScanPainter extends CustomPainter {
   final double aspect;
   final DocumentGuideBand? band;
-  final Color accent;
 
-  /// 0..1 sweep phase, or null once locked (motion stops).
-  final double? sweep;
-
-  /// 0..1 corner lock-on settle.
-  final double lock;
-
-  /// 0..1 stability dwell.
-  final double progress;
-
-  /// Darkness outside the guide.
+  /// Darkness outside the window.
   final double scrim;
 
-  /// 0..1 breathing pulse while locked.
-  final double pulse;
+  /// 0..1 of the dwell's line drawn round the window, from top centre.
+  final double drawn;
 
   const DocumentScanPainter({
     required this.aspect,
     this.band,
-    required this.accent,
-    required this.sweep,
-    required this.lock,
-    required this.progress,
     required this.scrim,
-    required this.pulse,
+    required this.drawn,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = _guideRect(size);
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(14));
+    final rect = documentGuideRect(size, aspect, band: band);
+    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(kDocumentGuideRadius));
 
-    _paintScrim(canvas, size, rrect);
-    if (sweep != null) _paintSweep(canvas, rect, rrect, sweep!);
-    _paintBorder(canvas, rrect);
-    _paintBrackets(canvas, rect);
-    if (progress > 0) _paintRing(canvas, rect);
-  }
-
-  /// Dim everything outside the guide so the eye goes to the document.
-  void _paintScrim(Canvas canvas, Size size, RRect guide) {
+    // Dim everything outside the window so the eye goes to the document.
     final outside = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
-      Path()..addRRect(guide),
+      Path()..addRRect(rrect),
     );
-    canvas.drawPath(
-      outside,
-      Paint()..color = Colors.black.withValues(alpha: scrim),
-    );
-  }
+    canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: scrim));
 
-  /// Scan line with a soft trailing band, ping-ponging so it never jumps.
-  /// Flat translucency — no gradients in the flow (house rule 2026-08-29;
-  /// the web scan-painter mirrors this).
-  void _paintSweep(Canvas canvas, Rect rect, RRect guide, double phase) {
-    final t = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-    final y = rect.top + rect.height * t;
-    final band = Rect.fromLTWH(rect.left, y - 26, rect.width, 52);
-
-    canvas.save();
-    canvas.clipRRect(guide);
-    // Soft trailing band.
-    canvas.drawRect(band, Paint()..color = accent.withValues(alpha: 0.12));
-    // Bright core line.
-    final core = Rect.fromLTWH(rect.left, y - 1.5, rect.width, 3);
-    canvas.drawRect(core, Paint()..color = accent.withValues(alpha: 0.9));
-    canvas.restore();
-  }
-
-  /// Thin outline of the guide, so the target is visible before detection has
-  /// anything to say.
-  void _paintBorder(Canvas canvas, RRect guide) {
-    canvas.drawRRect(
-      guide,
-      Paint()
-        ..color = accent.withValues(alpha: 0.35 + 0.25 * lock)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-  }
-
-  /// Corner brackets. They grow and thicken as [lock] settles, so recognition
-  /// is felt rather than just coloured.
-  void _paintBrackets(Canvas canvas, Rect rect) {
-    final grow = 1 + 0.18 * lock;
-    final arm = rect.width * 0.10 * grow;
-    final width = 3 + 2 * lock + pulse * 0.8;
-
-    final paint = Paint()
-      ..color = accent.withValues(alpha: 0.7 + 0.3 * lock)
-      ..strokeWidth = width
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-
-    // A glow underlay once locked, so the brackets read as "engaged".
-    final glow = Paint()
-      ..color = accent.withValues(alpha: 0.28 * lock)
-      ..strokeWidth = width * 3
-      ..strokeCap = StrokeCap.round
+    // The dwell: a white line round the frame, from top centre, closing as the
+    // photo is taken. Nothing at all at nothing, so no cap shows as a dot.
+    final t = drawn.clamp(0.0, 1.0);
+    if (t <= 0.005) return;
+    final line = Paint()
+      ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-
-    void corner(Offset origin, double dx, double dy) {
-      final h = [origin, origin.translate(arm * dx, 0)];
-      final v = [origin, origin.translate(0, arm * dy)];
-      if (lock > 0) {
-        canvas.drawLine(h[0], h[1], glow);
-        canvas.drawLine(v[0], v[1], glow);
-      }
-      canvas.drawLine(h[0], h[1], paint);
-      canvas.drawLine(v[0], v[1], paint);
-    }
-
-    corner(rect.topLeft, 1, 1);
-    corner(rect.topRight, -1, 1);
-    corner(rect.bottomLeft, 1, -1);
-    corner(rect.bottomRight, -1, -1);
-  }
-
-  /// Dwell ring — turns the deliberate "hold still" wait into visible progress
-  /// instead of an unexplained pause.
-  void _paintRing(Canvas canvas, Rect rect) {
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(rect.deflate(3), const Radius.circular(14)),
-      );
-    final ring = Paint()
-      ..color = accent
-      ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final glow = Paint()
-      ..color = accent.withValues(alpha: 0.5)
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-
-    final clamped = progress.clamp(0.0, 1.0);
-    for (final metric in path.computeMetrics()) {
-      final drawn = metric.extractPath(0, metric.length * clamped);
-      canvas.drawPath(drawn, glow);
-      canvas.drawPath(drawn, ring);
-    }
-
-    // At completion, a brief full-frame flash sells the capture.
-    if (clamped >= 1) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(14)),
-        Paint()
-          ..color = accent.withValues(alpha: 0.16 * (math.sin(pulse * math.pi))),
-      );
+      ..strokeWidth = kDocumentGuideStroke
+      ..strokeCap = StrokeCap.round;
+    for (final metric in roundedRectOutline(rect, kDocumentGuideRadius).computeMetrics()) {
+      canvas.drawPath(metric.extractPath(0, metric.length * t), line);
     }
   }
-
-  /// Shared with the post-shutter crop — see config/document_guide.dart. This
-  /// painter must NOT compute its own rect: the user frames against what is
-  /// drawn here, and the crop takes what that file defines.
-  Rect _guideRect(Size size) => documentGuideRect(size, aspect, band: band);
 
   @override
   bool shouldRepaint(DocumentScanPainter oldDelegate) =>
-      oldDelegate.sweep != sweep ||
-      oldDelegate.lock != lock ||
-      oldDelegate.progress != progress ||
-      oldDelegate.accent != accent ||
       oldDelegate.scrim != scrim ||
-      oldDelegate.pulse != pulse ||
+      oldDelegate.drawn != drawn ||
       oldDelegate.aspect != aspect ||
       oldDelegate.band != band;
+}
+
+/// The four white corner marks round the window, each an arm along both edges
+/// with the window's own curve at its corner.
+class DocumentGuideCornersPainter extends CustomPainter {
+  final double aspect;
+  final DocumentGuideBand? band;
+
+  const DocumentGuideCornersPainter({required this.aspect, this.band});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = documentGuideRect(size, aspect, band: band);
+    final arm = rect.shortestSide * kDocumentGuideCornerShare;
+    const r = kDocumentGuideRadius;
+    final paint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = kDocumentGuideStroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final x = rect.left, y = rect.top, w = rect.width, h = rect.height;
+    canvas
+      ..drawPath(
+          Path()
+            ..moveTo(x, y + arm)
+            ..lineTo(x, y + r)
+            ..quadraticBezierTo(x, y, x + r, y)
+            ..lineTo(x + arm, y),
+          paint)
+      ..drawPath(
+          Path()
+            ..moveTo(x + w - arm, y)
+            ..lineTo(x + w - r, y)
+            ..quadraticBezierTo(x + w, y, x + w, y + r)
+            ..lineTo(x + w, y + arm),
+          paint)
+      ..drawPath(
+          Path()
+            ..moveTo(x + w, y + h - arm)
+            ..lineTo(x + w, y + h - r)
+            ..quadraticBezierTo(x + w, y + h, x + w - r, y + h)
+            ..lineTo(x + w - arm, y + h),
+          paint)
+      ..drawPath(
+          Path()
+            ..moveTo(x + arm, y + h)
+            ..lineTo(x + r, y + h)
+            ..quadraticBezierTo(x, y + h, x, y + h - r)
+            ..lineTo(x, y + h - arm),
+          paint);
+  }
+
+  @override
+  bool shouldRepaint(DocumentGuideCornersPainter oldDelegate) =>
+      oldDelegate.aspect != aspect || oldDelegate.band != band;
 }

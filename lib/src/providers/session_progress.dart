@@ -1,4 +1,5 @@
 import '../config/address_collection.dart';
+import '../config/bank_account_resume.dart';
 import '../providers/verification_state.dart';
 import '../config/business.dart';
 import '../utils/step_log.dart';
@@ -36,6 +37,12 @@ Map<String, dynamic> progressFromState(VerificationState s, {String? effectiveCo
         'selectedCountry': effectiveCountryValue,
       if (s.selectedIdType != null) 'selectedIdType': s.selectedIdType!.key,
       if (s.idNumber != null && s.idNumber!.isNotEmpty) 'idNumber': s.idNumber,
+      // Multi-ID: which check the attempt was on and the IDs already committed,
+      // as the web SDK saves them. Without these a run resumed past its IDs
+      // lost them and submitted an empty ID type (2026-12-01).
+      if (s.multiIdSlotIndex > 0) 'multiIdSlotIndex': s.multiIdSlotIndex,
+      if (s.multiIdSlots.isNotEmpty)
+        'multiIdSlots': [for (final slot in s.multiIdSlots) slot.toWire()],
       'business': {
         if (s.businessCountry != null) 'country': s.businessCountry,
         if (s.businessProduct != null) 'product': s.businessProduct,
@@ -89,6 +96,9 @@ Map<String, dynamic> progressFromState(VerificationState s, {String? effectiveCo
       // question are display reasoning the server never sees, but losing them
       // on a resume would ask the applicant to settle it all over again.
       if (s.address != null) 'address': addressProgressJson(s.address!),
+      // The bank account step's entry: what the submission needs, saved like
+      // the ID number is (config/bank_account_resume.dart).
+      if (s.bankAccount != null) 'bankAccount': bankAccountProgressJson(s.bankAccount!),
     },
   };
 }

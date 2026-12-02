@@ -28,6 +28,19 @@ class UiColorScheme extends ThemeExtension<UiColorScheme> {
   final Color warningBg;
   final Color infoBg;
 
+  /// How much of the brand colour deepens the soft cards on a light theme.
+  static const double softSurfaceShade = 0.05;
+
+  /// The soft cards' fill (the chip intro's grouped card): on a light theme
+  /// the secondary surface deepened with 5% of the brand colour, so a card
+  /// reads on a white page as a darker shade of the flow's own colour, never
+  /// a grey (user, 2026-12-02); on a dark one the secondary surface itself,
+  /// which already stands off the background. A getter rather than a field so
+  /// it follows the org's own surface and primary with nothing to thread.
+  Color get surfaceSoft => background.computeLuminance() < 0.5
+      ? backgroundSecondary
+      : Color.alphaBlend(primary.withValues(alpha: softSurfaceShade), backgroundSecondary);
+
   const UiColorScheme({
     required this.background,
     required this.backgroundSecondary,
@@ -451,9 +464,6 @@ class UiRadius {
   /// The shipped scale, and the basis every override is derived from.
   static const double _dxs = 8.0;
   static const double _dsm = 12.0;
-  static const double _dmd = 16.0;
-  static const double _dlg = 20.0;
-  static const double _dxl = 24.0;
 
   /// NON-const so `appearance.borderRadius` can scale them.
   ///
@@ -464,13 +474,15 @@ class UiRadius {
   /// alternative (a 58-site refactor) carries far more risk than this does.
   static double xs = _dxs;
   static double sm = _dsm;
-  static double md = _dmd;
-  static double lg = _dlg;
-  static double xl = _dxl;
+  // Capped at [sm] from the start (2026-12-02), as applyScale caps them.
+  static double md = _dsm;
+  static double lg = _dsm;
+  static double xl = _dsm;
 
   /// `sm` (12) is the base — what buttons, inputs and cards use — so it is the
-  /// rung a consumer is choosing when they say "our corners are 4px". The scale
-  /// moves proportionally, keeping a card rounder than an input at every setting.
+  /// rung a consumer is choosing when they say "our corners are 4px". `xs`
+  /// scales with it; `md`, `lg` and `xl` are capped at it, so nothing is
+  /// rounder than the workflow asked for.
   ///
   /// [full] is deliberately untouched: it renders avatars and the camera oval,
   /// and scaling it turns circles into squircles.
@@ -479,9 +491,13 @@ class UiRadius {
     final ratio = b / _dsm;
     xs = _dxs * ratio;
     sm = _dsm * ratio;
-    md = _dmd * ratio;
-    lg = _dlg * ratio;
-    xl = _dxl * ratio;
+    // No corner rounder than the workflow's own (user, 2026-12-02): the larger
+    // rungs stop at its value. Circles ([full]) and the sheets' own corners
+    // (myazaSheetRadius, the display's curve) are not corners of this kind
+    // and keep theirs.
+    md = sm;
+    lg = sm;
+    xl = sm;
   }
   static const double full = 999.0;
 }

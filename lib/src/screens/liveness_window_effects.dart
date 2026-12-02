@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:flutter_animate/flutter_animate.dart';
-
-import '../config/theme.dart';
+import '../widgets/captured_tick.dart';
 
 /// The soft shadow and coloured glow OUTSIDE the window. A box shadow would
 /// also fall inside it and dim the face, so this paints with the window
@@ -45,82 +43,104 @@ class LivenessWindowGlow extends CustomPainter {
   bool shouldRepaint(LivenessWindowGlow old) => old.color != color;
 }
 
-// ─── The scan ────────────────────────────────────────────────────────────────
+// ─── The hold after the photo ────────────────────────────────────────────────
 //
-// One pass of light down the window as the photo is taken. It is the shutter's
-// follow-through, nothing more: nothing on the phone is examining the picture,
-// so it is kept short enough not to look as if something were. It used to run
-// down and back up over a second and a half, which held every person on the
-// camera for that long after their photo was already taken.
+// The shutter's flash, then the tick a document side shows (captured_tick.dart),
+// then a breath before the review (user, 2026-12-02). The tick replaced a pass
+// of light down the window, which looked as if the phone were examining the
+// picture; the hold is about as long as that scan was, so the step takes no
+// longer.
 
-const int kLivenessScanMs = 550;
-const int _kScanDelayMs = 150;
+/// The shutter's flash before the tick lands.
+const int _kShutterMs = 150;
 
-/// How long the frame is held after the photo, full screen: the shutter, then
-/// the scan, then a breath before the review.
-const int kLivenessScanHoldMs = _kScanDelayMs + kLivenessScanMs + 100;
+/// How long the frame is held after the photo, full screen: the shutter, the
+/// tick, then a breath before the review.
+final int kLivenessScanHoldMs =
+    _kShutterMs + kCapturedTickDuration.inMilliseconds + 100;
 
-class LivenessScanSweep extends StatelessWidget {
-  const LivenessScanSweep({super.key});
+// ─── The line, breathing ─────────────────────────────────────────────────────
+
+/// The line's faintest point in a breath, and the length of each half.
+const double kLivenessBreathLow = 0.45;
+const Duration kLivenessBreathHalf = Duration(milliseconds: 900);
+
+/// The line round the window breathes while no face is found yet, as the
+/// document camera's corner marks do while it looks (user, 2026-12-02): a
+/// still, dark picture still reads as a camera that is looking. It holds full
+/// strength on a warning, once a face is found, and for anyone who asked for
+/// less motion. Mirrors the React Native SDK's LivenessWindow breath.
+class LivenessLineBreath extends StatefulWidget {
+  const LivenessLineBreath({
+    super.key,
+    required this.searching,
+    required this.warning,
+    required this.child,
+  });
+
+  /// No face in the window yet.
+  final bool searching;
+
+  /// Something is in the way: the red bed must be read, not pulse.
+  final bool warning;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: const SizedBox.expand().animate().custom(
-            delay: _kScanDelayMs.ms,
-            duration: kLivenessScanMs.ms,
-            curve: Curves.easeInOut,
-            builder: (context, value, child) => CustomPaint(
-              painter: _ScanPainter(value),
-              child: child,
-            ),
-          ),
-    );
-  }
+  State<LivenessLineBreath> createState() => _LivenessLineBreathState();
 }
 
-class _ScanPainter extends CustomPainter {
-  const _ScanPainter(this.t);
+class _LivenessLineBreathState extends State<LivenessLineBreath>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath =
+      AnimationController(vsync: this, value: 1, lowerBound: kLivenessBreathLow);
 
-  /// 0 at the top of the window, 1 at the bottom.
-  final double t;
+  bool _breathes(BuildContext context) =>
+      widget.searching &&
+      !widget.warning &&
+      !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
-  static const Color _light = UiColors.success;
+  void _sync() {
+    if (_breathes(context)) {
+      if (_breath.isAnimating) return;
+      _breathe();
+    } else {
+      _breath.stop();
+      _breath.animateTo(1, duration: const Duration(milliseconds: 150));
+    }
+  }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (t <= 0 || t >= 1) return;
-    final y = size.height * t;
-    // The band of light trailing the line: what it has just passed over.
-    const trail = 90.0;
-    final band = Rect.fromLTRB(0, y - trail, size.width, y);
-    canvas.drawRect(
-      band,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_light.withValues(alpha: 0), _light.withValues(alpha: 0.32)],
-        ).createShader(band),
-    );
-    // The line itself: a soft glow under a bright core.
-    canvas.drawLine(
-      Offset(0, y),
-      Offset(size.width, y),
-      Paint()
-        ..color = _light.withValues(alpha: 0.9)
-        ..strokeWidth = 6
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-    canvas.drawLine(
-      Offset(0, y),
-      Offset(size.width, y),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.95)
-        ..strokeWidth = 2,
-    );
+  Future<void> _breathe() async {
+    while (mounted && _breathes(context)) {
+      try {
+        await _breath
+            .animateTo(kLivenessBreathLow, duration: kLivenessBreathHalf, curve: Curves.easeInOut)
+            .orCancel;
+        await _breath.animateTo(1, duration: kLivenessBreathHalf, curve: Curves.easeInOut).orCancel;
+      } on TickerCanceled {
+        return;
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(_ScanPainter old) => old.t != t;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant LivenessLineBreath oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.searching != widget.searching || oldWidget.warning != widget.warning) _sync();
+  }
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _breath, child: widget.child);
 }

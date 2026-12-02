@@ -93,7 +93,8 @@ class ConsentJourney extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: colors.background,
-                borderRadius: BorderRadius.circular(12),
+                // Never rounder than the workflow's corners (2026-12-02).
+                borderRadius: BorderRadius.circular(UiRadius.sm),
                 boxShadow: dark
                     ? [
                         BoxShadow(

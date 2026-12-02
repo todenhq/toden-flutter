@@ -3,7 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/src/config/theme.dart';
 import 'package:toden_flutter/src/screens/address/address_intro_disclosures.dart';
 import 'package:toden_flutter/src/screens/address/address_intro_gate.dart';
+import 'package:toden_flutter/src/widgets/background_ask_parts.dart';
+import 'package:toden_flutter/src/widgets/icons/icons.dart';
 import 'package:toden_flutter/src/widgets/presence_blocks.dart';
+import 'package:toden_flutter/src/widgets/sheet_parts.dart';
+import 'icon_finder.dart';
 
 // ─── What the applicant is told about presence ───────────────────────────────
 //
@@ -27,7 +31,11 @@ void main() {
           _host(AddressIntroGate(onAcknowledge: () {})));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Address verification'.toUpperCase()), findsOneWidget);
+      // Drawn as the chip intro is (2026-12-02): no eyebrow pill, the hero in
+      // its rings, and the three steps numbered on their tiles.
+      expect(find.text('Address verification'.toUpperCase()), findsNothing);
+      expect(find.byType(AskHero), findsOneWidget);
+      expect(find.byType(SheetNumberBadge), findsNWidgets(3));
       expect(find.text('Let’s confirm your address'), findsOneWidget);
       expect(find.text('Pin your address'), findsOneWidget);
       expect(find.text('Quiet check-ins'), findsOneWidget);
@@ -70,7 +78,11 @@ void main() {
     testWidgets('says the check is already running', (tester) async {
       await tester.pumpWidget(_host(const PresenceExpectations()));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Address check active'.toUpperCase()), findsOneWidget);
+      // Sentence case since 2026-12-02, the steps as the soft grouped card
+      // with the first done.
+      expect(find.text('Address check active'), findsOneWidget);
+      expect(find.byType(AskReasons), findsOneWidget);
+      expect(findUiIcon(UiIcons.badgeCheck), findsOneWidget);
       expect(find.text('Your address confirms itself from here'),
           findsOneWidget);
       expect(find.text('Check started'), findsOneWidget);

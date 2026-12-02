@@ -1381,18 +1381,6 @@
       }
     },
     {
-      "key": "address.intro.badge",
-      "group": "address",
-      "default": "Address verification",
-      "availability": {
-        "scopes": [
-          "full",
-          "address"
-        ],
-        "step": "address"
-      }
-    },
-    {
       "key": "address.intro.title",
       "group": "address",
       "default": "Let's confirm your address",
@@ -1417,18 +1405,6 @@
       }
     },
     {
-      "key": "address.intro.step1.stage",
-      "group": "address",
-      "default": "Your part",
-      "availability": {
-        "scopes": [
-          "full",
-          "address"
-        ],
-        "step": "address"
-      }
-    },
-    {
       "key": "address.intro.step1.title",
       "group": "address",
       "default": "Pin your address",
@@ -1444,18 +1420,6 @@
       "key": "address.intro.step1.caption",
       "group": "address",
       "default": "Put the pin right on your building. Takes a minute.",
-      "availability": {
-        "scopes": [
-          "full",
-          "address"
-        ],
-        "step": "address"
-      }
-    },
-    {
-      "key": "address.intro.step2.stage",
-      "group": "address",
-      "default": "After that",
       "availability": {
         "scopes": [
           "full",
@@ -1492,18 +1456,6 @@
       "key": "address.intro.step2.caption.background",
       "group": "address",
       "default": "Allow location all the time when asked. Your phone then confirms it on its own, even with the app closed.",
-      "availability": {
-        "scopes": [
-          "full",
-          "address"
-        ],
-        "step": "address"
-      }
-    },
-    {
-      "key": "address.intro.step3.stage",
-      "group": "address",
-      "default": "Then",
       "availability": {
         "scopes": [
           "full",

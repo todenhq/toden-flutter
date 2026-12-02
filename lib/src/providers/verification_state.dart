@@ -13,6 +13,7 @@ import '../services/nfc_reader.dart';
 import '../services/mrz_parser.dart';
 import '../config/multi_id.dart';
 import '../config/document_capture_preview.dart';
+import '../config/document_country_switch.dart' show DocumentCountryHint;
 import '../config/repeat_refusal.dart' show RepeatRefusal;
 import '../config/session_declined.dart' show SessionDeclined;
 
@@ -340,6 +341,12 @@ class VerificationState {
   /// camera. Moved into the ID's slot on commit and back out on uncommit. In
   /// memory only, never saved with the progress; null on a single-ID run.
   final DocumentCapturePreview? documentPreview;
+
+  /// Left by "Choose another country" on a document from another country
+  /// (config/document_country_switch.dart): picking the country it names
+  /// keeps the ID and reopens the review, with nothing to scan again. Any
+  /// other pick drops it. In memory only.
+  final DocumentCountryHint? documentCountryHint;
   final UserData? userData;
   final VerificationMediaIds mediaIds;
 
@@ -421,8 +428,9 @@ class VerificationState {
   final AddressState? address;
 
   /// The bank account the person named (config/bank_account.dart); null until
-  /// they do, or when they skipped an optional step. Never saved with session
-  /// progress: an account number is not left on a resumable record.
+  /// they do, or when they skipped an optional step. Saved with session
+  /// progress, like the ID number, so a resumed run still submits it, and
+  /// restored validate-and-drop (config/bank_account_resume.dart).
   final BankAccountEntry? bankAccount;
 
   /// A saved address picked from the person's Toden address book instead of
@@ -469,6 +477,11 @@ class VerificationState {
   /// chip step can skip straight to reading instead of asking for a second
   /// camera pass.
   final MrzScan? mrzScan;
+
+  /// The document side [mrzScan] was read from (`front` / `back`), or null
+  /// when unknown. A retake of the other side keeps the scan: on a two-sided
+  /// ID, retaking the back must not drop a code read off the front.
+  final String? mrzScanSide;
 
   /// Business (KYB) details collected in the business-details step: the picked
   /// registry country, product key, registration number, and optional
@@ -559,6 +572,7 @@ class VerificationState {
     this.multiIdSlots = const [],
     this.multiIdHeldSlots = const [],
     this.documentPreview,
+    this.documentCountryHint,
     this.userData,
     this.mediaIds = const VerificationMediaIds(),
     this.selfieImage,
@@ -592,6 +606,7 @@ class VerificationState {
     this.expiredContact = const [],
     this.nfcChipData,
     this.mrzScan,
+    this.mrzScanSide,
     this.businessCountry,
     this.businessProduct,
     this.registrationNumber,
@@ -637,6 +652,8 @@ class VerificationState {
     List<MultiIdSlot>? multiIdHeldSlots,
     DocumentCapturePreview? documentPreview,
     bool clearDocumentPreview = false,
+    DocumentCountryHint? documentCountryHint,
+    bool clearDocumentCountryHint = false,
     UserData? userData,
     VerificationMediaIds? mediaIds,
     VerificationSubmissionResult? submissionResult,
@@ -678,6 +695,12 @@ class VerificationState {
     String? phoneNumber,
     NfcChipData? nfcChipData,
     MrzScan? mrzScan,
+    // The side a new [mrzScan] was read from; it goes with that scan, so a new
+    // scan without one is a scan of unknown side.
+    String? mrzScanSide,
+    // A retake or another ID drops the photo page's code: it unlocks only
+    // the document it was read from. Clearing the ID clears it too.
+    bool clearMrzScan = false,
     String? businessCountry,
     String? businessProduct,
     String? registrationNumber,
@@ -742,6 +765,9 @@ class VerificationState {
         documentPreview: clearDocumentPreview || clearSelectedIdType
             ? null
             : (documentPreview ?? this.documentPreview),
+        documentCountryHint: clearDocumentCountryHint
+            ? null
+            : (documentCountryHint ?? this.documentCountryHint),
         userData: userData ?? this.userData,
         mediaIds: mediaIds ?? this.mediaIds,
         selfieImage: clearSelfieImage ? null : (selfieImage ?? this.selfieImage),
@@ -782,7 +808,12 @@ class VerificationState {
         phoneNumber: phoneNumber ?? this.phoneNumber,
         expiredContact: expiredContact ?? this.expiredContact,
         nfcChipData: clearNfcChipData ? null : (nfcChipData ?? this.nfcChipData),
-        mrzScan: mrzScan ?? this.mrzScan,
+        mrzScan: clearMrzScan || clearSelectedIdType
+            ? null
+            : (mrzScan ?? this.mrzScan),
+        mrzScanSide: clearMrzScan || clearSelectedIdType
+            ? null
+            : (mrzScan != null ? mrzScanSide : this.mrzScanSide),
         businessCountry: businessCountry ?? this.businessCountry,
         businessProduct: businessProduct ?? this.businessProduct,
         registrationNumber: registrationNumber ?? this.registrationNumber,
@@ -889,3 +920,8 @@ class BusinessCheckState {
 /// What `checkBusiness` resolves with. Only a definitive "not on the register"
 /// stops the flow; the company record is handed back for the prefill.
 typedef BusinessCheckResult = ({bool canContinue, BusinessCompanyRecord? company});
+
+/// A document side as the scan state records it: `front` or `back`, anything
+/// else (an older server's empty side, no side at all) as unknown.
+String? documentSideOrNull(String? side) =>
+    side == 'front' || side == 'back' ? side : null;

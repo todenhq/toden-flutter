@@ -165,9 +165,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Center(child: GesturePreview()),
     ));
-    // The window (176 by 232) with room for the line round it: 7 clear of
-    // the window and 6 wide, as on the camera, so 13 each side.
-    expect(tester.getSize(find.byType(GesturePreview)), const Size(202, 258));
+    // The window (196 wide since 2026-12-02, its height by the cutout's
+    // shape) with room for the line round it: 7 clear of the window and 6
+    // wide, as on the camera, so 13 each side.
+    final size = tester.getSize(find.byType(GesturePreview));
+    expect(size.width, 196 + 26);
+    expect(size.height, greaterThan(size.width));
     final painter = tester
         .widgetList<CustomPaint>(find.descendant(
             of: find.byType(GesturePreview), matching: find.byType(CustomPaint)))

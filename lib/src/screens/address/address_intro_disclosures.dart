@@ -52,11 +52,13 @@ class _AddressIntroDisclosuresState extends State<AddressIntroDisclosures> {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final disclosures = _disclosuresFor(widget.background, context.verificationText);
+    // The chip intro's soft grouped card (background_ask_parts.dart;
+    // 2026-12-02): no border, a hairline between rows, a round tinted tile.
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(UiRadius.md),
+        color: colors.surfaceSoft,
+        borderRadius: BorderRadius.circular(UiRadius.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,7 +97,7 @@ class _DisclosureRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: last
             ? null
-            : Border(bottom: BorderSide(color: colors.border)),
+            : Border(bottom: BorderSide(color: colors.border, width: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,31 +107,25 @@ class _DisclosureRow extends StatelessWidget {
             expanded: open,
             child: InkWell(
               onTap: onTap,
+              highlightColor: colors.primary.withValues(alpha: 0x0F / 255),
+              splashColor: Colors.transparent,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: UiSpacing.sm + 4),
+                padding: const EdgeInsets.all(UiSpacing.md),
                 child: Row(
                   children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      width: 28,
-                      height: 28,
+                    Container(
+                      width: 40,
+                      height: 40,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: open
-                            ? colors.primary.withValues(alpha: 0.15)
-                            : colors.backgroundSecondary,
-                        borderRadius: BorderRadius.circular(UiRadius.xs),
+                        color: colors.primary.withValues(alpha: 0x24 / 255),
+                        shape: BoxShape.circle,
                       ),
-                      child: UiIcon(disclosure.icon,
-                          size: 16,
-                          color:
-                              open ? colors.primary : colors.textSecondary),
+                      child: UiIcon(disclosure.icon, size: 20, color: colors.primary),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: UiSpacing.md),
                     Expanded(
-                      child: Text(disclosure.title,
-                          style: text.label.copyWith(fontWeight: FontWeight.w500)),
+                      child: Text(disclosure.title, style: text.heading3.copyWith(color: colors.textDark)),
                     ),
                     AnimatedRotation(
                       turns: open ? 0.5 : 0,
@@ -152,7 +148,8 @@ class _DisclosureRow extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: open
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(52, 0, 14, 14),
+                    // Under the title, past the 40pt tile and its gap.
+                    padding: const EdgeInsets.fromLTRB(UiSpacing.md + 40 + UiSpacing.md, 0, UiSpacing.md, UiSpacing.md),
                     child: Text(
                       disclosure.body,
                       style: text.bodyMedium

@@ -44,6 +44,8 @@ Future<String?> showDialCodePicker(
       context,
       isScrollControlled: true,
       title: context.verificationText('contact.phone.codeTitle'),
+      // The country picker keeps its own style (user, 2026-12-02).
+      classicHeader: true,
       builder: (_) => _DialCodeSheet(selected: selected, pinned: pinned, codes: codes),
     );
 
@@ -70,6 +72,8 @@ Future<String?> showCountryPicker(
       context,
       isScrollControlled: true,
       title: title,
+      // The country picker keeps its own style (user, 2026-12-02).
+      classicHeader: true,
       builder: (_) => _DialCodeSheet(
         selected: selected ?? '',
         showDial: false,

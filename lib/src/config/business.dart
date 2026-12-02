@@ -220,6 +220,12 @@ KeyPeopleLevel _levelFromKey(String? key) => switch (key) {
       _ => KeyPeopleLevel.screeningOnly,
     };
 
+String _levelKey(KeyPeopleLevel level) => switch (level) {
+      KeyPeopleLevel.screeningOnly => 'screening_only',
+      KeyPeopleLevel.data => 'data',
+      KeyPeopleLevel.fullKyc => 'full_kyc',
+    };
+
 /// Key-people (associated-party) verification block on a KYB workflow. The SDK
 /// only reads the collection gate + the email-invite gate; the rest is server
 /// policy carried along for completeness.
@@ -332,6 +338,23 @@ class WorkflowKeyPeopleConfig {
       requireOwnership: json['requireOwnership'] as bool? ?? true,
     );
   }
+
+  /// The workflow's JSON shape, the inverse of [WorkflowKeyPeopleConfig.fromJson].
+  /// Unset fields are left out, so the server applies its own defaults.
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'collect': collect,
+        'minEntries': minEntries,
+        if (ownershipThreshold != null) 'ownershipThreshold': ownershipThreshold,
+        if (roles.isNotEmpty) 'roles': [for (final r in roles) r.key],
+        if (corporateKyb) 'corporateKyb': {'enabled': true},
+        if (level != null) 'level': _levelKey(level!),
+        if (perRole.isNotEmpty) 'perRole': {for (final e in perRole.entries) e.key.key: _levelKey(e.value)},
+        if (inviteChannel != null) 'invite': {'channel': inviteChannel},
+        'requireEmail': requireEmail,
+        if (requireEmailRoles.isNotEmpty) 'requireEmailRoles': [for (final r in requireEmailRoles) r.key],
+        'requireOwnership': requireOwnership,
+      };
 }
 
 // ─── Supporting documents ─────────────────────────────────────────────────────
@@ -394,6 +417,13 @@ class WorkflowBusinessDocumentType {
             ? (json['maxAgeMonths'] as num).toInt()
             : null,
       );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        if (label != null) 'label': label,
+        'required': required,
+        if (maxAgeMonths != null) 'maxAgeMonths': maxAgeMonths,
+      };
 }
 
 /// Supporting-document collection block. `enabled` with absent/empty `types`
@@ -421,6 +451,11 @@ class WorkflowBusinessDocumentsConfig {
           : const [],
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        if (types.isNotEmpty) 'types': [for (final t in types) t.toJson()],
+      };
 }
 
 /// Applicant-verification block: when `verification` is true the applicant
@@ -435,6 +470,8 @@ class WorkflowBusinessApplicantConfig {
       WorkflowBusinessApplicantConfig(
         verification: json['verification'] as bool? ?? false,
       );
+
+  Map<String, dynamic> toJson() => {'verification': verification};
 }
 
 // ─── The workflow's business block ───────────────────────────────────────────
@@ -580,4 +617,21 @@ class WorkflowBusinessConfig {
           : null,
     );
   }
+
+  /// The workflow's JSON shape, the inverse of [WorkflowBusinessConfig.fromJson]:
+  /// what a session for KYB without a workflow is started with, and what the
+  /// server then runs the business submission from.
+  Map<String, dynamic> toJson() => {
+        'country': country,
+        if (countries != null && countries!.isNotEmpty) 'countries': countries,
+        if (products != null && products!.isNotEmpty) 'products': products,
+        'requireRegistrationName': requireRegistrationName,
+        'nameSearch': nameSearch,
+        'collectCompanyInfo': collectCompanyInfo,
+        if (companyInfo.isNotEmpty)
+          'companyInfo': {for (final e in companyInfo.entries) e.key.key: e.value.name},
+        if (keyPeople != null) 'keyPeople': keyPeople!.toJson(),
+        if (documents != null) 'documents': documents!.toJson(),
+        if (applicant != null) 'applicant': applicant!.toJson(),
+      };
 }

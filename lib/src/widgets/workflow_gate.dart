@@ -4,7 +4,7 @@ import '../config/appearance_scheme.dart';
 import '../config/verification_config.dart';
 import '../config/theme.dart';
 import '../config/workflow_merge.dart';
-import '../config/app_country.dart';
+import '../config/pinned_workflow.dart' show WorkflowMount;
 import '../liveness/voice_playback.dart' show preloadVoiceClips;
 import '../config/chosen_only_ids.dart';
 import '../providers/verification_state.dart';
@@ -27,7 +27,12 @@ class WorkflowGateResult {
   final VerificationConfig config;
   final ServerSdkConfig serverConfig;
 
-  const WorkflowGateResult({required this.config, required this.serverConfig});
+  /// The consumer's props and the version just fetched, kept so a resumed
+  /// session pinned to another version can re-merge its own config
+  /// (config/pinned_workflow.dart). Null on a result built without them.
+  final WorkflowMount? mount;
+
+  const WorkflowGateResult({required this.config, required this.serverConfig, this.mount});
 }
 
 /// Resolves the workflow and returns the merged result. Throws [VerificationError] on
@@ -41,23 +46,16 @@ Future<WorkflowGateResult> resolveWorkflowResult(VerificationConfig config) asyn
   try {
     final res = await api.workflow(config.workflowId!);
     // KYB: the mapped applicant workflow's capture template overlays the
-    // merged config (and its id is recorded for stamping) — see
-    // overlayApplicantWorkflow.
-    // The merge lets the workflow's country replace the app's, so the app's
-    // own `country` is applied last, onto the countries the workflow offers
-    // (config/app_country.dart).
-    final merged = applyAppCountry(
-      overlayApplicantWorkflow(
-        mergeWorkflowIntoConfig(config, res.config),
-        res.applicantWorkflow,
-      ),
-      config.country,
-    );
+    // merged config (and its id is recorded for stamping), and the app's own
+    // `country` is applied last. See workflowConfigFor, which a resumed
+    // session's pinned config goes through too.
+    final merged = workflowConfigFor(config, res.config, res.applicantWorkflow);
     // The workflow's Toden voice starts loading now, before the flow mounts,
     // so its clips are in by the liveness step's first prompt.
     preloadVoiceClips(merged.voiceGuidance, baseUrl: api.baseUrl, country: merged.country, userId: merged.userId);
     return WorkflowGateResult(
       config: merged,
+      mount: WorkflowMount(props: config, version: res.flowVersion),
       // Every capability fact the /config path carries rides here too: a
       // workflow mount never calls /config, so what is left out of this list
       // is silently OFF for every workflow embed (the search step, the framed

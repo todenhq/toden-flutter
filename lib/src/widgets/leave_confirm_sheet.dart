@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../config/leave_confirm.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
+import 'icons/icons.dart';
+import 'sheet_parts.dart';
 import 'themed_sheet.dart';
 import 'ui_button.dart';
 
@@ -30,28 +32,19 @@ class LeaveConfirmSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
     final t = context.verificationText;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(UiSpacing.lg, UiSpacing.xs, UiSpacing.lg, UiSpacing.lg),
+      padding: kSheetBodyPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              t('general.leave.title'),
-              textAlign: TextAlign.center,
-              style: text.heading3.copyWith(color: colors.textDark),
-            ),
-          ),
-          const SizedBox(height: UiSpacing.xs),
-          Text(
-            t(leaveDescriptionKey(resumable)),
-            textAlign: TextAlign.center,
-            style: text.bodyMedium.copyWith(color: colors.textSecondary),
+          // The chip intro's opening (2026-12-02): the hero, then the
+          // question and its line, left-aligned.
+          SheetIntro(
+            icon: UiIcons.circleAlert,
+            title: t('general.leave.title'),
+            description: t(leaveDescriptionKey(resumable)),
           ),
           const SizedBox(height: UiSpacing.lg),
           UiButton(

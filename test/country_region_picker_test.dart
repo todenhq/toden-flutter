@@ -24,7 +24,7 @@ List<String> tileCodes(WidgetTester tester) =>
 void main() {
   const codes = ['NG', 'GH', 'FR', 'US', 'KE', 'BR'];
 
-  testWidgets('a country row is big enough for a thumb: a 40px flag in a 72px row',
+  testWidgets('a country row is big enough for a thumb: a 44px ringed flag in a 76px row',
       (tester) async {
     await tester.pumpWidget(host(CountryRegionPicker(
       codes: codes,
@@ -34,9 +34,9 @@ void main() {
     await tester.pump();
 
     final row = find.byType(CountryOptionTile).first;
-    expect(tester.getSize(row).height, greaterThanOrEqualTo(72));
-    final flag = find.descendant(of: row, matching: find.byType(UiCountryFlag));
-    expect(tester.widget<UiCountryFlag>(flag).size, 40);
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(76));
+    final flag = find.descendant(of: row, matching: find.byType(UiFlagMark));
+    expect(tester.widget<UiFlagMark>(flag).size, 44);
   });
 
   testWidgets('the geo country is first, tagged, and not repeated in its region',

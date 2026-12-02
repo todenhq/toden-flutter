@@ -4,7 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../config/theme.dart';
 import '../services/nfc_reader.dart';
-import 'nfc_read_progress.dart';
+import 'nfc_read_ring.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
 
@@ -16,6 +16,10 @@ import 'icons/icons.dart';
 // happening at each step, and — most importantly — makes it obvious that
 // something IS happening. A silent screen during a chip read is what makes
 // people lift the document, which aborts it.
+//
+// Once the chip is found the sheet shows the same read ring as the page
+// (nfc_read_ring.dart; redesign 2026-12-02): one ring that fills, the step in
+// plain words, and the tick once read, in place of a bar over a checklist.
 //
 // Deliberately dismissible. The read keeps running if it is swiped away (the
 // step list stays on the page behind it), because trapping someone behind a
@@ -62,7 +66,7 @@ class _NfcReadSheet extends StatelessWidget {
     return ValueListenableBuilder<NfcReadStage>(
       valueListenable: stage,
       builder: (context, current, _) {
-        final waiting = current == NfcReadStage.waiting;
+        final waiting = !nfcRingShowing(current);
         return Container(
           decoration: BoxDecoration(
             color: colors.background,
@@ -84,46 +88,29 @@ class _NfcReadSheet extends StatelessWidget {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: colors.gray300,
+                    color: myazaHandleColor(colors, light: colors.gray300),
                     borderRadius: BorderRadius.circular(UiRadius.full),
                   ),
                 ),
               ),
               const SizedBox(height: UiSpacing.lg),
-              _PulsingChipIcon(waiting: waiting),
-              const SizedBox(height: UiSpacing.md),
-              Text(
-                // Waiting is an instruction; everything after it is a report.
-                waiting
-                    ? 'Hold your document to the phone'
-                    : 'Reading the chip',
-                style: text.heading3,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: UiSpacing.xs),
-              Text(
-                current.detail,
-                style: text.bodySmall.copyWith(color: colors.textSecondary),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: UiSpacing.lg),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(UiRadius.full),
-                child: LinearProgressIndicator(
-                  value: waiting ? null : current.progress,
-                  minHeight: 6,
-                  backgroundColor: colors.gray300,
-                  valueColor: AlwaysStoppedAnimation(colors.primary),
+              if (waiting) ...[
+                const _PulsingChipIcon(waiting: true),
+                const SizedBox(height: UiSpacing.md),
+                // Waiting is an instruction; once found, the ring reports.
+                Text(
+                  'Hold your document to the phone',
+                  style: text.heading3,
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: UiSpacing.lg),
-              NfcReadProgress(stage: current),
-              const SizedBox(height: UiSpacing.md),
-              Text(
-                'Keep the document still until every step is ticked.',
-                style: text.bodySmall.copyWith(color: colors.gray400),
-                textAlign: TextAlign.center,
-              ),
+                const SizedBox(height: UiSpacing.xs),
+                Text(
+                  current.detail,
+                  style: text.bodyMedium.copyWith(color: colors.textSecondary),
+                  textAlign: TextAlign.center,
+                ),
+              ] else
+                NfcReadRing(stage: current),
             ],
           ),
         );

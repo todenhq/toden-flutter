@@ -120,7 +120,8 @@ class _AddressDetailsBodyState extends State<_AddressDetailsBody> {
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(UiSpacing.md, 0, UiSpacing.md, UiSpacing.lg),
+          // The sheets' own side padding (sheet_parts.dart; 2026-12-02).
+          padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

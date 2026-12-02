@@ -243,6 +243,10 @@ void main() {
       // is gone, and the card carries the call to action itself.
       expect(find.text('Choose a photo of the front'), findsNothing);
       expect(find.text('Tap to choose a photo'), findsOneWidget);
+      // No "Required: Passport" pill above the card (removed 2026-12-01): the
+      // step's heading already names the document and the side.
+      expect(find.textContaining('Required:'), findsNothing);
+      expect(find.textContaining('Step 1 of 2'), findsNothing);
       await tester.tap(find.byKey(kDocumentUploadTargetKey));
       expect(picks, 1);
     });

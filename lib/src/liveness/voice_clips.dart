@@ -145,6 +145,17 @@ int voiceSeedNumber(String seed) {
   return hash;
 }
 
+/// How many people in a hundred hear a female voice where the workflow leaves
+/// the voice's gender open (`any`, and `off`'s fallback): a female voice reads
+/// as calmer and more soothing through the liveness check (user, 2026-12-02).
+/// Chosen from the person's seed, so one person keeps one voice. A workflow
+/// that names a gender gets that gender.
+const int kFemaleVoiceShare = 95;
+
+/// The gender an open choice settles on for this person.
+String openVoiceGender(String seed) =>
+    voiceSeedNumber('$seed:voice-gender') % 100 < kFemaleVoiceShare ? 'female' : 'male';
+
 /// The voice that speaks for this person (kyc-core docs/VOICE_GUIDANCE.md, "Who
 /// speaks, from SDK 4.4.0"), or null for the device's voice: their own
 /// country's, a neighbouring country's, the workflow's own [voice], then an
@@ -163,9 +174,8 @@ String? pickVoice(VoiceManifest manifest, {String? voice, required String langua
       })
       .toList()
     ..sort();
-  final gender = applicant.choice == 'off' ? 'any' : applicant.choice;
-  List<String> ofGender(List<String> ids) =>
-      gender == 'any' ? ids : ids.where((id) => manifest.voiceInfo[id]?.gender == gender).toList();
+  final gender = applicant.choice == 'off' || applicant.choice == 'any' ? openVoiceGender(applicant.seed) : applicant.choice;
+  List<String> ofGender(List<String> ids) => ids.where((id) => manifest.voiceInfo[id]?.gender == gender).toList();
   List<String> preferred(List<String> ids) => ofGender(ids).isNotEmpty ? ofGender(ids) : ids;
   String one(List<String> ids) => ids[voiceSeedNumber(applicant.seed) % ids.length];
 

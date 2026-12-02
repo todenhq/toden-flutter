@@ -159,6 +159,13 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
     final t = context.verificationText;
     final fields = _fields();
     final banks = _banks;
+    // Checked as they type, as the ID number is: a field with something in it
+    // shows its problem at once, so 16 digits for a 10-digit account is said
+    // before Continue rather than after it (2026-12-01).
+    final liveErrors = validateBankAccount(fields, bankCode: _bankCode, values: _values, t: t);
+    String? fieldError(String key) =>
+        _errors[key] ?? ((_values[key] ?? '').isNotEmpty ? liveErrors[key] : null);
+    final ready = fields.isNotEmpty && liveErrors.isEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,7 +213,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
             key: ValueKey('$country:${field.key}'),
             field: field,
             value: _values[field.key] ?? '',
-            error: _errors[field.key],
+            error: fieldError(field.key),
             onChanged: (value) => setState(() {
               _values[field.key] = value;
               _errors = {..._errors}..remove(field.key);
@@ -231,7 +238,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
           ),
         ],
         const SizedBox(height: UiSpacing.lg),
-        UiButton(label: t('common.continue'), onPressed: _continue),
+        UiButton(label: t('common.continue'), onPressed: ready ? _continue : null),
         if (!step.required) ...[
           const SizedBox(height: UiSpacing.sm),
           UiButton(label: t('bankAccount.skip'), variant: UiButtonVariant.ghost, onPressed: _skip),

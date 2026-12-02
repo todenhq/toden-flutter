@@ -178,7 +178,7 @@ extension NfcReadStageLabel on NfcReadStage {
         NfcReadStage.readingData => 'Copying the details stored on the chip.',
         NfcReadStage.readingSecurity =>
           'Downloading the chip’s digital signature. This is the largest part '
-              'and takes the longest — keep holding.',
+              'and takes the longest. Keep holding.',
         NfcReadStage.readingPhoto => 'Copying the photo stored on the chip.',
         NfcReadStage.done => 'Everything was read successfully.',
       };
@@ -197,6 +197,47 @@ extension NfcReadStageLabel on NfcReadStage {
       };
 }
 
+/// The document a chip read is of, as the iOS sheet names it.
+enum ChipDocument { passport, card }
+
+/// The line shown on iOS's system NFC sheet while a stage runs.
+///
+/// The sheet is iOS's own and COVERS the app during the read: its look is
+/// fixed, so its words are the only narration an iOS user gets. Terse (the
+/// sheet truncates), the long transfers say to keep holding, because lifting
+/// during them is how the security file and the photo get lost, and each line
+/// carries how far the read is, so a person holding still can see it move
+/// (redesign 2026-12-02). A percentage rather than a bar of symbols:
+/// VoiceOver reads it as words. Mirrors the React Native SDK's
+/// emrtd/stages.ts `nfcSheetMessage`.
+String nfcSheetMessage(NfcReadStage stage, [ChipDocument document = ChipDocument.passport]) {
+  final percent = '${(stage.progress * 100).round()}% done';
+  return switch (stage) {
+    NfcReadStage.waiting => nfcSheetWaitingMessage(document),
+    NfcReadStage.repositionNeeded =>
+      'Lift your document away, then place it back against your phone',
+    NfcReadStage.authenticating => 'Chip found. Unlocking it…\n$percent',
+    NfcReadStage.readingData => 'Reading your details…\n$percent',
+    NfcReadStage.readingSecurity => 'Checking the security data. Keep holding…\n$percent',
+    NfcReadStage.readingPhoto => 'Reading your photo. Keep holding…\n$percent',
+    NfcReadStage.done => kNfcSheetDone,
+  };
+}
+
+/// The sheet's opening line: which document, and where the phone goes.
+String nfcSheetWaitingMessage([ChipDocument document = ChipDocument.passport]) =>
+    document == ChipDocument.card
+        ? 'Hold the top of your phone flat against your ID card'
+        : 'Hold the top of your phone flat against your passport';
+
+/// The sheet's line when the security file needs a second try: the read is
+/// nearly there, and lifting now forfeits it.
+const String kNfcSheetFinishing =
+    'Almost done. Keep your document against your phone to finish';
+
+/// The sheet's closing line on a read that worked: the in-app tick's words.
+const String kNfcSheetDone = 'Chip read';
+
 abstract class NfcChipReader {
   /// Whether the device has an enabled NFC radio. False ⇒ the step auto-skips.
   Future<bool> isAvailable();
@@ -210,6 +251,8 @@ abstract class NfcChipReader {
   Future<NfcChipData> read(
     NfcMrzKey key, {
     String iosAlertMessage,
+    /// Which document the iOS sheet names ("passport" or "ID card").
+    ChipDocument document,
     void Function(NfcReadStage stage)? onStage,
     /// The Active-Authentication challenge issued by the SERVER. Absent ⇒ the
     /// anti-clone step is skipped and the read is exactly what it was before —

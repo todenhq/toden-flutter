@@ -1,5 +1,8 @@
+import '../config/multi_id.dart' show MultiIdSlot;
 import '../config/address_collection.dart';
 import '../config/address_flow.dart';
+import '../config/bank_account.dart';
+import '../config/bank_account_resume.dart';
 import '../config/business.dart';
 import '../config/business_application.dart';
 import '../config/id_types.dart';
@@ -89,6 +92,10 @@ const _neverResume = {VerificationStep.submitted};
 /// clamped onto the nearest one it does — see [resumeAddressStep]. Defaults to
 /// empty, which leaves a saved address step alone: a caller that cannot say
 /// what is offered must not be taken to mean "nothing is".
+/// [bankAccount] is this flow's bank account step block and [businessFlow] whether
+/// it is a business's flow: a saved bank account restores only while the step
+/// is on and offers its country (config/bank_account_resume.dart). Absent
+/// means no step, so none is restored.
 VerificationState restoredState(
   VerificationState s,
   Map<String, dynamic> progress, {
@@ -96,6 +103,8 @@ VerificationState restoredState(
   List<VerificationStep> offeredAddressSteps = const [],
   VerificationStep? addressExit,
   List<String> offeredCountries = const [],
+  WorkflowBankAccountConfig? bankAccount,
+  bool businessFlow = false,
 }) {
   final data = (progress['data'] as Map?)?.cast<String, dynamic>() ?? const {};
   // A country picked before that this flow no longer offers (the app has since
@@ -120,6 +129,7 @@ VerificationState restoredState(
       s.selectedCountry ??
       ((fallbackCountry?.isEmpty ?? true) ? null : fallbackCountry);
   final idTypeKey = data['selectedIdType'] as String?;
+  final restoredSlots = _restoredMultiIdSlots(data['multiIdSlots']);
 
   // The company documents. Restored as uploaded, without a thumbnail: the
   // snapshot carries ids, never preview bytes. The server has already dropped
@@ -172,7 +182,18 @@ VerificationState restoredState(
   final selfieRestored = mediaIds['selfie'] is String;
   final saved = step ?? s.currentStep;
   final restored = selfieRestored ? resumeStepWithoutSelfie(saved) : saved;
-  final target = _neverResume.contains(restored) ? s.currentStep : restored;
+  final resumable = _neverResume.contains(restored) ? s.currentStep : restored;
+  // The bank account restores only while this flow's step still offers its
+  // country and it still passes the step's checks; one that cannot sends a
+  // person past the step back to it (config/bank_account_resume.dart).
+  final restoredBank = restoredBankAccount(data['bankAccount'], bankAccount);
+  final target = bankAccountResumeStep(
+    resumable,
+    saved: data['bankAccount'],
+    restored: restoredBank,
+    block: bankAccount,
+    business: businessFlow,
+  );
   // Same principle one flow along: an address step this mount no longer offers
   // is absent from the step order, so next and back are both no-ops and the
   // applicant is stranded. When the flow offers NO address steps at all (the
@@ -197,6 +218,10 @@ VerificationState restoredState(
     selectedCountry: country,
     selectedIdType: idType,
     idNumber: (data['idNumber'] as String?) ?? s.idNumber,
+    // Multi-ID: the committed IDs and the check the attempt was on, so a run
+    // resumed past its IDs still submits them. A chip read does not survive.
+    multiIdSlots: restoredSlots,
+    multiIdSlotIndex: restoredSlots != null ? _positiveInt(data['multiIdSlotIndex']) : null,
     businessCountry: (business['country'] as String?) ?? s.businessCountry,
     businessProduct: (business['product'] as String?) ?? s.businessProduct,
     registrationNumber: _nonEmpty(business['registrationNumber']) ?? s.registrationNumber,
@@ -230,6 +255,7 @@ VerificationState restoredState(
     // somewhere at a MOMENT, so it is taken fresh at confirm. See
     // addressFromProgressJson, which coerces every other field on the way in.
     address: addressFromProgressJson(data['address']) ?? s.address,
+    bankAccount: restoredBank ?? s.bankAccount,
   );
 }
 
@@ -238,3 +264,26 @@ String? _nonEmpty(Object? value) {
   final trimmed = value.trim();
   return trimmed.isEmpty ? null : trimmed;
 }
+
+/// Saved multi-ID slots that still read as slots, or null. Anything without an
+/// ID type is dropped: a snapshot from an older build restores less, never breaks.
+List<MultiIdSlot>? _restoredMultiIdSlots(Object? raw) {
+  if (raw is! List) return null;
+  String? text(Object? v) => v is String && v.isNotEmpty ? v : null;
+  final slots = <MultiIdSlot>[
+    for (final row in raw)
+      if (row is Map && row['idType'] is String && (row['idType'] as String).isNotEmpty)
+        MultiIdSlot(
+          idType: row['idType'] as String,
+          idNumber: text(row['idNumber']),
+          documentFront: text(row['documentFront']),
+          documentBack: text(row['documentBack']),
+          documentFrontVideo: text(row['documentFrontVideo']),
+          documentBackVideo: text(row['documentBackVideo']),
+        ),
+  ];
+  return slots.isEmpty ? null : slots;
+}
+
+int? _positiveInt(Object? v) => v is num && v > 0 ? v.toInt() : null;
+

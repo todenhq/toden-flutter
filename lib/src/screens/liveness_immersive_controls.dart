@@ -2,40 +2,46 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
+import '../config/immersive_layout.dart';
 import '../config/theme.dart';
 import '../widgets/icons/icons.dart';
+import '../widgets/immersive_glass.dart';
 
 /// Back and close for the full-screen camera, which has no header to hold
 /// them. Drawn by the shell, which owns what each of them does.
+///
+/// The document camera's own buttons (immersive_controls.dart; user,
+/// 2026-12-02): 44pt circles of its dark glass with white glyphs, the same
+/// margin from the edges and the same height below the status bar, so the two
+/// cameras have one set of controls. They were solid discs in the flow's
+/// colours. Mirrors the React Native SDK's ImmersiveSheetControls.
 class LivenessImmersiveControls extends StatelessWidget {
   const LivenessImmersiveControls({super.key, this.onBack, this.onClose});
 
   final VoidCallback? onBack;
   final VoidCallback? onClose;
 
-  /// Where the middle of each button sits from its edge of the screen. Fixed,
-  /// so the picture does not move when the tap area grows around it.
-  static const double _centreInset = 32;
-
   @override
   Widget build(BuildContext context) {
-    // 44 on iOS, 48 on Android: each platform's own minimum.
-    final target =
-        defaultTargetPlatform == TargetPlatform.android ? 48.0 : 44.0;
-    final top = MediaQueryData.fromView(View.of(context)).viewPadding.top +
-        8 -
-        (target - 44) / 2;
-    final side = _centreInset - target / 2;
+    // The circle is 44 to look at; the tap takes 44 on iOS and 48 on Android,
+    // each platform's own minimum, grown round the circle so it never moves.
+    final target = defaultTargetPlatform == TargetPlatform.android
+        ? 48.0
+        : kImmersiveTopBarHeight;
+    final grow = (target - kImmersiveTopBarHeight) / 2;
+    final top = immersiveTopBarTop(
+            MediaQueryData.fromView(View.of(context)).viewPadding.top) -
+        grow;
+    final side = kImmersiveSideMargin - grow;
     return Stack(
       children: [
         if (onBack != null)
           Positioned(
             top: top,
             left: side,
-            child: _RoundButton(
-              // The long arrow the header's own back button draws.
-              icon: UiIcons.moveLeft,
-              iconSize: 22,
+            child: _GlassButton(
+              // The document camera's back arrow.
+              icon: UiIcons.arrowLeft,
               label: 'Back',
               target: target,
               onTap: onBack!,
@@ -45,9 +51,8 @@ class LivenessImmersiveControls extends StatelessWidget {
           Positioned(
             top: top,
             right: side,
-            child: _RoundButton(
+            child: _GlassButton(
               icon: UiIcons.x,
-              iconSize: 20,
               label: 'Close',
               target: target,
               onTap: onClose!,
@@ -58,19 +63,15 @@ class LivenessImmersiveControls extends StatelessWidget {
   }
 }
 
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
+class _GlassButton extends StatefulWidget {
+  const _GlassButton({
     required this.icon,
-    required this.iconSize,
     required this.label,
     required this.target,
     required this.onTap,
   });
 
   final UiIconData icon;
-
-  /// The size the header draws this glyph at, so it is the same control.
-  final double iconSize;
   final String label;
 
   /// The side of the square that takes the tap.
@@ -78,38 +79,47 @@ class _RoundButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_GlassButton> createState() => _GlassButtonState();
+}
+
+class _GlassButtonState extends State<_GlassButton> {
+  bool _pressed = false;
+
+  void _set(bool pressed) {
+    if (_pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
     return Semantics(
       button: true,
-      label: label,
+      label: widget.label,
       // The children are excluded so the button is read once, by its name.
-      // That also drops the ink well's own tap, so it is given here: without
+      // That also drops the gesture's own tap, so it is given here: without
       // it a screen reader could find the button and not press it.
-      onTap: onTap,
+      onTap: widget.onTap,
       excludeSemantics: true,
-      // 40 to look at, as in the header; the whole square takes the tap.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: widget.onTap,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
         child: SizedBox.square(
-          dimension: target,
+          dimension: widget.target,
           child: Center(
-            child: Material(
-              color: colors.backgroundSecondary,
-              shape: CircleBorder(side: BorderSide(color: colors.border)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: UiIcon(
-                    icon,
-                    size: iconSize,
-                    color: colors.textDark.withValues(alpha: 0.8),
-                  ),
-                ),
+            // A background change while pressed, never a layout shift, as the
+            // document camera's.
+            child: Container(
+              width: kImmersiveTopBarHeight,
+              height: kImmersiveTopBarHeight,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: _pressed ? ImmersiveGlass.pressed : ImmersiveGlass.fill,
+                borderRadius: BorderRadius.circular(UiRadius.full),
+                border: Border.all(color: ImmersiveGlass.border),
               ),
+              child: UiIcon(widget.icon, size: 20, color: ImmersiveGlass.text),
             ),
           ),
         ),
