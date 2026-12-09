@@ -33,13 +33,16 @@ import '../liveness/capture_pose.dart';
 import '../liveness/face_detection.dart';
 import '../liveness/face_window.dart';
 import '../liveness/capture_tuning.dart';
+import '../liveness/camera_colour.dart';
+import '../liveness/camera_colour_switch.dart' show cameraColourCheckProvider;
+import '../liveness/camera_image_colour.dart';
 import '../liveness/challenge_manager.dart';
 import '../liveness/face_rgb_sampler.dart';
 import '../liveness/flash_challenge.dart';
 import '../liveness/flash_outcome.dart';
 import '../liveness/flash_overlay_color.dart';
 import '../config/bright_screen.dart';
-import '../providers/theme_provider.dart' show livenessCameraOnProvider;
+import '../providers/theme_provider.dart' show livenessCameraOnProvider, selfieHandingOverProvider;
 import '../liveness/flash_detector.dart';
 import '../liveness/liveness_speaker.dart';
 import '../liveness/liveness_types.dart';
@@ -58,7 +61,7 @@ import '../liveness/native_liveness_recorder.dart';
 import '../providers/camera_provider.dart';
 import '../providers/verification_provider.dart';
 import '../providers/verification_state.dart';
-import '../providers/step_order.dart' show effectiveCountry;
+import '../providers/step_order.dart' show effectiveCountry, livenessVoiceCountry;
 import '../providers/leave_question_provider.dart';
 import '../providers/liveness_provider.dart';
 import '../services/api_service.dart';
@@ -67,6 +70,7 @@ import '../services/verification_error_mapper.dart';
 import '../services/media_compress_service.dart';
 import '../services/retry.dart';
 import '../utils/permissions.dart';
+import '../utils/journey_client.dart' show recordJourneyEvent;
 import '../widgets/camera_permission_view.dart';
 import '../widgets/camera_permission_priming_view.dart';
 import '../widgets/ready_primer.dart';
@@ -219,6 +223,9 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   final FaceDetectorService _detector = createFaceDetectorService();
   late final LivenessSpeaker _speaker;
   final _BrightnessSampler _brightnessSampler = _BrightnessSampler();
+  // Whether the camera shows colour (liveness/camera_colour.dart): an infrared
+  // or night-vision feed holds the liveness before it starts.
+  final CameraColourWatch _colourWatch = CameraColourWatch();
 
   bool _processing = false;
   bool _capturingHandled = false;
@@ -284,6 +291,11 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   bool? _publishedCameraOn;
   StateController<bool>? _cameraOnCtrl;
 
+  /// Whether the hand-over's loading screen is up, published for the header
+  /// (theme_provider.dart selfieHandingOverProvider).
+  StateController<bool>? _handingOverCtrl;
+  bool _publishedHandingOver = false;
+
   // Latest camera-stream frame, kept whole (not just its bytes) so flash
   // liveness can sample the face region's mean RGB from it (iOS).
   CameraImage? _latestImage;
@@ -336,7 +348,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   int _checkRetakes = 0;
 
   /// What the selfie check asks for, if anything.
-  SelfieRetakeAdvice? get _selfieCheckAdvice => selfieRetakeAdvice(_selfieCheck, _checkRetakes);
+  SelfieRetakeAdvice? get _selfieCheckAdvice => selfieRetakeAdvice(_selfieCheck, _checkRetakes,
+      colourCheck: ref.read(cameraColourCheckProvider));
 
   /// A retake begins: counted when the check asked for it, and the check starts over.
   void _noteRetakeForCheck() {
@@ -419,6 +432,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     _ringTicker = createTicker(_ringTick)..start();
     WidgetsBinding.instance.addObserver(this);
     _cameraOnCtrl = ref.read(livenessCameraOnProvider.notifier);
+    _handingOverCtrl = ref.read(selfieHandingOverProvider.notifier);
     _speaker = _createSpeaker();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrime());
     // A stored selfie with no uploaded mediaId is an interrupted upload
@@ -433,7 +447,9 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   }
 
   /// The step's speaker: the workflow's Toden voice when it has one, its clips
-  /// loading from the server this flow talks to, else the device voice.
+  /// loading from the server this flow talks to, else the device voice. It is
+  /// given the lines as shown and says them in the flow's language where it
+  /// can, else in English (voice_playback.dart flowVoiceLanguage).
   LivenessSpeaker _createSpeaker() {
     String? baseUrl;
     try {
@@ -444,9 +460,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     final config = ref.read(verificationConfigProvider);
     String? country;
     try {
-      // The country of the document being verified: the voice is chosen for it.
-      final code = effectiveCountry(config, ref.read(kYCNotifierProvider));
-      country = code.isEmpty ? null : code;
+      // Whose accent the voice speaks: the holder's nationality where the
+      // document names another than its own (a residence card, 2026-12-08),
+      // else the country of the document being verified.
+      country = livenessVoiceCountry(config, ref.read(kYCNotifierProvider));
     } catch (_) {
       country = null;
     }
@@ -455,6 +472,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       baseUrl: baseUrl,
       country: country,
       userId: config.userId,
+      flowLanguage: flowLanguageOf(config),
     );
   }
 
@@ -504,6 +522,14 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     // Leaving the screen closes its camera: hand the flow its own theme and
     // brightness back. After the frame, as a provider may not change while the
     // tree is being torn down; a flow that closed has nothing left to clear.
+    final handingOver = _handingOverCtrl;
+    if (_publishedHandingOver && handingOver != null) {
+      Future.microtask(() {
+        try {
+          handingOver.state = false;
+        } catch (_) {}
+      });
+    }
     final cameraOn = _cameraOnCtrl;
     if (_publishedCameraOn == true && cameraOn != null) {
       Future.microtask(() {
@@ -574,6 +600,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     _pendingRecordingStop = null;
     _cameraPermissionReported = false;
     _brightnessSampler.reset();
+    _colourWatch.reset();
     if (mounted) setState(() => _nativeTextureId = null);
     ref.read(livenessNotifierProvider.notifier).reset();
     await _init();
@@ -739,6 +766,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       // reaches _onCameraImage — it ships the mean luma + face-region RGB with
       // the face data so lighting guidance AND flash liveness work here.
       if (data.brightness >= 0) _checkBrightnessLuma(data.brightness);
+      // Colour from the face's mean colour, the only colour that reaches Dart.
+      _checkColour(() => readColourOfRgb(data.faceRgb));
       _latestNativeRgb = data.faceRgb; // flash reflection source on Android
       notifier.processFrame(data);
       final recorder = _nativeRecorder;
@@ -773,6 +802,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     // Sample brightness (throttled to ~800ms). Only update state when it
     // actually changes to avoid unnecessary rebuilds.
     _checkBrightness(image);
+    _checkColour(() => measureCameraImage(image).reading);
 
     _detector
         .detect(image, sensorOrientation: _sensorOrientation)
@@ -828,6 +858,31 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     ref.read(livenessNotifierProvider.notifier).setLightingGuidance(
           nowDim ? 'dark' : (nowBright ? 'bright' : null),
         );
+  }
+
+  /// One colour reading ([read], at most every
+  /// [CameraColourRules.sampleIntervalMs]) into the watch, and its verdict
+  /// into the state machine, which holds the start while the feed has no
+  /// colour. The journey is told once, when the feed is found colourless
+  /// before the liveness ran. While the platform has the check off
+  /// (liveness/camera_colour_switch.dart) no frame is read, and a hold set
+  /// before it was turned off is let go.
+  void _checkColour(ColourReading Function() read) {
+    if (!mounted) return;
+    final notifier = ref.read(livenessNotifierProvider.notifier);
+    if (!ref.read(cameraColourCheckProvider)) {
+      if (_colourWatch.state != kInitialColourState) {
+        _colourWatch.reset();
+        notifier.setCameraColour(kInitialColourState);
+      }
+      return;
+    }
+    if (!_colourWatch.due()) return;
+    final tripped = _colourWatch.add(read());
+    notifier.setCameraColour(_colourWatch.state);
+    if (tripped && ref.read(livenessNotifierProvider).noColour) {
+      recordJourneyEvent('camera_no_colour');
+    }
   }
 
   // ── Phase handlers ─────────────────────────────────────────────────────────
@@ -1704,25 +1759,20 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
         // Shrinking and uploading fail for different reasons, and Core names
         // each (compression_failed, upload_failed): one catch for both hid
         // which step lost iPhone head-directions videos (2026-11-18).
+        // prepareVideo answers null when nothing under Core's upload limit
+        // could be made of the clip.
         Uint8List? videoBytes;
-        var tooLarge = false;
         try {
           final prepared = await prepareVideo(
             _livenessVideoPath!,
             label: 'liveness video',
           );
-          videoBytes = prepared.bytes;
-          // Not shrunk and over Core's limit: an upload that cannot succeed.
-          tooLarge = !prepared.shrunk && prepared.bytes.length > kMaxUploadBytes;
+          videoBytes = prepared?.bytes;
         } catch (e) {
           if (kDebugMode) debugPrint('KYC liveness video compression failed: $e');
         }
-        if (videoBytes == null || tooLarge) {
-          videoReport = {
-            'recorded': false,
-            'failure': 'compression_failed',
-            if (videoBytes != null) 'bytes': videoBytes.length,
-          };
+        if (videoBytes == null) {
+          videoReport = {'recorded': false, 'failure': 'compression_failed'};
         } else if (videoBytes.isEmpty) {
           videoReport = {'recorded': false, 'failure': 'recording_empty'};
         } else {
@@ -1757,7 +1807,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       report(() => notifier.setSelfieUpload(SelfieUploadState.done));
     } catch (e) {
       // Retries exhausted — show the inline error AND report a typed error.
-      final verificationError = mapToVerificationError(e, context: ErrorContext.upload);
+      final verificationError = mapToVerificationError(e,
+          context: ErrorContext.upload, t: ref.read(verificationTextProvider));
       if (mounted) {
         setState(() {
           _isUploadingSelfie = false;
@@ -1826,6 +1877,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   /// Advance exactly once, on the first build on which the selfie is ready.
   Widget _handOver() {
+    _wantsHandingOver = true;
     if (!_handedOver) {
       _handedOver = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1900,6 +1952,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           notifier.endOnSessionRefusal(e);
         } catch (_) {}
       },
+      t: ref.read(verificationTextProvider),
     );
     if (!mounted || report != _failureReports) return;
     setState(() => _attemptsLeft = line);
@@ -1922,6 +1975,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       _pendingRecordingStop = null;
     });
     _brightnessSampler.reset();
+    _colourWatch.reset();
     _speaker.stop(); // the retry says its first line again
     ref.read(livenessNotifierProvider.notifier).reset();
 
@@ -1965,6 +2019,17 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   /// Tells the flow whether the step is lit (bright screen). After the
   /// frame: a provider may not change while this screen is building.
+  /// Tells the header the hand-over's loading screen is up (or gone), after the
+  /// frame, as a provider may not change while the tree is being built.
+  void _publishHandingOver(bool on) {
+    if (_publishedHandingOver == on) return;
+    _publishedHandingOver = on;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _publishedHandingOver != on) return;
+      _handingOverCtrl?.state = on;
+    });
+  }
+
   void _publishCameraOn(bool on) {
     if (_publishedCameraOn == on) return;
     _publishedCameraOn = on;
@@ -1978,6 +2043,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   /// Whether this build ends on the live camera, which takes the whole screen.
   bool _wantsImmersive = false;
+
+  /// Whether this build ends on the hand-over's loading screen, whose header
+  /// is empty as the submitted step's is.
+  bool _wantsHandingOver = false;
 
   /// How long the frame is held after the photo before the review takes
   /// over: the close of the ring, and full screen the shutter and the tick
@@ -2048,6 +2117,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
             livenessCutout(screen),
             MediaQueryData.fromView(View.of(context)).viewPadding.top,
           ),
+          // Drawn magnified behind the window (liveness_cutout.dart).
+          magnify: kLivenessPreviewMagnify,
         );
       }
     }
@@ -2070,8 +2141,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   @override
   Widget build(BuildContext context) {
     _wantsImmersive = false;
+    _wantsHandingOver = false;
     final content = _content(context);
     _syncImmersive(_wantsImmersive);
+    _publishHandingOver(_wantsHandingOver);
     _syncFaceWindow(
       context,
       ref.read(cameraNotifierProvider.notifier).controller,
@@ -2199,10 +2272,9 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     // step will ask) and before the camera (which is useless without it).
     final faceModel = _faceModel.state.value;
     if (faceModel == ModelReadyState.unavailable) {
-      return const _LoadingView(
-        title: 'Face check unavailable',
-        error: "Face verification couldn't start on this device. Check your "
-            'connection and try again, or use a different device.',
+      return _LoadingView(
+        title: context.verificationText('presence.faceModel.unavailableTitle'),
+        error: context.verificationText('presence.faceModel.unavailableDescription'),
       );
     }
     if (faceModel == ModelReadyState.preparing) {
@@ -2227,8 +2299,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     if (_permissionDenied || cameraState.isPermissionDenied) {
       _reportCameraPermissionDenied(cameraState.error);
       return CameraPermissionView(
-        message: cameraState.error ??
-            'Camera access is required for the liveness check. Please allow camera access and try again.',
+        message: cameraState.errorIn(context.verificationText) ??
+            context.verificationText('presence.permissionDenied.bodyDevice'),
         onOpenSettings: openDeviceAppSettings,
         // iOS: changing the permission can only happen in Settings (which
         // relaunches the app), so an in-place "Try Again" can't succeed — omit it.
@@ -2245,7 +2317,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       // A camera that failed to start has something to say, and says it in
       // the sheet. One that is only starting already has the screen.
       if (cameraState.error != null) {
-        return _LoadingView(error: cameraState.error);
+        return _LoadingView(
+            error: cameraState.errorIn(context.verificationText));
       }
       return _fullScreen(const _ImmersiveLoading());
     }
@@ -2270,6 +2343,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
         // stays dark (user, 2026-12-02). A retake lights it again.
         _lit = livenessStepLit(alreadyLit: _lit, cameraRunning: false, cameraDone: true);
         _publishCameraOn(_lit);
+        _wantsHandingOver = true;
         // In the flow's own theme, as the review is.
         return LivenessOwnTheme.wrap(
           context,
@@ -2328,9 +2402,10 @@ class _LoadingView extends StatelessWidget {
 
   /// Heading above [error]. The camera is the usual reason; the face model
   /// is the other.
-  final String title;
+  final String? title;
 
-  const _LoadingView({this.error, this.title = 'Camera unavailable'});
+  /// Null: the camera's own heading, "Camera unavailable".
+  const _LoadingView({this.error, this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -2347,7 +2422,7 @@ class _LoadingView extends StatelessWidget {
             const UiIcon(UiIcons.videoOff,
                 size: 48, color: UiColors.error),
             const SizedBox(height: UiSpacing.md),
-            Text(title,
+            Text(title ?? context.verificationText('presence.camera.unavailableTitle'),
                 style: text.heading3, textAlign: TextAlign.center),
             const SizedBox(height: UiSpacing.sm),
             Text(error!, style: text.bodyMedium, textAlign: TextAlign.center),
@@ -2360,7 +2435,7 @@ class _LoadingView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Setting up…',
+          context.verificationText('presence.camera.settingUp'),
           style: text.heading3.copyWith(color: colors.textSecondary),
           textAlign: TextAlign.center,
         ),
@@ -2565,7 +2640,8 @@ class _ActiveView extends StatelessWidget {
     final hasWarning = livenessState.wrongGesture ||
         livenessState.positionGuidance != null ||
         livenessState.multipleFaces ||
-        livenessState.lightingGuidance != null;
+        livenessState.lightingGuidance != null ||
+        livenessState.noColour;
 
     Widget instructionWith({Widget? leading}) => _InstructionBanner(
       overCamera: immersive,
@@ -2578,6 +2654,7 @@ class _ActiveView extends StatelessWidget {
       wrongGesture: livenessState.wrongGesture,
       multipleFaces: livenessState.multipleFaces,
       lightingGuidance: livenessState.lightingGuidance,
+      noColour: livenessState.noColour,
     );
     final instruction = instructionWith();
 
@@ -2614,7 +2691,7 @@ class _ActiveView extends StatelessWidget {
       if (isFailed) ...[
         SizedBox(height: immersive ? 0 : UiSpacing.md),
         Text(
-          "Time's up. Let's try again.",
+          context.verificationText('presence.failed.timeoutRetry'),
           style: context.myazaText.bodyMedium.copyWith(
             color: UiColors.error,
             fontWeight: FontWeight.w500,
@@ -2626,7 +2703,7 @@ class _ActiveView extends StatelessWidget {
           LivenessAttemptsLeft(text: attemptsLeft!),
         ],
         const SizedBox(height: UiSpacing.lg),
-        UiButton(label: 'Try Again', onPressed: onRetry),
+        UiButton(label: context.verificationText('presence.tryAgainButton'), onPressed: onRetry),
       ],
     ];
 
@@ -2755,29 +2832,36 @@ class _LivePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final textureId = nativeTextureId;
     if (textureId != null && textureId >= 0) {
-      return NativeCameraPreview(
+      return _magnified(NativeCameraPreview(
         textureId: textureId,
         bufferWidth: nativePreviewW,
         bufferHeight: nativePreviewH,
-      );
+      ));
     }
     final camera = controller;
     if (camera != null && camera.value.isInitialized) {
-      return _CameraPreviewFill(controller: camera);
+      return _magnified(_CameraPreviewFill(controller: camera));
     }
     return ColoredBox(color: context.myazaColors.background);
   }
+
+  /// Drawn larger than the screen about its centre (liveness_cutout.dart
+  /// kLivenessPreviewMagnify), so a face at a distance the front camera
+  /// focuses at fills the window. Both previews are Flutter textures, so a
+  /// scale draws them the same on every platform; the clip keeps the overflow
+  /// off the rest of the screen.
+  static Widget _magnified(Widget preview) => ClipRect(
+        child: Transform.scale(scale: kLivenessPreviewMagnify, child: preview),
+      );
 }
 
 // ─── Selfie review view ───────────────────────────────────────────────────────
 //
 // Shows the captured selfie in a circle so the user can retake or continue.
 
-/// The finished liveness step, when the person comes back to it. The same
-/// wording as the web and React Native SDKs.
-const String kSelfieDoneTitle = 'Selfie already taken';
-const String kSelfieDoneBody =
-    'You have completed this step. There is nothing more to do here.';
+// The finished liveness step, when the person comes back to it, reads
+// `presence.review.doneTitle` and `presence.review.doneDescription`: the same
+// wording as the web and React Native SDKs.
 
 class _SelfieReviewView extends StatelessWidget {
   /// Null on a restored session: the mediaId survived, the preview did not.
@@ -2832,7 +2916,8 @@ class _SelfieReviewView extends StatelessWidget {
 
     final retrying = retryInfo != null && isUploading
         ? Text(
-            'Upload failed. Retrying (${retryInfo!.attempt}/${retryInfo!.total})…',
+            context.verificationText('presence.review.retrying',
+                vars: {'attempt': retryInfo!.attempt, 'total': retryInfo!.total}),
             style: context.myazaText.bodySmall.copyWith(
               color: const Color(0xFF92400E), // amber-800
             ),
@@ -2843,7 +2928,7 @@ class _SelfieReviewView extends StatelessWidget {
     final failed = uploadError != null
         ? UiAlert(
             variant: UiAlertVariant.error,
-            title: 'Upload failed',
+            title: context.verificationText('presence.upload.failedTitle'),
             message: uploadError!,
             onDismiss: onDismissError,
           )
@@ -2857,7 +2942,7 @@ class _SelfieReviewView extends StatelessWidget {
     final continueHeld = uploadError == null && (checking || (advice != null && !advice.canContinue));
     final retakeButton = advice != null
         ? UiButton(
-            label: kSelfieCheckRetake,
+            label: context.verificationText('presence.check.retake'),
             onPressed: isUploading ? null : onRetake,
             leadingIcon: const UiIcon(UiIcons.rotateCcw),
           )
@@ -2867,11 +2952,12 @@ class _SelfieReviewView extends StatelessWidget {
             leadingIcon: const UiIcon(UiIcons.rotateCcw),
           );
     final continueLabel = uploadError != null
-        ? 'Try Again'
+        ? context.verificationText('presence.tryAgainButton')
         : advice != null
             ? context.verificationText('common.continueAnyway')
             : context.verificationText('common.continue');
-    final continueIcon = UiIcon(uploadError != null ? UiIcons.rotateCcw : UiIcons.check);
+    // No icon on Continue, as React Native (LivenessReview.tsx): only a retry carries one.
+    final continueIcon = uploadError != null ? const UiIcon(UiIcons.rotateCcw) : null;
     final continuePressed = isUploading || continueHeld ? null : onContinue;
     final actions = Row(
       children: [
@@ -2887,15 +2973,29 @@ class _SelfieReviewView extends StatelessWidget {
       ],
     );
     // The selfie check's request, or its progress, in place of the soft-photo notice.
+    // As React Native's review (LivenessReview.tsx, user review 2026-12-08):
+    // one plain line with the alert mark, no boxed alert and no title, since
+    // the button under it already says "Take it again".
     final Widget photoNote = advice != null
-        ? UiAlert(
-            variant: UiAlertVariant.warning,
-            title: kSelfieCheckRetake,
-            message: selfieProblemMessage(advice.problem),
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: UiSpacing.sm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                UiIcon(UiIcons.circleAlert, size: 16, color: context.myazaColors.textDark),
+                const SizedBox(width: UiSpacing.sm),
+                Expanded(
+                  child: Text(
+                    selfieProblemMessage(advice.problem, t: context.verificationText),
+                    style: context.myazaText.bodySmall.copyWith(color: context.myazaColors.textDark),
+                  ),
+                ),
+              ],
+            ),
           )
         : checking
             ? Text(
-                kSelfieCheckChecking,
+                context.verificationText('presence.check.checking'),
                 textAlign: TextAlign.center,
                 style: context.myazaText.bodySmall.copyWith(color: context.myazaColors.textSecondary),
               )
@@ -2924,10 +3024,10 @@ class _SelfieReviewView extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   isUploading
-                      ? 'Saving your selfie…'
+                      ? context.verificationText('presence.review.saving')
                       : done
-                          ? kSelfieDoneTitle
-                          : 'Selfie captured',
+                          ? context.verificationText('presence.review.doneTitle')
+                          : context.verificationText('presence.review.captured'),
                   // White on the document camera's dark glass (2026-12-02).
                   style: context.myazaText.label.copyWith(
                     color: ImmersiveGlass.text,
@@ -2956,7 +3056,7 @@ class _SelfieReviewView extends StatelessWidget {
                 const SizedBox(height: UiSpacing.sm),
               ] else if (done) ...[
                 Text(
-                  kSelfieDoneBody,
+                  context.verificationText('presence.review.doneDescription'),
                   textAlign: TextAlign.center,
                   style: context.myazaText.bodySmall
                       .copyWith(color: colors.textDark),
@@ -3005,7 +3105,7 @@ class _SelfieReviewView extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(UiSpacing.lg),
                         child: Text(
-                          kSelfieDoneTitle,
+                          context.verificationText('presence.review.doneTitle'),
                           textAlign: TextAlign.center,
                           // The SDK's own tokens, not the ambient Material
                           // theme: Material's bodySmall is a dark grey meant
@@ -3053,7 +3153,9 @@ class _SelfieReviewView extends StatelessWidget {
         if (done) ...[
           const SizedBox(height: UiSpacing.md),
           Text(
-            imageBytes != null ? '$kSelfieDoneTitle. $kSelfieDoneBody' : kSelfieDoneBody,
+            context.verificationText(imageBytes != null
+                ? 'presence.review.doneLabel'
+                : 'presence.review.doneDescription'),
             textAlign: TextAlign.center,
             style: context.myazaText.bodySmall.copyWith(
               color: context.myazaColors.textSecondary,
@@ -3101,7 +3203,7 @@ class _ImmersiveLoading extends StatelessWidget {
       above: (_) => Center(
         child: LivenessFrostedPill(
           child: Text(
-            'Getting the camera ready…',
+            context.verificationText('presence.camera.gettingReady'),
             // White on the document camera's dark glass (2026-12-02).
             style: context.myazaText.label.copyWith(
               color: ImmersiveGlass.text,
@@ -3196,6 +3298,9 @@ class _InstructionBanner extends StatelessWidget {
   /// 'dark', 'bright', or null — poor-lighting guidance.
   final String? lightingGuidance;
 
+  /// The camera shows no colour (liveness/camera_colour.dart).
+  final bool noColour;
+
   /// Over the camera: the instruction is the text colour itself, at every
   /// phase. The gold a gesture wears in the sheet does not read on the pill.
   final bool overCamera;
@@ -3214,6 +3319,7 @@ class _InstructionBanner extends StatelessWidget {
     this.wrongGesture = false,
     this.multipleFaces = false,
     this.lightingGuidance,
+    this.noColour = false,
   });
 
   @override
@@ -3232,24 +3338,32 @@ class _InstructionBanner extends StatelessWidget {
     final colors = context.myazaColors;
     final text   = context.myazaText;
 
-    // Priority: no-face > multiple faces > lighting > position > wrong > passed
+    // Priority: no colour > no-face > multiple faces > lighting > position >
+    // wrong > passed. No colour first: an infrared camera still finds the
+    // face, and "no face" would hide why nothing starts.
     final String displayText;
     final Color  textColor;
 
-    if (showNoFace) {
-      displayText = 'No face detected';
+    if (noColour) {
+      displayText = presenceInstruction(kNoColourLine, context.verificationText);
+      textColor   = UiColors.error;
+    } else if (showNoFace) {
+      displayText = context.verificationText('presence.camera.noFace');
       textColor   = UiColors.error;
     } else if (multipleFaces) {
-      displayText = LivenessNotifier.multipleFacesGuidance;
+      displayText = presenceInstruction(
+          LivenessNotifier.multipleFacesGuidance, context.verificationText);
       textColor   = UiColors.error;
     } else if (lightingGuidance != null) {
-      displayText = lightingGuidanceText(lightingGuidance!);
+      displayText = presenceInstruction(
+          lightingGuidanceText(lightingGuidance!), context.verificationText);
       textColor = UiColors.error;
     } else if (hasPositionWarning) {
-      displayText = positionGuidanceText(positionGuidance!);
+      displayText = presenceInstruction(
+          positionGuidanceText(positionGuidance!), context.verificationText);
       textColor = UiColors.error;
     } else if (hasWrongGesture) {
-      displayText = 'Wrong gesture';
+      displayText = context.verificationText('presence.challenge.wrongGesture');
       textColor   = UiColors.error;
     } else if (isChallengePassed || isComplete) {
       // Green on completion too: the ring, the border and the shutter all land
@@ -3550,7 +3664,7 @@ class _CameraCircle extends StatelessWidget {
                     if (phase == LivenessPhase.complete)
                       CapturedTick(
                         visible: true,
-                        announcement: 'Selfie taken',
+                        announcement: 'Selfie taken'.shownWith(context.verificationText),
                         borderRadius: BorderRadius.circular(circleSize / 2),
                       ),
                   ],
@@ -3663,7 +3777,7 @@ class _CameraPlaceholder extends StatelessWidget {
                   ),
                   const SizedBox(height: UiSpacing.sm),
                   Text(
-                    'Loading…',
+                    context.verificationText('presence.camera.loading'),
                     style: text.bodySmall.copyWith(
                       color: colors.textSecondary,
                     ),
@@ -3829,7 +3943,7 @@ class _StepConnector extends StatelessWidget {
                 width: 32 * animatedFill,
                 height: 2,
                 child: OverflowBox(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   maxWidth: 32,
                   child: Container(
                     width: 32,
@@ -3934,9 +4048,8 @@ class _LightingWarningBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final show = isDim || isBright;
-    final message = isBright
-        ? 'Too bright. Reduce glare or move away from direct light for better detection.'
-        : 'It looks dark here. Move to a brighter area or near a light source for better detection.';
+    final message = context.verificationText(
+        isBright ? 'presence.lighting.brightNotice' : 'presence.lighting.darkNotice');
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
@@ -4154,7 +4267,8 @@ LivenessSides? sidesFor(LivenessState state) {
   if (run.isEmpty) return null;
   final outOfPlace = state.positionGuidance != null ||
       state.multipleFaces ||
-      state.lightingGuidance != null;
+      state.lightingGuidance != null ||
+      state.noColour;
   final asked = state.phase == LivenessPhase.challenge && !outOfPlace
       ? kSideOf[state.activeChallenge]
       : null;

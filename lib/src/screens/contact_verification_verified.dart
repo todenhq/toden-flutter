@@ -33,10 +33,10 @@ class ContactVerifiedView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final what = isPhone ? 'phone number' : 'email';
+    final t = context.verificationText;
     final label = (destination != null && destination!.isNotEmpty)
-        ? '$destination is verified.'
-        : 'Your $what is verified.';
+        ? t('contact.verified', vars: {'destination': destination})
+        : t(isPhone ? 'contact.verified.phone' : 'contact.verified.email');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,7 +63,8 @@ class ContactVerifiedView extends StatelessWidget {
         ),
         const SizedBox(height: UiSpacing.xl),
         UiButton(
-            label: context.verificationText('common.continue'), onPressed: onContinue),
+            label: context.verificationText('common.continue'),
+            onPressed: onContinue),
       ],
     );
   }

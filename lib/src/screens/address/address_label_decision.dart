@@ -48,15 +48,16 @@ class AddressLabelDecision extends StatelessWidget {
                   color: colors.primary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: UiIcon(UiIcons.mapPinned,
-                    size: 16, color: colors.primary),
+                child:
+                    UiIcon(UiIcons.mapPinned, size: 16, color: colors.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.verificationText('address.labelDecision.title'),
+                    Text(
+                        context.verificationText('address.labelDecision.title'),
                         style:
                             text.label.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
@@ -69,17 +70,15 @@ class AddressLabelDecision extends StatelessWidget {
                         style: text.bodySmall
                             .copyWith(color: colors.textSecondary, height: 1.4),
                         children: [
-                          const TextSpan(text: 'Keep '),
-                          TextSpan(
-                            text: label,
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: colors.textDark),
-                          ),
-                          const TextSpan(
-                            text: ' as your address, or update it to match the '
-                                'new spot?',
-                          ),
+                          for (final part in _bodyParts(context))
+                            part == null
+                                ? TextSpan(
+                                    text: label,
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.textDark),
+                                  )
+                                : TextSpan(text: part),
                         ],
                       ),
                     ),
@@ -92,12 +91,13 @@ class AddressLabelDecision extends StatelessWidget {
           // Indented under the text (web pl-11), and COMPACT: a 36px pair
           // rather than two 48px flow buttons, the same buttons RN draws.
           Padding(
-            padding: const EdgeInsets.only(left: 44),
+            padding: const EdgeInsetsDirectional.only(start: 44),
             child: Row(
               children: [
                 Expanded(
                   child: _DecisionButton(
-                    label: context.verificationText('address.labelDecision.keep'),
+                    label:
+                        context.verificationText('address.labelDecision.keep'),
                     primary: true,
                     onTap: onKeep,
                   ),
@@ -105,7 +105,8 @@ class AddressLabelDecision extends StatelessWidget {
                 const SizedBox(width: UiSpacing.sm),
                 Expanded(
                   child: _DecisionButton(
-                    label: context.verificationText('address.labelDecision.adopt'),
+                    label:
+                        context.verificationText('address.labelDecision.adopt'),
                     onTap: onAdopt,
                   ),
                 ),
@@ -164,4 +165,22 @@ class _DecisionButton extends StatelessWidget {
       ),
     );
   }
+}
+
+// Marks where the picked label sits in the translated sentence, so the label
+// can be drawn bold wherever the language puts it.
+const String _kLabelMark = '\u{E000}';
+
+/// The question's sentence around the label: text runs, with null where the
+/// label goes.
+List<String?> _bodyParts(BuildContext context) {
+  final sentence = context.verificationText('address.labelDecision.body',
+      vars: {'label': _kLabelMark});
+  final runs = sentence.split(_kLabelMark);
+  return [
+    for (var i = 0; i < runs.length; i++) ...[
+      if (i > 0) null,
+      if (runs[i].isNotEmpty) runs[i],
+    ],
+  ];
 }

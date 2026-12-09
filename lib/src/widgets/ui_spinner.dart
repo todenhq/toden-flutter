@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 
 // THE loading spinner, everywhere in the SDK: the same hooked arc the web SDK
 // and the dashboard spin (their `Loader2`, Hugeicons' Loading02), turning once
@@ -83,7 +84,7 @@ class _UiSpinnerState extends State<UiSpinner> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final colour = widget.color ?? widget.valueColor?.value ?? context.myazaColors.primary;
     return Semantics(
-      label: 'Loading',
+      label: context.verificationText('general.spinner.loading'),
       child: LayoutBuilder(
         builder: (context, box) {
           final side = box.biggest.shortestSide.isFinite ? box.biggest.shortestSide : kSpinnerDefaultSize;

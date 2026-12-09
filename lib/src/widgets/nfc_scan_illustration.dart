@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'nfc_scan_painter.dart';
 
 /// The NFC scan illustration, ported 1:1 from the web SDK's
@@ -61,7 +62,7 @@ class _NfcScanIllustrationState extends State<NfcScanIllustration>
     return Center(
       child: Semantics(
         image: true,
-        label: 'A phone held close to the chip in your document',
+        label: context.verificationText('nfc.illustration.label'),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 384),
           child: AspectRatio(

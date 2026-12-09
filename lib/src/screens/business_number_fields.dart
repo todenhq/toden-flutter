@@ -46,8 +46,9 @@ class BusinessNumberFields extends StatelessWidget {
         // until there is an error to show.
         UiInput(
           label: productDef.input == BusinessProductInput.tin
-              ? productDef.inputLabel
-              : context.verificationText('business.details.registrationNumberLabel'),
+              ? productDef.inputLabelIn(context.verificationText)
+              : context
+                  .verificationText('business.details.registrationNumberLabel'),
           controller: regCtrl,
           hint: regHint.placeholder,
           textCapitalization: TextCapitalization.characters,
@@ -55,7 +56,10 @@ class BusinessNumberFields extends StatelessWidget {
           errorText: regCtrl.text.trim().isNotEmpty && !numberValid
               ? (!formatOk && regHint.formatError != null
                   ? regHint.formatError
-                  : 'Enter a valid ${productDef.inputLabel.toLowerCase()}.')
+                  : context.verificationText(
+                      productDef.input == BusinessProductInput.tin
+                          ? 'business.details.invalidTin'
+                          : 'business.details.invalidRegistrationNumber'))
               : null,
           helperText: regHint.tip,
           onChanged: (v) => onChanged('registrationNumber', v),
@@ -69,7 +73,7 @@ class BusinessNumberFields extends StatelessWidget {
           const SizedBox(height: UiSpacing.xs),
           UiInput(
             controller: nameCtrl,
-            hint: 'Enter the registered business name',
+            hint: context.verificationText('business.details.namePlaceholder'),
             autocorrect: false,
             onChanged: (v) => onChanged('registrationName', v),
           ),

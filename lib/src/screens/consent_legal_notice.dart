@@ -1,11 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../i18n/text_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/brand.dart';
 import '../config/theme.dart';
 import '../config/trust_attribution.dart';
+import '../i18n/translate.dart' show TextFn, defaultText;
 import '../providers/verification_provider.dart';
 
 /// The consent notice's lead-in when the org's own logo replaces Myaza's in
@@ -16,13 +18,31 @@ String? consentProcessorLead(
   SdkTrustAttribution? attribution, {
   String? workflowCompanyName,
   String? brandingCompanyName,
+  TextFn t = defaultText,
 }) {
   if (!needsProcessorDisclosure(attribution)) return null;
-  final org = myazaProviderName(
-      attribution, workflowCompanyName, brandingCompanyName);
+  final org =
+      myazaProviderName(attribution, workflowCompanyName, brandingCompanyName);
   return org.isEmpty
-      ? 'Verification is processed by Toden.'
-      : 'Verification is processed by Toden for $org.';
+      ? t('welcome.legal.providedByMyaza')
+      : t('welcome.legal.providedFor', vars: {'org': org});
+}
+
+/// [template] as spans, its `{terms}` and `{privacy}` placeholders drawn as
+/// [terms] and [privacy] (the links), so a language can put them where its
+/// sentence needs them.
+List<InlineSpan> _withLinks(
+    String template, InlineSpan terms, InlineSpan privacy) {
+  final spans = <InlineSpan>[];
+  var rest = template;
+  final link = RegExp(r'\{(terms|privacy)\}');
+  for (var m = link.firstMatch(rest); m != null; m = link.firstMatch(rest)) {
+    if (m.start > 0) spans.add(TextSpan(text: rest.substring(0, m.start)));
+    spans.add(m.group(1) == 'terms' ? terms : privacy);
+    rest = rest.substring(m.end);
+  }
+  if (rest.isNotEmpty) spans.add(TextSpan(text: rest));
+  return spans;
 }
 
 /// The consent notice above Continue, one paragraph. Consent is given by
@@ -81,6 +101,7 @@ class _ConsentLegalNoticeState extends ConsumerState<ConsentLegalNotice> {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final config = ref.watch(verificationConfigProvider);
+    final t = context.verificationText;
     final branding =
         ref.watch(kYCNotifierProvider.select((s) => s.serverConfig.branding));
     final attribution = branding?.trustAttribution;
@@ -91,6 +112,7 @@ class _ConsentLegalNoticeState extends ConsumerState<ConsentLegalNotice> {
           ? null
           : config.appearance?.companyName,
       brandingCompanyName: branding?.companyName,
+      t: t,
     );
     final myazaTerms = lead != null;
     // Web: `font-medium text-foreground underline`, as RN draws.
@@ -106,32 +128,27 @@ class _ConsentLegalNoticeState extends ConsumerState<ConsentLegalNotice> {
         style: text.bodySmall,
         children: [
           if (lead != null) TextSpan(text: '$lead '),
-          TextSpan(
-            text: myazaTerms
-                ? 'By tapping Continue, you agree to Toden’s '
-                : 'By tapping Continue, you agree to the ',
-          ),
-          TextSpan(
-              text: 'End User Terms', style: linkStyle, recognizer: _termsTap),
-          const TextSpan(text: ' and '),
-          TextSpan(
-              text: 'Privacy Policy',
-              style: linkStyle,
-              recognizer: _privacyTap),
-          TextSpan(
-            text: widget.isBusiness
-                ? ', and consent to your business and personal data being '
-                    'processed to verify your identity.'
-                : ', and consent to your personal data being processed to '
-                    'verify your identity.',
+          ..._withLinks(
+            t(myazaTerms
+                ? widget.isBusiness
+                    ? 'welcome.legal.myaza.business'
+                    : 'welcome.legal.myaza'
+                : widget.isBusiness
+                    ? 'welcome.legal.business'
+                    : 'welcome.legal'),
+            TextSpan(
+                text: t('welcome.legal.termsLink'),
+                style: linkStyle,
+                recognizer: _termsTap),
+            TextSpan(
+                text: t('welcome.legal.privacyLink'),
+                style: linkStyle,
+                recognizer: _privacyTap),
           ),
           if (widget.capturesFace)
-            const TextSpan(
-              text:
-                  ' This includes facial recognition and recording this session.',
-            )
+            TextSpan(text: ' ${t('welcome.legal.faceAndRecording')}')
           else if (widget.recordsVideo)
-            const TextSpan(text: ' This includes recording this session.'),
+            TextSpan(text: ' ${t('welcome.legal.recording')}'),
         ],
       ),
     );

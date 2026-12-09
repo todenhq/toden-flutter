@@ -51,7 +51,7 @@ Future<void> _pump(
 }
 
 Future<void> _zoomFront(WidgetTester tester) async {
-  await tester.tap(find.byKey(kDocumentReviewFrontKey));
+  await tester.tap(find.byKey(kDocumentReviewCardKey));
   await tester.pumpAndSettle();
   expect(find.byKey(kDocumentReviewZoomKey), findsOneWidget);
 }
@@ -69,12 +69,17 @@ void main() {
     await _pump(tester, uploadOnly);
 
     expect(find.text('Both sides added'), findsOneWidget);
-    expect(find.text('Replace'), findsNWidgets(2));
+    // The one card's action names the side it shows.
+    expect(find.text('Replace front'), findsOneWidget);
     expect(find.textContaining('captured'), findsNothing);
     expect(find.textContaining('Retake'), findsNothing);
 
     await _zoomFront(tester);
-    expect(find.widgetWithText(FilledButton, 'Replace'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(kDocumentReviewZoomKey),
+            matching: find.text('Replace front')),
+        findsOneWidget);
     expect(find.textContaining('Retake'), findsNothing);
   });
 
@@ -85,15 +90,22 @@ void main() {
     expect(find.textContaining('captured'), findsNothing);
   });
 
-  for (final (name, methods) in [('camera-only', cameraOnly), ('both on', both)]) {
+  for (final (name, methods) in [
+    ('camera-only', cameraOnly),
+    ('both on', both)
+  ]) {
     testWidgets('$name keeps the camera wording', (tester) async {
       await _pump(tester, methods);
       expect(find.text('Both sides captured'), findsOneWidget);
-      expect(find.text('Retake'), findsNWidgets(2));
+      expect(find.text('Retake front'), findsOneWidget);
       expect(find.textContaining('Replace'), findsNothing);
 
       await _zoomFront(tester);
-      expect(find.widgetWithText(FilledButton, 'Retake front'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(kDocumentReviewZoomKey),
+              matching: find.text('Retake front')),
+          findsOneWidget);
     });
 
     testWidgets('$name single-sided still says captured', (tester) async {

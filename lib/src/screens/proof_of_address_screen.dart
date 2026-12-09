@@ -8,6 +8,7 @@ import '../config/photo_mode.dart';
 import '../config/proof_of_address.dart';
 import '../config/scope.dart';
 import '../config/theme.dart';
+import '../config/upload_capture.dart';
 import '../config/upload_limits.dart';
 import '../i18n/business_variants.dart';
 import '../providers/poa_step.dart';

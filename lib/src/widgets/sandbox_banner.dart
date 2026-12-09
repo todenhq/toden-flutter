@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 /// "You are not in production" strip, shown above the sheet's header.
@@ -56,6 +57,7 @@ class SandboxBanner extends StatelessWidget {
 
     final sandbox = env == 'SANDBOX';
     final text = context.myazaText;
+    final t = context.verificationText;
 
     return Semantics(
       liveRegion: true,
@@ -72,7 +74,10 @@ class SandboxBanner extends StatelessWidget {
             const UiIcon(UiIcons.flaskConical, size: 13, color: _ink),
             const SizedBox(width: UiSpacing.xs),
             Text(
-              sandbox ? 'SANDBOX' : 'DEVELOPMENT',
+              t(sandbox
+                      ? 'general.sandboxBanner.sandbox'
+                      : 'general.sandboxBanner.development')
+                  .toUpperCase(),
               style: text.bodySmall.copyWith(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -83,9 +88,9 @@ class SandboxBanner extends StatelessWidget {
             const SizedBox(width: UiSpacing.xs),
             Flexible(
               child: Text(
-                sandbox
-                    ? 'Test data only, no real checks run'
-                    : 'Test environment, results are not live',
+                t(sandbox
+                    ? 'general.sandboxBanner.sandboxNote'
+                    : 'general.sandboxBanner.developmentNote'),
                 overflow: TextOverflow.ellipsis,
                 style: text.bodySmall.copyWith(fontSize: 11, color: _ink),
               ),

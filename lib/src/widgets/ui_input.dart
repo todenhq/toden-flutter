@@ -172,12 +172,12 @@ class _UiInputState extends State<UiInput> {
         suffixIcon: suffixIcon != null
             ? Padding(
                 // RN's input holds its suffix `md` in from the edge.
-                padding: const EdgeInsets.only(right: UiSpacing.md),
+                padding: const EdgeInsetsDirectional.only(end: UiSpacing.md),
                 // widthFactor/heightFactor 1: without them the Align grew to
                 // the whole slot it was offered, a text suffix ("%") took the
                 // field's full width and what was typed drew in no space.
                 child: Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   widthFactor: 1,
                   heightFactor: 1,
                   child: suffixIcon,

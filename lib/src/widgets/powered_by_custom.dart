@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/trust_attribution.dart';
+import '../i18n/text_scope.dart';
 
 /// The footer when the workflow carries the organisation's own attribution:
 /// "Protected by", then the org's logo, with no Myaza mark and no link. A port
@@ -28,6 +29,7 @@ class CustomTrustMark extends StatelessWidget {
   static const double logoMaxWidth = 144;
 
   /// Not customisable: it matches the dashboard's Workflow Settings wording.
+  /// The English; the footer reads it by key (`general.attribution.label`).
   static const String label = 'Protected by';
 
   @override
@@ -56,7 +58,7 @@ class CustomTrustMark extends StatelessWidget {
         Opacity(
           opacity: 0.9,
           child: Text(
-            label,
+            context.verificationText('general.attribution.label'),
             style: TextStyle(fontSize: 12, height: 1.2, color: markColor),
           ),
         ),
@@ -80,8 +82,11 @@ class CustomTrustMark extends StatelessWidget {
                       key: ValueKey('custom-trust-logo:$logo'),
                       height: logoHeight,
                       fit: BoxFit.contain,
-                      semanticLabel:
-                          name == null ? 'Organisation logo' : '$name logo',
+                      semanticLabel: name == null
+                          ? context.verificationText('general.attribution.logo')
+                          : context.verificationText(
+                              'general.attribution.namedLogo',
+                              vars: {'name': name}),
                       errorBuilder: (_, __, ___) => fallback,
                     ),
                   ),

@@ -9,10 +9,8 @@
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
-/// Photo mode's own words. Hard-coded beside the scan's camera captions
-/// (widgets/immersive_controls.dart's "Upload", "Light"): a catalogue key
-/// would have to be added to the shared customisable-texts contract, which
-/// every SDK must match.
+/// Photo mode's own words, in English. Shown through their text keys
+/// ([PhotoCopyKeys]), so they read in the flow's language.
 abstract final class PhotoCopy {
   /// The upload button's screen-reader hint: the photo may not be of a
   /// document.
@@ -32,6 +30,17 @@ abstract final class PhotoCopy {
       'Camera access is required to take this photo. Please allow camera access, or upload a photo instead.';
   static const String permissionDeniedNoUpload =
       'Camera access is required to take this photo. Please allow camera access to continue.';
+}
+
+/// The text keys of [PhotoCopy] (i18n/defaults_config.dart).
+abstract final class PhotoCopyKeys {
+  static const String uploadHint = 'photo.uploadHint';
+  static const String fitDocument = 'photo.fitDocument';
+  static const String entranceTitle = 'address.photo.badge';
+  static const String fitEntrance = 'photo.fitEntrance';
+  static const String permissionDenied = 'photo.permissionDenied';
+  static const String permissionDeniedNoUpload =
+      'photo.permissionDeniedNoUpload';
 }
 
 /// What photo mode hands the bottom row for the shutter: nothing ever holds

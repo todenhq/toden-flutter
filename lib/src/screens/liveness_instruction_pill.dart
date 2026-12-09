@@ -4,6 +4,7 @@ import '../config/theme.dart';
 import '../widgets/icons/icons.dart';
 import '../widgets/immersive_glass.dart';
 import 'liveness_frosted.dart';
+import '../i18n/text_scope.dart';
 
 /// What the line over the camera is saying, which decides its mark.
 enum LivenessInstructionTone {
@@ -48,8 +49,7 @@ class LivenessInstructionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        still ? Duration.zero : const Duration(milliseconds: 220);
+    final duration = still ? Duration.zero : const Duration(milliseconds: 220);
 
     final Widget? mark = switch (tone) {
       LivenessInstructionTone.warning => const UiIcon(
@@ -126,10 +126,12 @@ class LivenessStepCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final count = context.verificationText('presence.camera.stepCount',
+        vars: {'step': step, 'total': total});
     if (screenReaderOnly) {
       return Semantics(
         container: true,
-        label: 'Step $step of $total',
+        label: count,
         // A point, not nothing: a node with an empty rect is dropped from the
         // platform's accessibility tree as invisible.
         child: const SizedBox(width: 1, height: 1),
@@ -138,7 +140,7 @@ class LivenessStepCount extends StatelessWidget {
     return Center(
       child: LivenessFrostedPill(
         child: Text(
-          'Step $step of $total',
+          count,
           // White on the document camera's dark glass (2026-12-02).
           style: context.myazaText.bodySmall.copyWith(
             color: ImmersiveGlass.text,

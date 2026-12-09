@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../config/card_turn.dart';
 import '../config/document_guide.dart';
 import '../config/document_specimen.dart';
 
@@ -28,9 +29,10 @@ import '../config/document_specimen.dart';
 // dimmed camera, with the frame gone until it ended, did not read as one
 // movement). The web SDK's DocumentGhost `turnFrom` and `holding`.
 
-/// How long the side just taken is shown before it turns, and the turn.
+/// How long the side just taken is shown before it turns, and the turn (the
+/// review's card and the viewer turn over the same way: config/card_turn.dart).
 const Duration kGhostTurnDelay = Duration(milliseconds: 600);
-const Duration kGhostTurn = Duration(milliseconds: 800);
+const Duration kGhostTurn = kCardTurn;
 
 /// How long the camera waits for the card to be turned over: time to read the
 /// line, turn the document over and bring it back into frame. Nothing to tap
@@ -222,13 +224,13 @@ class DocumentGhostState extends State<DocumentGhost> {
       key: const ValueKey('document-ghost-turn'),
       tween: Tween(end: _turned || still ? 1 : 0),
       duration: still ? Duration.zero : kGhostTurn,
-      curve: const Cubic(0.65, 0, 0.35, 1),
+      curve: kCardTurnCurve,
       builder: (context, turn, _) {
         final showingNext = turn >= 0.5;
         return Transform(
           alignment: Alignment.center,
           transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.0011)
+            ..setEntry(3, 2, kCardTurnPerspective)
             ..rotateY(math.pi * (showingNext ? turn - 1 : turn)),
           child: _face(showingNext ? widget.subject.side : _from!),
         );

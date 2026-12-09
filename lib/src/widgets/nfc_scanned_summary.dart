@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../services/mrz_parser.dart';
 import 'icons/icons.dart';
 import 'sheet_parts.dart';
@@ -31,10 +32,19 @@ class NfcScannedSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = scan.displayName;
+    final t = context.verificationText;
     final rows = <_Detail>[
       if (name.isNotEmpty)
-        _Detail(UiIcons.user, source == NfcDetailsSource.chip ? 'Name on the chip' : 'Name', name),
-      _Detail(UiIcons.idCard, 'Document number', scan.documentNumber, figures: true),
+        _Detail(
+          UiIcons.user,
+          t(source == NfcDetailsSource.chip
+              ? 'nfc.summary.nameOnChip'
+              : 'nfc.summary.name'),
+          name,
+        ),
+      _Detail(UiIcons.idCard, t('nfc.summary.documentNumber'),
+          scan.documentNumber,
+          figures: true),
     ];
     return SheetCard(
       children: [

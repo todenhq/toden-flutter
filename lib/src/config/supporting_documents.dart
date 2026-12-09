@@ -22,7 +22,8 @@ import '../i18n/translate.dart' show TextFn, defaultTextFn;
 /// is the opposite, what is already on the device: no camera in the sheet.
 enum SupportingDocumentCapture { upload, draw, drawOrUpload, camera, file }
 
-SupportingDocumentCapture supportingDocumentCaptureFrom(Object? raw) => switch (raw) {
+SupportingDocumentCapture supportingDocumentCaptureFrom(Object? raw) =>
+    switch (raw) {
       'draw' => SupportingDocumentCapture.draw,
       'draw_or_upload' => SupportingDocumentCapture.drawOrUpload,
       'camera' => SupportingDocumentCapture.camera,
@@ -112,7 +113,8 @@ class SupportingDocumentRequest {
 }
 
 class SupportingDocumentsConfig {
-  const SupportingDocumentsConfig({this.enabled = false, this.types = const []});
+  const SupportingDocumentsConfig(
+      {this.enabled = false, this.types = const []});
 
   final bool enabled;
   final List<SupportingDocumentRequest> types;
@@ -125,7 +127,8 @@ class SupportingDocumentsConfig {
       types: raw is List
           ? raw
               .whereType<Map>()
-              .map((e) => SupportingDocumentRequest.fromJson(Map<String, dynamic>.from(e)))
+              .map((e) => SupportingDocumentRequest.fromJson(
+                  Map<String, dynamic>.from(e)))
               .whereType<SupportingDocumentRequest>()
               .toList()
           : const [],
@@ -178,8 +181,8 @@ List<ResolvedSupportingDocument> resolveSupportingDocuments(
   final out = <ResolvedSupportingDocument>[];
   for (final entry in config.types) {
     final scoped = entry.idTypes.isNotEmpty;
-    final inScope =
-        !scoped || entry.idTypes.any((id) => wanted.contains(id.trim().toUpperCase()));
+    final inScope = !scoped ||
+        entry.idTypes.any((id) => wanted.contains(id.trim().toUpperCase()));
     // `alwaysAsk` keeps the slot on screen for everybody, so the scope decides
     // only who must fill it: an out-of-scope applicant may hand the document
     // over and is never blocked for not having one.
@@ -208,7 +211,10 @@ List<String> verifiedIdsFor({
   List<String> multiIdTypes = const [],
 }) {
   if (country == null || country.isEmpty) return const [];
-  final ids = [...multiIdTypes, if (idType != null && idType.isNotEmpty) idType];
+  final ids = [
+    ...multiIdTypes,
+    if (idType != null && idType.isNotEmpty) idType
+  ];
   return ids.map((id) => idComposite(country, id)).toSet().toList();
 }
 
@@ -284,14 +290,21 @@ class SupportingDocumentUpload {
   static SupportingDocumentUpload? fromJson(Map<String, dynamic> json) {
     final type = json['type'];
     final mediaId = json['mediaId'];
-    if (type is! String || mediaId is! String || type.isEmpty || mediaId.isEmpty) {
+    if (type is! String ||
+        mediaId is! String ||
+        type.isEmpty ||
+        mediaId.isEmpty) {
       return null;
     }
     return SupportingDocumentUpload(
       type: type,
       mediaId: mediaId,
       fileName: json['fileName'] as String? ?? type,
-      method: switch (json['method']) { 'drawn' => 'drawn', 'uploaded' => 'uploaded', _ => null },
+      method: switch (json['method']) {
+        'drawn' => 'drawn',
+        'uploaded' => 'uploaded',
+        _ => null
+      },
     );
   }
 }
@@ -322,11 +335,11 @@ String supportingDocumentsIntro(List<ResolvedSupportingDocument> slots,
   if (required == total) {
     return total == 1
         ? t('supportingDocuments.intro.required.one')
-        : 'We need all $total of these documents to continue. Upload one for each item below.';
+        : t('supportingDocuments.intro.required.all', vars: {'total': total});
   }
 
   // Mixed, and the only case where the asterisk earns its place on the screen.
   // The noun agrees with the TOTAL, which is always two or more here.
-  return 'We need $required of these $total documents to continue, marked with *. '
-      'Upload the others if you have them.';
+  return t('supportingDocuments.intro.mixed',
+      vars: {'required': required, 'total': total});
 }

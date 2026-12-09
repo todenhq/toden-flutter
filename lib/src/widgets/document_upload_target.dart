@@ -43,12 +43,16 @@ class DocumentUploadTarget extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final side = isBack ? 'back' : 'front';
+    final t = context.verificationText;
 
     return Semantics(
       button: true,
       enabled: !isBusy,
-      label: isBusy ? 'Preparing your photo' : 'Choose a photo of the $side',
+      label: t(isBusy
+          ? 'uploadDocument.upload.preparingLabel'
+          : isBack
+              ? 'uploadDocument.upload.chooseBack'
+              : 'uploadDocument.upload.chooseFront'),
       excludeSemantics: true,
       child: InkWell(
         onTap: isBusy ? null : onPick,
@@ -84,9 +88,11 @@ class DocumentUploadTarget extends StatelessWidget {
                   ),
                   const SizedBox(height: UiSpacing.sm),
                   Text(
-                    isBack
-                        ? 'Back of your $idTypeLabel'
-                        : 'Front of your $idTypeLabel',
+                    t(
+                        isBack
+                            ? 'uploadDocument.upload.backOf'
+                            : 'uploadDocument.upload.frontOf',
+                        vars: {'document': idTypeLabel}),
                     style: text.label.copyWith(fontWeight: FontWeight.w600),
                     textAlign: TextAlign.center,
                     maxLines: 2,
@@ -95,8 +101,8 @@ class DocumentUploadTarget extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     isBusy
-                        ? 'Preparing your photo…'
-                        : context.verificationText('uploadDocument.upload.hint'),
+                        ? t('uploadDocument.upload.preparing')
+                        : t('uploadDocument.upload.hint'),
                     style: text.bodySmall.copyWith(color: colors.textSecondary),
                     textAlign: TextAlign.center,
                   ),
@@ -114,7 +120,7 @@ class DocumentUploadTarget extends StatelessWidget {
                             size: 16, color: colors.primary),
                         const SizedBox(width: 6),
                         Text(
-                          context.verificationText('uploadDocument.upload.tapToChoose'),
+                          t('uploadDocument.upload.tapToChoose'),
                           style: text.label.copyWith(
                             color: colors.primary,
                             fontWeight: FontWeight.w600,

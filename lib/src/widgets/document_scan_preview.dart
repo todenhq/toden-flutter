@@ -39,9 +39,12 @@ const double _kRoomY = 28;
 /// camera's line runs round its window and not on the document's edge.
 const double _kLineGap = 9;
 
-/// The document's width bounds. Between them it takes all the room it has.
+/// The document's width bounds. Between them it takes all the room it has,
+/// so the frame marks line up with the card and the button under it (user,
+/// 2026-12-07: capped at 340 they sat well inside both on a large phone). The
+/// top only keeps a tablet from drawing a giant card.
 const double _kMinWidth = 180;
-const double _kMaxWidth = 340;
+const double _kMaxWidth = 560;
 
 /// Before there is a width to go on (an unbounded parent).
 const double _kFirstWidth = 270;

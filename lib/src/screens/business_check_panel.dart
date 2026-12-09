@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../widgets/ui_alert.dart';
 
 // ─── What the register said, when it was NOT a plain yes ─────────────────────
@@ -23,10 +24,11 @@ class BusinessCheckPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.verificationText;
     if (status == 'not_found') {
-      return const UiAlert.warning(
-        title: 'We could not find this business on the register',
-        message: 'Check the registration number and try again.',
+      return UiAlert.warning(
+        title: t('business.check.notFoundTitle'),
+        message: t('business.check.notFoundBody'),
       );
     }
 
@@ -34,20 +36,18 @@ class BusinessCheckPanel extends StatelessWidget {
       // Not a failure: the submission still runs its own check. What it says
       // is "stop re-picking and look at the number", which is the only thing
       // left that helps.
-      return const _NeutralPanel(
-        title: 'We have stopped looking this up for now',
-        body: 'This application has searched the register several times. '
-            'Check the registration number is right; your details will still '
-            'be verified when you submit.',
+      return _NeutralPanel(
+        title: t('business.check.limitTitle'),
+        body: t('business.check.limitBody'),
       );
     }
 
     if (status == 'unavailable') {
       // Deliberately not "we could not find it": an outage is not evidence
       // that a business is unregistered.
-      return const _NeutralPanel(
-        title: 'The register is temporarily unavailable',
-        body: 'You can continue, and we will check it shortly.',
+      return _NeutralPanel(
+        title: t('business.check.unavailableTitle'),
+        body: t('business.check.unavailableBody'),
       );
     }
 

@@ -12,6 +12,7 @@ import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
 import '../nfc/emrtd_active_auth.dart';
 import '../nfc/emrtd_extras.dart';
 import '../nfc/emrtd_session.dart';
+import '../i18n/translate.dart';
 import 'nfc_reader.dart';
 
 // ─── eMRTD chip reader (our own BAC implementation) ───────────────────────────
@@ -29,6 +30,9 @@ import 'nfc_reader.dart';
 // best-effort, because a partial read is worth more than no read.
 
 class EmrtdNfcChipReader implements NfcChipReader {
+  /// The flow's texts for the read under way (the iOS sheet's lines).
+  TextFn _text = defaultText;
+
   @override
   Future<bool> isAvailable() async {
     try {
@@ -43,9 +47,11 @@ class EmrtdNfcChipReader implements NfcChipReader {
     NfcMrzKey key, {
     String? iosAlertMessage,
     ChipDocument document = ChipDocument.passport,
+    TextFn text = defaultText,
     void Function(NfcReadStage stage)? onStage,
     AaChallenge? aaChallenge,
   }) async {
+    _text = text;
     var connected = false;
     // Every step after the chip is found narrates itself on the iOS sheet,
     // with how far the read is (2026-12-02). Android has no sheet to set;
@@ -56,22 +62,24 @@ class EmrtdNfcChipReader implements NfcChipReader {
           s != NfcReadStage.waiting &&
           s != NfcReadStage.repositionNeeded &&
           s != NfcReadStage.done) {
-        unawaited(_setAlert(nfcSheetMessage(s, document)));
+        unawaited(_setAlert(nfcSheetMessage(s, document, text)));
       }
     }
-    final alert = iosAlertMessage ?? nfcSheetWaitingMessage(document);
+
+    final alert = iosAlertMessage ?? nfcSheetWaitingMessage(document, text);
     try {
       stage(NfcReadStage.waiting);
       await _pollForTag(alert, stage);
       connected = true;
       _log('tag acquired');
-      return await _readOpenedChip(key, stage, () => connected = false, aaChallenge);
+      return await _readOpenedChip(
+          key, stage, () => connected = false, aaChallenge);
     } on NfcReadException {
-      if (connected) await _finish(error: 'Chip read failed');
+      if (connected) await _finish(error: text('nfc.sheet.failed'));
       rethrow;
     } catch (e) {
       _log('read FAILED: $e');
-      if (connected) await _finish(error: 'Chip read failed');
+      if (connected) await _finish(error: text('nfc.sheet.failed'));
       throw NfcReadException('read_failed', e.toString());
     }
   }
@@ -224,7 +232,9 @@ class EmrtdNfcChipReader implements NfcChipReader {
       onStage?.call(NfcReadStage.readingSecurity);
       for (var attempt = 0; attempt < 2 && sod == null; attempt++) {
         // The second try says how close the read is, so the document stays.
-        if (attempt > 0) await _setAlert(kNfcSheetFinishing);
+        if (attempt > 0) {
+          await _setAlert(nfcSheetLine(kNfcSheetFinishing, _text));
+        }
         try {
           sod = await session.readFile(EfId.sod);
         } catch (e) {
@@ -299,12 +309,9 @@ class EmrtdNfcChipReader implements NfcChipReader {
         dg1Base64: base64.encode(dg1),
         sodBase64: sod == null ? null : base64.encode(sod),
         dg2Base64: dg2 == null ? null : base64.encode(dg2),
-        dg7Base64:
-            extras.dg7 == null ? null : base64.encode(extras.dg7!),
-        dg11Base64:
-            extras.dg11 == null ? null : base64.encode(extras.dg11!),
-        dg12Base64:
-            extras.dg12 == null ? null : base64.encode(extras.dg12!),
+        dg7Base64: extras.dg7 == null ? null : base64.encode(extras.dg7!),
+        dg11Base64: extras.dg11 == null ? null : base64.encode(extras.dg11!),
+        dg12Base64: extras.dg12 == null ? null : base64.encode(extras.dg12!),
         dg15Base64:
             activeAuth.dg15 == null ? null : base64.encode(activeAuth.dg15!),
         aaSignatureBase64: activeAuth.signature == null
@@ -313,8 +320,7 @@ class EmrtdNfcChipReader implements NfcChipReader {
         // Only when the chip actually SIGNED: the id is what the server spends,
         // and spending a nonce for a signature that never arrived would burn it
         // for nothing.
-        aaChallengeId:
-            activeAuth.signature == null ? null : aaChallenge?.id,
+        aaChallengeId: activeAuth.signature == null ? null : aaChallenge?.id,
         // STRICTLY the protocol: the server validates this against
         // ('bac'|'pace'|'none') and rejects the whole submission otherwise.
         // The PACE diagnostic travels in its own field.
@@ -360,10 +366,12 @@ class EmrtdNfcChipReader implements NfcChipReader {
     }
   }
 
-  static Future<void> _finish({String? message, String? error}) async {
+  /// Closes the iOS sheet. A [message] that is one of the sheet's fixed lines
+  /// shows in the flow's language.
+  Future<void> _finish({String? message, String? error}) async {
     try {
       await FlutterNfcKit.finish(
-        iosAlertMessage: message,
+        iosAlertMessage: message == null ? null : nfcSheetLine(message, _text),
         iosErrorMessage: error,
       );
     } catch (_) {

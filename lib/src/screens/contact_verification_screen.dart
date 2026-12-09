@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/contact_recovery.dart';
+import '../i18n/text_scope.dart';
 import '../providers/verification_provider.dart';
 import '../services/api_service.dart';
 import '../services/contact_errors.dart';
@@ -47,7 +48,8 @@ class _ContactVerificationScreenState
     final state = ref.read(kYCNotifierProvider);
     final user = ref.read(verificationConfigProvider).userData;
     if (_isPhone) {
-      final seed = seededPhone(state.phoneNumber ?? user?.phoneNumber, _settings.defaultCountry);
+      final seed = seededPhone(
+          state.phoneNumber ?? user?.phoneNumber, _settings.defaultCountry);
       if (seed.e164.isNotEmpty) {
         _phoneSeed = seed.e164;
         _destination = seed.e164;
@@ -59,6 +61,7 @@ class _ContactVerificationScreenState
       _destination = email;
     }
   }
+
   String? _challengeId;
   DateTime? _expiresAt;
   String _code = '';
@@ -169,7 +172,7 @@ class _ContactVerificationScreenState
       }
       setState(() {
         _sending = false;
-        _error = describeSendError(e);
+        _error = describeSendError(e, ref.read(verificationTextProvider));
       });
     }
   }
@@ -204,7 +207,7 @@ class _ContactVerificationScreenState
       } else {
         setState(() {
           _checking = false;
-          _error = 'That code is not correct. Please try again.';
+          _error = context.verificationText('contact.error.invalidCode');
           _code = '';
           _wrongEntries++;
           recordJourneyEvent('code_invalid', detail: widget.channel);
@@ -219,7 +222,7 @@ class _ContactVerificationScreenState
       setState(() {
         _checking = false;
         _codeUsedUp = isCodeUsedUp(e);
-        _error = describeCheckError(e);
+        _error = describeCheckError(e, ref.read(verificationTextProvider));
         // A wrong code clears the field; a network failure keeps what was
         // typed so the applicant can simply try again.
         if (isWrongCode(e)) {
@@ -264,9 +267,9 @@ class _ContactVerificationScreenState
         if (_recovery && !hasChallenge) ...[
           UiAlert(
             variant: UiAlertVariant.warning,
-            title: 'Please verify again',
-            message:
-                'Your earlier confirmation has expired, so please verify ${_isPhone ? 'your number' : 'your email'} once more. Everything else is saved, and we will submit again straight after.',
+            title: context.verificationText('contact.recovery.title'),
+            message: context.verificationText(
+                _isPhone ? 'contact.phone.recovery' : 'contact.email.recovery'),
           ),
           const SizedBox(height: 16),
         ],

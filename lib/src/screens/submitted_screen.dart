@@ -29,6 +29,7 @@ import '../presence/background_ask_controller.dart';
 import 'background_ask_screen.dart';
 import '../presence/presence_background_primer.dart';
 import '../widgets/ui_button.dart';
+import '../i18n/business_variants.dart' show businessKey;
 import '../i18n/text_scope.dart';
 import '../widgets/key_people_ownership_note.dart';
 
@@ -41,18 +42,13 @@ enum _SubmitStatus { submitting, background, success, error }
 /// "your identity verification has been submitted" is being told about the
 /// wrong thing: they submitted a company, and an address-only applicant
 /// submitted a pin. Mirrors the web SDK's successDescription (scope map
-/// included).
+/// included): scope to the key of its line (i18n/defaults_screens.dart).
 const Map<String, String> _kScopeDescriptions = {
-  'address': "Your address verification has been submitted. "
-      "You'll be notified of the result.",
-  'biometric-authentication': "Your face check has been submitted. "
-      "You'll be notified of the result.",
-  'biometric-enrollment': "Your face enrolment has been submitted. "
-      "You'll be notified of the result.",
-  'questionnaire': "Your answers have been submitted. "
-      "You'll be notified of the result.",
-  'contact': "Your contact verification has been submitted. "
-      "You'll be notified of the result.",
+  'address': 'result.success.description.address',
+  'biometric-authentication': 'result.success.description.faceCheck',
+  'biometric-enrollment': 'result.success.description.faceEnrolment',
+  'questionnaire': 'result.success.description.questionnaire',
+  'contact': 'result.success.description.contact',
 };
 
 // ─── Submitted screen ─────────────────────────────────────────────────────────
@@ -99,6 +95,7 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
   /// Set while a transient failure is being retried — drives the "Reconnecting…
   /// retrying (n/total)" copy under the spinner.
   ({int attempt, int total})? _retryInfo;
+
   /// Where Go back lands after a refusal (submit_recovery.dart); null when
   /// going back cannot help.
   VerificationStep? _recoverTo;
@@ -143,18 +140,21 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
     // flow with no liveness step has no selfie to wait for.
     SelfieUploadSnapshot readUpload() {
       final s = ref.read(kYCNotifierProvider);
-      return SelfieUploadSnapshot(selfieUpload: s.selfieUpload, selfieMediaId: s.mediaIds.selfie);
+      return SelfieUploadSnapshot(
+          selfieUpload: s.selfieUpload, selfieMediaId: s.mediaIds.selfie);
     }
 
     final config = ref.read(verificationConfigProvider);
-    final hasLiveness =
-        buildStepOrder(config, ref.read(kYCNotifierProvider)).contains(VerificationStep.liveness);
+    final hasLiveness = buildStepOrder(config, ref.read(kYCNotifierProvider))
+        .contains(VerificationStep.liveness);
     if (!config.showsSelfieReviewOption &&
         selfieUploadExpected(readUpload(), hasLivenessStep: hasLiveness)) {
       final upload = await awaitSelfieUpload(
+        t: ref.read(verificationTextProvider),
         read: readUpload,
         subscribe: (listener) {
-          final sub = ref.listenManual<VerificationState>(kYCNotifierProvider, (_, __) => listener());
+          final sub = ref.listenManual<VerificationState>(
+              kYCNotifierProvider, (_, __) => listener());
           return sub.close;
         },
       );
@@ -162,7 +162,8 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
       if (upload is SelfieUploadFailed) {
         setState(() {
           _status = _SubmitStatus.error;
-          _error = VerificationError(code: 'upload_failed', message: upload.message);
+          _error =
+              VerificationError(code: 'upload_failed', message: upload.message);
         });
         return;
       }
@@ -224,12 +225,14 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
         return;
       }
       // Retries (if any) are exhausted — surface a typed error.
-      final error = mapToVerificationError(e, context: ErrorContext.verify);
+      final error = mapToVerificationError(e,
+          context: ErrorContext.verify, t: ref.read(verificationTextProvider));
       final details = e.details?['mediaKey'];
       final mediaKey = details is String ? details : null;
       final recoverTo = recoveryStepFor(
         e.error,
-        buildStepOrder(ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider)),
+        buildStepOrder(ref.read(verificationConfigProvider),
+            ref.read(kYCNotifierProvider)),
         mediaKey: mediaKey,
       );
       setState(() {
@@ -237,14 +240,19 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
         _error = error;
         _retryInfo = null;
         _recoverTo = recoverTo;
-        _refusal = (code: e.error, mediaKey: mediaKey, idCheck: refusedIdCheckOf(e.details));
+        _refusal = (
+          code: e.error,
+          mediaKey: mediaKey,
+          idCheck: refusedIdCheckOf(e.details)
+        );
       });
       widget.onError?.call(error);
     } catch (_) {
       if (!mounted) return;
-      const error = VerificationError(
+      final error = VerificationError(
         code: 'unknown',
-        message: 'Something went wrong. Please try again.',
+        message: textFnFor(ref.read(verificationConfigProvider))(
+            'general.error.unknown'),
       );
       setState(() {
         _status = _SubmitStatus.error;
@@ -301,20 +309,18 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
     // fields and still win, tokens filled. A scope's own line keeps this
     // SDK's wording (only the base descriptions are customisable).
     final t = textFnFor(config);
-    final successTitle = t('result.success.title', legacy: config.success?.title);
+    final successTitle =
+        t('result.success.title', legacy: config.success?.title);
     final scoped = _kScopeDescriptions[configScope(config.scope)];
     // A scoped business workflow names the business in its scope's line.
     final scopedBusiness = isScopedBusiness(config.subjectType, config.scope);
     final successDescription = t(
         scoped != null
-            ? scopedBusiness
-                ? 'result.success.description.${configScope(config.scope)}.business'
-                : 'result.success.description.scope'
+            ? businessKey(scoped, scopedBusiness)
             : config.subjectType == 'business'
                 ? 'result.success.description.business'
                 : 'result.success.description.individual',
-        legacy: config.success?.description,
-        fallback: scoped);
+        legacy: config.success?.description);
 
     final scope = configScope(config.scope);
     final showDone = config.showsDoneButtonOption;
@@ -343,7 +349,9 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
                         _error!.code == 'upload_failed' ||
                         _error!.code == 'network_error'
                     ? null
-                    : () => ref.read(kYCNotifierProvider.notifier).goBackAfterRefusal(
+                    : () => ref
+                        .read(kYCNotifierProvider.notifier)
+                        .goBackAfterRefusal(
                           _recoverTo!,
                           error: _refusal?.code,
                           mediaKey: _refusal?.mediaKey,
@@ -376,23 +384,25 @@ class _SubmittedScreenState extends ConsumerState<SubmittedScreen> {
                         );
                       })
                     : _status == _SubmitStatus.background
-                    ? BackgroundAskScreen(
-                        config: config,
-                        controller: _background,
-                        onDone: () => setState(() => _status = _SubmitStatus.success),
-                      )
-                    : _SuccessView(
-                        background: _background,
-                        submission: _submission!,
-                        title: successTitle,
-                        description: successDescription,
-                        // KYB: per-person verification links for full-KYC key
-                        // people, rendered so the applicant can send each one
-                        // immediately.
-                        invites: ref.watch(kYCNotifierProvider).keyPeopleInvites,
-                        showDone: showDone,
-                        onDone: _handleDone,
-                      );
+                        ? BackgroundAskScreen(
+                            config: config,
+                            controller: _background,
+                            onDone: () =>
+                                setState(() => _status = _SubmitStatus.success),
+                          )
+                        : _SuccessView(
+                            background: _background,
+                            submission: _submission!,
+                            title: successTitle,
+                            description: successDescription,
+                            // KYB: per-person verification links for full-KYC key
+                            // people, rendered so the applicant can send each one
+                            // immediately.
+                            invites:
+                                ref.watch(kYCNotifierProvider).keyPeopleInvites,
+                            showDone: showDone,
+                            onDone: _handleDone,
+                          );
         return ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: child,
@@ -443,7 +453,8 @@ class _SuccessViewState extends ConsumerState<_SuccessView> {
     final sessionId = ref.read(kYCNotifierProvider).sessionId;
     // KYB only: an individual verification has no key people to wait on.
     final cfg = ref.read(verificationConfigProvider);
-    if (sessionId == null || !isBusinessApplication(cfg.subjectType, cfg.scope)) {
+    if (sessionId == null ||
+        !isBusinessApplication(cfg.subjectType, cfg.scope)) {
       return;
     }
     _awaiting = AwaitingPeopleController(
@@ -458,7 +469,9 @@ class _SuccessViewState extends ConsumerState<_SuccessView> {
 
   @override
   void dispose() {
-    _awaiting?..removeListener(_onUpdate)..dispose();
+    _awaiting
+      ?..removeListener(_onUpdate)
+      ..dispose();
     super.dispose();
   }
 
@@ -515,7 +528,11 @@ class _SuccessViewState extends ConsumerState<_SuccessView> {
             // the early return above): a list shown earlier is one director
             // short, permanently. Absent here only when the give-up passed with
             // nothing readable, which is better than a list that may be wrong.
-            if (ref.read(verificationConfigProvider).addressCollection?.presenceEnabled == true &&
+            if (ref
+                        .read(verificationConfigProvider)
+                        .addressCollection
+                        ?.presenceEnabled ==
+                    true &&
                 ref.read(kYCNotifierProvider).address != null)
               ListenableBuilder(
                 listenable: widget.background,
@@ -525,8 +542,10 @@ class _SuccessViewState extends ConsumerState<_SuccessView> {
                   return PresenceExpectations(
                     background: widget.background.outcome,
                     finishLine: finishSentence(
-                      effortWithoutBackground(presencePolicyOf(config), isBusiness: business),
+                      effortWithoutBackground(presencePolicyOf(config),
+                          isBusiness: business),
                       isBusiness: business,
+                      t: context.verificationText,
                     ),
                     onTurnOn: widget.background.openSettings,
                   );

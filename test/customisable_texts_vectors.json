@@ -1181,7 +1181,10 @@
     {
       "key": "nfc.title",
       "group": "nfc",
-      "default": "Scan your document’s chip",
+      "default": "Scan your {document}’s chip",
+      "placeholders": [
+        "document"
+      ],
       "availability": {
         "subject": "individual",
         "scopes": [
@@ -1193,7 +1196,10 @@
     {
       "key": "nfc.description",
       "group": "nfc",
-      "default": "Hold your document flat against the back of your phone until it’s read.",
+      "default": "Hold your {document} flat against the back of your phone until it’s read.",
+      "placeholders": [
+        "document"
+      ],
       "availability": {
         "subject": "individual",
         "scopes": [

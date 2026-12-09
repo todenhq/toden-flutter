@@ -137,4 +137,22 @@ void main() {
       expect(pickEnhancedVoice(android, 'en_US'), {'name': 'en-us-x-local', 'locale': 'en-US'});
     });
   });
+
+  group('deviceSpeaksLanguage', () {
+    test('any voice whose locale has the primary subtag counts', () {
+      const voices = [
+        {'name': 'Thomas', 'locale': 'fr-FR'},
+        {'name': 'Samantha', 'locale': 'en-US'},
+      ];
+      expect(deviceSpeaksLanguage('fr', voices: voices), isTrue);
+      expect(deviceSpeaksLanguage('fr-CA', voices: voices), isTrue);
+      expect(deviceSpeaksLanguage('pt-BR', voices: voices), isFalse);
+    });
+
+    test("reads the engine's languages where it lists no voices", () {
+      expect(deviceSpeaksLanguage('sw', languages: ['sw_KE', 'en-US']), isTrue);
+      expect(deviceSpeaksLanguage('ha', languages: ['en-US']), isFalse);
+      expect(deviceSpeaksLanguage('fr'), isFalse);
+    });
+  });
 }

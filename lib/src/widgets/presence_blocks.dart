@@ -40,7 +40,7 @@ class PresenceExpectations extends StatelessWidget {
     final body = off && finishLine != null
         ? finishLine!
         : background == BackgroundOutcome.on
-            ? 'Automatic checks are on. Nothing else for you to do.'
+            ? t('address.presence.autoOn')
             : t('address.presence.description');
     AskReason step(int n, UiIconData icon) => AskReason(
           icon,

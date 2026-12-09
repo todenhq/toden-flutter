@@ -28,6 +28,19 @@ String effectiveCountry(VerificationConfig config, VerificationState state) =>
     config.business?.country ??
     '';
 
+/// The country the liveness voice is matched to, or null when the flow knows
+/// none: the holder's nationality where the document names one other than its
+/// own country (a residence card held by a foreign national, Core 2026-12-08),
+/// since the applicant's accent is theirs and not the issuer's; else the
+/// country of the document being verified ([effectiveCountry]). Only for the
+/// voice: everything the server is told keeps [effectiveCountry].
+String? livenessVoiceCountry(VerificationConfig config, VerificationState state) {
+  final holder = state.holderNationality;
+  if (holder != null) return holder;
+  final document = effectiveCountry(config, state);
+  return document.isEmpty ? null : document;
+}
+
 /// Whether the flow has a country-select step of its own: it offers more
 /// than one country AND keeps the `separate` layout. The default `combined`
 /// layout picks the country on the ID-type step (id_selection_layout.dart).

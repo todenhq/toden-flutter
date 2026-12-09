@@ -1,13 +1,15 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
+import '../../config/document_card_geometry.dart' show kCardRingReach;
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import 'address_photo_dropzone.dart';
+import '../../widgets/document_card.dart';
+import '../../widgets/document_viewer.dart';
 import '../../widgets/icons/icons.dart';
 
-/// The picked entrance photo at full width, its controls as pills over the
-/// image. Split from the dropzone per the 200-line rule. Web's exact pills,
+/// The picked entrance photo at full width, as the document card (tap to see
+/// it in the viewer), its controls as pills over the image. Split from the dropzone per the 200-line rule. Web's exact pills,
 /// which RN draws too: the tag top-left is `text-[11px] font-semibold
 /// uppercase tracking-wider text-primary` with a 12px check; Replace and
 /// Remove are `px-3 py-1.5 text-xs font-medium` with 14px icons, on a 90%
@@ -21,16 +23,39 @@ class AddressPhotoFilled extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final path = parent.previewPath;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(UiRadius.md),
-      child: Stack(
-        children: [
-          if (path != null && path.isNotEmpty)
-            Image.file(File(path),
-                height: kAddressPhotoZoneHeight, width: double.infinity, fit: BoxFit.cover)
-          else
-            // A restored session holds the uploaded mediaId but not the bytes,
-            // so the state is stated rather than faked with a broken image.
+    final t = context.verificationText;
+    final pills = Stack(
+      children: [
+        const PositionedDirectional(start: 12, top: 12, child: _TagPill()),
+        PositionedDirectional(
+          end: 12,
+          bottom: 12,
+          child: Row(
+            children: [
+              _ActionPill(
+                icon: UiIcons.refreshCcw,
+                label: t('address.photo.replace'),
+                onTap: parent.onPick,
+              ),
+              const SizedBox(width: UiSpacing.sm),
+              _ActionPill(
+                icon: UiIcons.x,
+                label: t('address.photo.remove'),
+                semanticsLabel: t('address.photo.removeLabel'),
+                onTap: parent.onRemove,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (path == null || path.isEmpty) {
+      // A restored session holds the uploaded mediaId but not the bytes, so
+      // the state is stated rather than faked with a broken image.
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(UiRadius.md),
+        child: Stack(
+          children: [
             Container(
               height: kAddressPhotoZoneHeight,
               width: double.infinity,
@@ -42,35 +67,45 @@ class AddressPhotoFilled extends StatelessWidget {
                   const UiIcon(UiIcons.circleCheck,
                       size: 32, color: UiColors.success),
                   const SizedBox(height: UiSpacing.sm),
-                  Text('Entrance photo added',
+                  Text(t('address.photo.added'),
                       style: text.label.copyWith(fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
-          const Positioned(left: 12, top: 12, child: _TagPill()),
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: Row(
-              children: [
-                _ActionPill(
-                  icon: UiIcons.refreshCcw,
-                  label: 'Replace',
-                  onTap: parent.onPick,
-                ),
-                const SizedBox(width: UiSpacing.sm),
-                _ActionPill(
-                  icon: UiIcons.x,
-                  label: 'Remove',
-                  semanticsLabel: 'Remove photo',
-                  onTap: parent.onRemove,
-                ),
-              ],
+            Positioned.fill(child: pills),
+          ],
+        ),
+      );
+    }
+    // The photo as the card every captured picture is (document_card.dart),
+    // the same height as the empty zone so nothing jumps; a tap opens it in
+    // the viewer, the pills keep their own taps.
+    final image = documentImage(path: path);
+    final label = t('address.photo.badge');
+    return LayoutBuilder(builder: (context, constraints) {
+      final inner = Size(constraints.maxWidth - kCardRingReach * 2,
+          kAddressPhotoZoneHeight - kCardRingReach * 2);
+      final aspect = inner.height > 0 ? inner.width / inner.height : 1.0;
+      return SizedBox(
+        height: kAddressPhotoZoneHeight,
+        child: DocumentCard(
+          image: image,
+          aspect: aspect,
+          cardCorners: false,
+          semanticLabel: viewLargerLabel(context, label),
+          overlay: pills,
+          onOpen: () => openDocumentViewer(context, pages: [
+            DocumentViewerPage(
+              label: label,
+              image: image,
+              aspect: aspect,
+              actionLabel: t('address.photo.replace'),
+              onAction: parent.onPick,
             ),
-          ),
-        ],
-      ),
-    );
+          ]),
+        ),
+      );
+    });
   }
 }
 
@@ -103,7 +138,7 @@ class _TagPill extends StatelessWidget {
           UiIcon(UiIcons.circleCheck, size: 12, color: colors.primary),
           const SizedBox(width: 6),
           Text(
-            'ENTRANCE PHOTO',
+            context.verificationText('address.photo.badge').toUpperCase(),
             style: text.bodySmall.copyWith(
               fontSize: 11,
               fontWeight: FontWeight.w600,

@@ -303,7 +303,7 @@ void main() {
     });
 
     test('never writes the word Document when the ID has a name', () {
-      expect(specimenTitle('drivers-license', 'Document'), 'Drivers License');
+      expect(specimenTitle('drivers-license', 'Document'), "Driver's Licence");
     });
 
     test('calls a passport a passport', () {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/verification_config.dart';
 import '../config/pinned_workflow.dart' show WorkflowMount;
+import '../liveness/camera_colour_switch.dart' show cameraColourCheckProvider;
 import '../providers/address_book_provider.dart';
 import '../providers/business_documents_provider.dart';
 import '../providers/camera_provider.dart';
@@ -43,17 +44,24 @@ List<Override> verificationFlowOverrides(
     [
       // Config must be first — the notifiers read it during build. A workflow
       // mount's config yields to the pinned config a resumed session switches
-      // to; a prop-configured mount has nothing to switch to and keeps the
+      // to; a prop-configured mount has nothing to switch to and reads the
       // plain value, so a host rebuilding it with new props still updates it.
-      if (workflow == null)
-        verificationConfigProvider.overrideWithValue(config)
-      else
-        verificationConfigProvider.overrideWith((ref) => ref.watch(pinnedWorkflowConfigProvider) ?? config),
+      // Either way a language picked in the header is laid over it.
+      mountedConfigProvider.overrideWithValue(config),
+      verificationConfigProvider.overrideWith((ref) => withPickedLanguage(
+          ref,
+          (workflow == null ? null : ref.watch(pinnedWorkflowConfigProvider)) ??
+              ref.watch(mountedConfigProvider))),
+      // Per flow, so one flow's language pick never reaches another.
+      pickedFlowLanguageProvider.overrideWith((ref) => null),
       workflowMountProvider.overrideWithValue(workflow),
       // Per flow, so one flow's pinned config never reaches another.
       pinnedWorkflowConfigProvider.overrideWith((ref) => null),
       if (preloaded != null)
         preloadedServerConfigProvider.overrideWithValue(preloaded),
+      // Per flow, from what the workflow resolution served; /config and the
+      // session start can still turn it off (liveness/camera_colour_switch.dart).
+      cameraColourCheckProvider.overrideWith((ref) => preloaded?.cameraColourCheck ?? true),
       // Scope all three KYC notifiers to this container so they read
       // verificationConfigProvider from the override above, not from the root
       // ProviderScope (which has no override and would throw).
@@ -65,6 +73,8 @@ List<Override> verificationFlowOverrides(
       verificationThemeModeProvider.overrideWith((ref) => initialThemeMode(config.appearance)),
       // Per flow, so one flow's selfie camera never lights another's screen.
       livenessCameraOnProvider.overrideWith((ref) => false),
+      // And whether its hand-over's loading screen is up (no header then).
+      selfieHandingOverProvider.overrideWith((ref) => false),
       // Per flow, so one flow's "Leave verification?" never pauses another's.
       leaveQuestionOpenProvider.overrideWith((ref) => false),
       // Which business-document group is open; the back arrow walks them.

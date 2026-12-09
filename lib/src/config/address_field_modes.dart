@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import 'address_collection.dart';
 
 // ─── Per-field modes for the typed details-sheet fields ──────────────────────
@@ -110,9 +111,25 @@ List<String> missingRequiredAddressFields(
   ];
 }
 
-/// The nudge under Continue when required fields are still blank.
-String missingFieldsNudge(List<String> missing) =>
-    'This flow needs: ${missing.map((k) => kAddressFieldLabels[k]!.toLowerCase()).join(', ')}.';
+/// Each field's name as the nudge lists it, mid-sentence (lower case in
+/// English), as a text key.
+const Map<String, String> _nudgeFieldKeys = {
+  'propertyName': 'address.missingField.propertyName',
+  'propertyNumber': 'address.missingField.propertyNumber',
+  'street': 'address.missingField.street',
+  'unit': 'address.missingField.unit',
+  'neighbourhood': 'address.missingField.neighbourhood',
+  'city': 'address.missingField.city',
+  'state': 'address.missingField.state',
+  'postcode': 'address.missingField.postcode',
+};
+
+/// The nudge under Continue when required fields are still blank, in the
+/// flow's language ([t]; English by default).
+String missingFieldsNudge(List<String> missing, {TextFn t = defaultText}) =>
+    t('address.missingFields', vars: {
+      'fields': missing.map((k) => t(_nudgeFieldKeys[k]!)).join(', '),
+    });
 
 /// The map-prefill values a REQUIRED field rides to the server when the
 /// applicant left it untouched: they saw it filled and confirmed it by

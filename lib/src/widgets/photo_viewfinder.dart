@@ -148,7 +148,7 @@ class PhotoViewfinder extends StatelessWidget {
             onUpload: onUpload,
             uploadLabel:
                 context.verificationText('uploadDocument.camera.uploadInstead'),
-            uploadHint: PhotoCopy.uploadHint,
+            uploadHint: context.verificationText('uploadDocument.photo.uploadHint'),
             onCapture: onCapture,
             busy: PhotoShutter.busy,
             progress: PhotoShutter.progress,

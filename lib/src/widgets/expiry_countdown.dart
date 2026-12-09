@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../i18n/text_scope.dart';
+
 // ─── Expiry countdown ─────────────────────────────────────────────────────────
 //
 // Live "expires in m:ss" ticker for a one-time code. Ticks once a second and
@@ -15,14 +17,15 @@ class ExpiryCountdown extends StatefulWidget {
 
   final TextStyle? style;
 
-  /// Shown once the countdown reaches zero.
-  final String expiredLabel;
+  /// Shown once the countdown reaches zero; null reads the default in the
+  /// flow's language.
+  final String? expiredLabel;
 
   const ExpiryCountdown({
     super.key,
     required this.expiresAt,
     this.style,
-    this.expiredLabel = 'The code has expired. Request a new one.',
+    this.expiredLabel,
   });
 
   @override
@@ -73,10 +76,18 @@ class _ExpiryCountdownState extends State<ExpiryCountdown> {
   @override
   Widget build(BuildContext context) {
     if (_left <= Duration.zero) {
-      return Text(widget.expiredLabel, style: widget.style);
+      return Text(
+        widget.expiredLabel ??
+            context.verificationText('general.codeExpiry.expired'),
+        style: widget.style,
+      );
     }
     final seconds = _left.inSeconds;
     final label = '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-    return Text('The code expires in $label', style: widget.style);
+    return Text(
+      context.verificationText('general.codeExpiry.countdown',
+          vars: {'time': label}),
+      style: widget.style,
+    );
   }
 }

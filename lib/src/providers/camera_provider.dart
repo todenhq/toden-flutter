@@ -4,6 +4,7 @@ import 'dart:ui' show Offset;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import '../i18n/translate.dart';
 import '../liveness/depth_frame.dart';
 import '../liveness/flash_timeline.dart';
 import '../utils/journey_client.dart';
@@ -18,16 +19,30 @@ enum CameraStatus { uninitialized, loading, ready, error, permissionDenied }
 
 class CameraState {
   final CameraStatus status;
+
+  /// What went wrong, in English (or as the platform said it).
   final String? error;
+
+  /// The text key of [error] when it is the SDK's own words
+  /// (i18n/defaults_services.dart), with its [errorVars].
+  final String? errorKey;
+  final TextVars? errorVars;
   final CameraLensDirection? lensDirection;
   final ResolutionPreset? resolution;
 
   const CameraState({
     this.status = CameraStatus.uninitialized,
     this.error,
+    this.errorKey,
+    this.errorVars,
     this.lensDirection,
     this.resolution,
   });
+
+  /// [error] in the flow's language ([t]) when it is the SDK's own words;
+  /// the platform's own description passes through as it came.
+  String? errorIn(TextFn t) =>
+      errorKey == null ? error : t(errorKey!, vars: errorVars);
 
   bool get isReady => status == CameraStatus.ready;
   bool get isLoading => status == CameraStatus.loading;
@@ -40,12 +55,19 @@ class CameraState {
   CameraState copyWith({
     CameraStatus? status,
     String? error,
+    String? errorKey,
+    TextVars? errorVars,
     CameraLensDirection? lensDirection,
     ResolutionPreset? resolution,
   }) =>
       CameraState(
         status: status ?? this.status,
-        error: error,            // explicit null clears the error
+        // An error not passed is cleared, with its key: the error is always
+        // the latest one, never a stale one carried over.
+        error: error ??
+            (errorKey == null ? null : defaultText(errorKey, vars: errorVars)),
+        errorKey: errorKey,
+        errorVars: errorVars,
         lensDirection: lensDirection ?? this.lensDirection,
         resolution: resolution ?? this.resolution,
       );
@@ -140,7 +162,7 @@ class CameraNotifier extends _$CameraNotifier {
         recordJourneyEvent('camera_unavailable', detail: 'not_found');
         state = state.copyWith(
           status: CameraStatus.error,
-          error: 'No camera available on this device.',
+          errorKey: 'camera.error.noCamera',
         );
         return;
       }
@@ -204,20 +226,23 @@ class CameraNotifier extends _$CameraNotifier {
         recordJourneyEvent('camera_denied');
         state = state.copyWith(
           status: CameraStatus.permissionDenied,
-          error: 'Camera access is required. Please allow camera access to continue.',
+          errorKey: 'camera.error.permission',
         );
       } else {
-        recordJourneyEvent('camera_unavailable', detail: cameraFailureDetail(e.code, e.description));
+        recordJourneyEvent('camera_unavailable',
+            detail: cameraFailureDetail(e.code, e.description));
         state = state.copyWith(
           status: CameraStatus.error,
-          error: e.description ?? 'Camera initialisation failed',
+          error: e.description,
+          errorKey: e.description == null ? 'camera.error.initFailed' : null,
         );
       }
     } catch (e) {
       recordJourneyEvent('camera_unavailable', detail: 'other');
       state = state.copyWith(
         status: CameraStatus.error,
-        error: 'Camera initialisation failed: $e',
+        errorKey: 'camera.error.initFailedDetail',
+        errorVars: {'detail': '$e'},
       );
     }
   }
@@ -304,7 +329,8 @@ class CameraNotifier extends _$CameraNotifier {
       // Don't abort the whole flow — recording is best-effort. Log into state
       // so callers can decide whether to surface a warning.
       state = state.copyWith(
-        error: e.description ?? 'Video recording failed to start',
+        error: e.description,
+        errorKey: e.description == null ? 'camera.error.recordStart' : null,
       );
     }
   }
@@ -335,7 +361,8 @@ class CameraNotifier extends _$CameraNotifier {
       _streamingViaRecording = false;
       _imageStreamActive = false;
       state = state.copyWith(
-        error: e.description ?? 'Video recording failed to stop',
+        error: e.description,
+        errorKey: e.description == null ? 'camera.error.recordStop' : null,
       );
       return null;
     } catch (_) {
@@ -370,7 +397,8 @@ class CameraNotifier extends _$CameraNotifier {
     } on CameraException catch (e) {
       state = state.copyWith(
         status: CameraStatus.error,
-        error: e.description ?? 'Capture failed',
+        error: e.description,
+        errorKey: e.description == null ? 'camera.error.captureFailed' : null,
       );
       return null;
     }
@@ -389,8 +417,7 @@ class CameraNotifier extends _$CameraNotifier {
 
   Future<void> _disposeController() async {
     final ctrl = _controller;
-    final hadStandaloneStream =
-        _imageStreamActive && !_streamingViaRecording;
+    final hadStandaloneStream = _imageStreamActive && !_streamingViaRecording;
     _controller = null;
     _streamingViaRecording = false;
     _imageStreamActive = false;

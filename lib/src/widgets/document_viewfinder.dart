@@ -5,7 +5,7 @@ import '../config/capture_hints.dart';
 import '../config/theme.dart';
 import '../config/document_guide.dart';
 import '../config/document_specimen.dart';
-import '../config/id_types.dart' show IdTypeConfig, countryLabel;
+import '../config/id_types.dart' show IdTypeConfig;
 import '../config/immersive_layout.dart';
 import '../services/document_framing_gate.dart';
 import 'document_ghost.dart';
@@ -85,7 +85,9 @@ class DocumentViewfinder extends StatelessWidget {
 
   /// Live instruction for the user, and the document's own name to put in it.
   final DocumentHint hint;
-  final String hintLabel;
+  /// The document's name for the hints; null reads "document" in the flow's
+  /// language.
+  final String? hintLabel;
 
   /// The document being captured, and where it is from — shown in-frame,
   /// because full-screen took away the header that used to say so.
@@ -132,7 +134,7 @@ class DocumentViewfinder extends StatelessWidget {
     this.framing = DocumentFraming.none,
     this.scanProgress = 0,
     this.hint = DocumentHint.searching,
-    this.hintLabel = 'document',
+    this.hintLabel,
     this.idType,
     this.country,
     this.showSpecimen = true,
@@ -158,6 +160,9 @@ class DocumentViewfinder extends StatelessWidget {
     // controls drawn here and the space the band keeps clear are one layout
     // (config/immersive_layout.dart).
     final insets = MediaQueryData.fromView(View.of(context)).viewPadding;
+    final t = context.verificationText;
+    final hintLabel =
+        this.hintLabel ?? t('uploadDocument.hint.documentFallback');
 
     // An upright guide is a turned document (config/document_turn.dart).
     final turned = guideAspect < 1;
@@ -170,7 +175,8 @@ class DocumentViewfinder extends StatelessWidget {
           );
     final hintText = turning
         ? context.verificationText('uploadDocument.flipBanner')
-        : documentHintText(hint, label: shortDocumentLabel(idType, hintLabel));
+        : documentHintText(hint,
+            label: shortDocumentLabel(idType, hintLabel, t), t: t);
     final blockedReason = turning ? hintText : shutterDisabledReason;
 
     final stack = Stack(
@@ -189,10 +195,10 @@ class DocumentViewfinder extends StatelessWidget {
               accent: context.myazaColors.primary,
               subject: DocumentSpecimenSubject(
                 idType: idType?.key,
-                title: specimenTitle(idType?.key, hintLabel),
+                title: specimenTitle(idType?.key, hintLabel, t: t),
                 country: country == null || country!.isEmpty
                     ? null
-                    : countryLabel(country!),
+                    : context.countryName(country!),
                 countryCode: country,
                 side: isBack ? SpecimenSide.back : SpecimenSide.front,
               ),
@@ -218,7 +224,9 @@ class DocumentViewfinder extends StatelessWidget {
             aspect: guideAspect,
             band: guideBand,
             captured: captured,
-            capturedAnnouncement: isBack ? 'Back captured' : 'Front captured',
+            capturedAnnouncement: t(isBack
+                ? 'uploadDocument.camera.backCaptured'
+                : 'uploadDocument.camera.frontCaptured'),
           ),
         ),
 
@@ -234,7 +242,7 @@ class DocumentViewfinder extends StatelessWidget {
           child: ImmersiveTopBar(
             onBack: onBack,
             country: country,
-            documentLabel: shortDocumentLabel(idType, hintLabel),
+            documentLabel: shortDocumentLabel(idType, hintLabel, t),
             // A one-sided document is not labelled Front (2026-12-02).
             isBack: twoSided ? isBack : null,
           ),

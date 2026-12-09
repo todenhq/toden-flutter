@@ -169,12 +169,15 @@ void main() {
       expect(screen, matches(RegExp(r"logChoice\('idType'\);\s*recordIdTypeChoice\(plan\?\.index \?\? 0, country, idTypeConfig\.key")));
     });
 
-    test('records the country field only on a pick, never for the guess it opens with', () {
+    test('records the country field only on a pick, never for the country it opens on', () {
+      // It opens on the person's own country when the app or their phone
+      // names it (user decision 2026-12-08): not their pick, so not recorded.
       final field = _read('screens/id_country_field.dart');
-      final guess = field.substring(field.indexOf('void initState()'), field.indexOf('Widget build('));
-      expect(guess, contains('setCountryAuto'));
-      expect(guess, isNot(contains('recordCountryChoice')));
-      expect(field, matches(RegExp(r'onPick: \(code\) \{[\s\S]*?recordCountryChoice\(state\.selectedCountry, code\)')));
+      final opening = field.substring(field.indexOf('final preselect ='), field.indexOf('return CountrySummarySelect('));
+      expect(opening, contains('setCountryAuto(preselect)'));
+      expect(opening, isNot(contains('recordCountryChoice')));
+      expect(field, matches(RegExp(r'void pickIdCountry[\s\S]*?recordCountryChoice\(current, code\);\s*ref\.read\(kYCNotifierProvider\.notifier\)\.setCountry\(code\)')));
+      expect(field, contains('onPick: (code) => pickIdCountry(ref, code)'));
     });
 
     test('records the country step pick, the document-country hint path included', () {
@@ -186,7 +189,7 @@ void main() {
       final screen = _read('screens/document_capture_screen.dart');
       expect(
         screen,
-        matches(RegExp(r'switchDocumentCountry\(country, idType\);[\s\S]{0,200}selectedCountry == country\.toUpperCase\(\)\) \{\s*recordCountryChoice\(from, country\)')),
+        matches(RegExp(r'switchDocumentCountry\(country, idType\);[\s\S]{0,200}selectedCountry ==\s*country\.toUpperCase\(\)\) \{\s*recordCountryChoice\(from, country\)')),
       );
     });
   });

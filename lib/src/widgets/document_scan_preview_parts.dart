@@ -137,8 +137,8 @@ class ScanPreviewTrace extends CustomPainter {
       old.color != color;
 }
 
-/// The camera's frame marks, as the viewfinder draws them: four corners, 20
-/// across, 6 in from the edge, on a 9 radius.
+/// The frame marks: four corners, 20 across, on a 9 radius, on the frame's own
+/// edge so they line up with the content column.
 class ScanFrameMarks extends CustomPainter {
   const ScanFrameMarks(this.color);
 
@@ -146,7 +146,7 @@ class ScanFrameMarks extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const inset = 6.0;
+    const inset = 0.0;
     const side = 20.0;
     const stroke = 2.5;
     const r = 9 - stroke / 2;

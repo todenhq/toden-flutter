@@ -152,7 +152,7 @@ class _BusinessSearchState extends ConsumerState<BusinessSearch> {
         // of field this is — the web SDK's exact arrangement.
         UiInput(
           controller: _queryCtrl,
-          hint: 'Search by company name',
+          hint: context.verificationText('business.search.placeholder'),
           prefix: UiIcon(UiIcons.search, size: 16, color: colors.textMuted),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _run(),
@@ -161,7 +161,9 @@ class _BusinessSearchState extends ConsumerState<BusinessSearch> {
         // The spinner lives IN the button, as on web — a separate spinner row
         // pushed the results down and said the same thing twice.
         UiButton(
-          label: searching ? 'Searching…' : 'Search',
+          label: searching
+              ? context.verificationText('business.search.searching')
+              : context.verificationText('business.search.button'),
           leadingIcon:
               searching ? null : const UiIcon(UiIcons.search, size: 18),
           isLoading: searching,
@@ -187,21 +189,20 @@ class _BusinessSearchState extends ConsumerState<BusinessSearch> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Nothing found under that name. Try a shorter version of it, '
-              'or enter the details yourself.',
+              context.verificationText('business.search.noResults'),
               style: text.bodyMedium.copyWith(color: colors.textSecondary),
             ),
           ),
 
         if (_phase == 'unavailable')
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
             child: UiAlert(
               variant: UiAlertVariant.warning,
-              title: 'Search is unavailable',
-              message: 'We could not reach the company register just now. '
-                  'Try again, or enter the details yourself and we will check '
-                  'them when you submit.',
+              title:
+                  context.verificationText('business.search.unavailableTitle'),
+              message:
+                  context.verificationText('business.search.unavailableBody'),
             ),
           ),
 
@@ -210,7 +211,7 @@ class _BusinessSearchState extends ConsumerState<BusinessSearch> {
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: InkWell(
               onTap: widget.onManualEntry,
               borderRadius: BorderRadius.circular(UiRadius.xs),

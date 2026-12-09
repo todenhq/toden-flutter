@@ -89,12 +89,12 @@ class RepeatRefusalScreen extends StatelessWidget {
                 child: PresenceMilestoneTrack(
                   medallion: 32,
                   milestones: [
-                    for (var i = 0; i < kPendingTrack.length; i++)
+                    for (var i = 0; i < kPendingTrackKeys.length; i++)
                       PresenceMilestone(
                         icon: icons[i],
-                        stage: kPendingTrack[i].stage,
-                        title: kPendingTrack[i].title,
-                        caption: kPendingTrack[i].caption,
+                        stage: t(kPendingTrackKeys[i].stage),
+                        title: t(kPendingTrackKeys[i].title),
+                        caption: t(kPendingTrackKeys[i].caption),
                         active: i == 1,
                       ),
                   ],
@@ -103,7 +103,7 @@ class RepeatRefusalScreen extends StatelessWidget {
             const SizedBox(height: UiSpacing.lg),
           ],
         ),
-        UiButton(label: 'Close', onPressed: onClose)
+        UiButton(label: t('common.close'), onPressed: onClose)
             .animate(delay: 600.ms)
             .fadeIn(duration: 300.ms)
             .moveY(begin: 8, end: 0, duration: 300.ms),

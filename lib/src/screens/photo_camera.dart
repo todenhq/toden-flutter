@@ -471,7 +471,7 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
                 (cameraState.isLoading || _initializing),
             error: _nativeTextureId == null &&
                     cameraState.status == CameraStatus.error
-                ? cameraState.error
+                ? cameraState.errorIn(context.verificationText)
                 : null,
             title: widget.title,
             instruction: widget.instruction,
@@ -502,8 +502,8 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
         ),
       _Phase.denied => CameraPermissionView(
           message: widget.allowUpload
-              ? PhotoCopy.permissionDenied
-              : PhotoCopy.permissionDeniedNoUpload,
+              ? t(PhotoCopyKeys.permissionDenied)
+              : t(PhotoCopyKeys.permissionDeniedNoUpload),
           onOpenSettings: openDeviceAppSettings,
           // iOS: only Settings can grant, and that relaunches the app.
           onRetry: Platform.isIOS ? null : () => unawaited(_start()),

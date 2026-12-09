@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toden_flutter/src/i18n/language_pack.dart';
+import 'package:toden_flutter/src/i18n/english_texts.dart';
+import 'helpers/language_packs.dart';
+import 'package:toden_flutter/src/i18n/translate.dart';
 import 'package:toden_flutter/toden_flutter.dart';
 import 'package:toden_flutter/src/config/theme.dart';
 import 'package:toden_flutter/src/providers/verification_provider.dart';
@@ -81,6 +85,7 @@ void main() {
   });
 
   testWidgets('a workflow rewords the customisable texts, in its language', (tester) async {
+    holdTestPack('fr', texts: {kEnglishTexts['welcome.title']!: 'Vérification d’identité'});
     await tester.pumpWidget(_host(_config(
       language: 'fr',
       texts: const {
@@ -89,7 +94,12 @@ void main() {
       },
     )));
     await tester.pump();
-    expect(find.text('Welcome aboard'), findsOneWidget);
+    // The org's English title does not leak into a French flow: with no French
+    // title of its own, the SDK default's French translation shows.
+    final frenchDefault = resolveText('welcome.title', language: 'fr', pack: languagePack('fr'));
+    expect(frenchDefault, isNot('Welcome aboard'));
+    expect(find.text('Welcome aboard'), findsNothing);
+    expect(find.text(frenchDefault), findsOneWidget);
     expect(find.text('Continuer'), findsOneWidget);
     expect(find.text('Étapes'), findsOneWidget);
   });

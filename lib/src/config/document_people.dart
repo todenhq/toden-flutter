@@ -10,6 +10,7 @@
 //
 // Pure. Mirrors the web SDK's lib/document-people.ts and the React Native SDK's
 // config/documentPeople.ts: keep the three in lockstep.
+import '../i18n/translate.dart';
 import '../services/api_service.dart';
 import 'business.dart';
 import 'business_application.dart';
@@ -104,15 +105,16 @@ const String kDocumentPeopleReadingNote =
     'We are reading your company documents for the people they name. You can add people now, or they will be filled in when we finish.';
 
 /// The note once the documents' people are in the list. Mirrors the web texts.
-String documentPeopleAddedNote(int count) => count == 1
-    ? 'We filled in 1 person from your company documents. Check the details and add their email so we can send their verification link.'
-    : "We filled in $count people from your company documents. Check the details and add each person's email so we can send their verification link.";
+String documentPeopleAddedNote(int count, {TextFn t = defaultText}) =>
+    count == 1
+        ? t('keyPeople.hints.fromDocumentsOne')
+        : t('keyPeople.hints.fromDocumentsMany', vars: {'count': count});
 
 /// The note when people from a removed document were kept because the
 /// applicant changed them.
-String documentPeopleKeptNote(int count) => count == 1
-    ? '1 person came from a document you removed. We kept them because you had changed their details. Check they still belong.'
-    : '$count people came from a document you removed. We kept them because you had changed their details. Check they still belong.';
+String documentPeopleKeptNote(int count, {TextFn t = defaultText}) => count == 1
+    ? t('keyPeople.hints.keptFromRemovedOne')
+    : t('keyPeople.hints.keptFromRemovedMany', vars: {'count': count});
 
 /// The line on a card kept from a removed document.
 const String kDocumentRemovedCardNote =
@@ -133,6 +135,15 @@ const String kReadingSlow =
 /// A read that runs this long gives way to the list; its people merge when it lands.
 const Duration kReadingGiveUp = Duration(seconds: 60);
 
+/// The reading screen's stages, as text keys ([kReadingStages] in English).
+const List<String> kReadingStageKeys = [
+  'keyPeople.reading.stage1',
+  'keyPeople.reading.stage2',
+  'keyPeople.reading.stage3',
+];
+
 /// "Found N people", the reading screen's last line and the notice's title.
-String documentPeopleFoundTitle(int count) =>
-    count == 1 ? 'Found 1 person' : 'Found $count people';
+String documentPeopleFoundTitle(int count, {TextFn t = defaultText}) =>
+    count == 1
+        ? t('keyPeople.reading.foundOne')
+        : t('keyPeople.reading.foundMany', vars: {'count': count});

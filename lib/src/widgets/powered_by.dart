@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/brand.dart';
 import '../config/theme.dart';
 import '../config/trust_attribution.dart';
+import '../i18n/text_scope.dart';
 import 'powered_by_custom.dart';
 
 /// Vendor attribution, pinned to the bottom of the sheet on every screen.
@@ -111,7 +112,7 @@ class PoweredBy extends StatelessWidget {
             // Small and muted on purpose — "Protected by" is connective tissue,
             // not the message. The BRAND carries the weight.
             Text(
-              'Protected by',
+              context.verificationText('general.attribution.label'),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.2,

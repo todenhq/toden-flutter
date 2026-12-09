@@ -80,16 +80,15 @@ void main() {
     expect(gaps.top && gaps.bottom, isTrue);
   });
 
-  test('moves a face that had drifted back to the centre where the picture allows', () {
-    // A frame wider than the screen's shape: there is room to move it across.
+  test('keeps a face that had drifted where the camera had it, not moved to the centre (2026-12-08)', () {
     const frame = Size(393, 852);
     const wide = Size(720, 1280);
     final window = livenessCutout(frame);
     final face = _faceBox(frame, wide, 0.6, x: 0.47);
-    final at = sceneOnReview(wide, face, frame, window, _top(frame, window));
-    expect(at.left + (face.x + face.width / 2) * at.width, closeTo(frame.width / 2, 1e-6));
-    final gaps = uncovered(at, frame);
-    expect(gaps.left || gaps.right, isFalse);
+    final at = sceneOnReview(wide, face, frame, window, _top(frame, window), magnify: 1.19);
+    // Drawn where the magnified camera drew it: centred on the camera area.
+    expect(at.left, closeTo((frame.width - at.width) / 2, 1e-6));
+    expect(at.top, closeTo((frame.height - at.height) / 2, 1e-6));
   });
 
   test("the detectors' face box is about square in pixels", () {

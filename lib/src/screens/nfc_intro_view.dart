@@ -48,6 +48,7 @@ class NfcIntroView extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final copy = nfcIntroCopy(
+      t: context.verificationText,
       passport: passport,
       needsCode: needsCode,
       platform: platform ??

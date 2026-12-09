@@ -12,7 +12,23 @@
 //
 // Mirrors the web SDK's `types/business.ts` + `lib/business.ts`.
 
+import '../i18n/translate.dart';
+
 enum BusinessProductInput { registration, tin }
+
+/// A server key (`business-tax`, `incorporation_certificate`) as the tail of a
+/// text key (`businessTax`, `incorporationCertificate`).
+String textKeyPart(String serverKey) {
+  final words = serverKey.split(RegExp(r'[-_]+')).where((w) => w.isNotEmpty);
+  var first = true;
+  return words.map((w) {
+    if (first) {
+      first = false;
+      return w;
+    }
+    return w[0].toUpperCase() + w.substring(1);
+  }).join();
+}
 
 /// One KYB product (a registry lookup type). `key` is the stable server value
 /// carried as `idType`/`business.product`.
@@ -36,14 +52,30 @@ class BusinessProduct {
     this.placeholderOverride,
   });
 
+  /// The product's name in the flow's language: a known product's own text,
+  /// else the humanised key [label] holds.
+  String labelIn(TextFn t) => kBusinessProducts.containsKey(key)
+      ? t('business.product.${textKeyPart(key)}')
+      : label;
+
   /// What the user types — drives the input label + placeholder.
-  String get inputLabel => input == BusinessProductInput.tin
-      ? 'Tax Identification Number (TIN)'
-      : 'Registration number';
+  String get inputLabel => inputLabelIn(defaultText);
+
+  /// [inputLabel] in the flow's language.
+  String inputLabelIn(TextFn t) => t(input == BusinessProductInput.tin
+      ? 'business.details.tinInputLabel'
+      : 'business.details.registrationNumberLabel');
 
   String get placeholder =>
       placeholderOverride ??
-      (input == BusinessProductInput.tin ? 'e.g. 01234567-0001' : 'e.g. RC0000000');
+      (input == BusinessProductInput.tin
+          ? 'e.g. 01234567-0001'
+          : 'e.g. RC0000000');
+
+  /// [placeholder] in the flow's language: "e.g." around the same example.
+  String placeholderIn(TextFn t) =>
+      t('business.registration.placeholderExample',
+          vars: {'example': placeholder.replaceFirst('e.g. ', '')});
 
   bool availableIn(String country) =>
       countries.isEmpty || countries.contains(country.toUpperCase());
@@ -53,8 +85,8 @@ class BusinessProduct {
 /// tax variants are Nigeria-only. TIN takes a TIN; the rest take a registration
 /// (RC/CAC) number. Mirrors business-products.ts server-side.
 const Map<String, BusinessProduct> kBusinessProducts = {
-  'business':
-      BusinessProduct('business', 'Business', BusinessProductInput.registration),
+  'business': BusinessProduct(
+      'business', 'Business', BusinessProductInput.registration),
   'business-address': BusinessProduct(
       'business-address', 'Business Address', BusinessProductInput.registration,
       countries: ['ZA'], placeholderOverride: 'e.g. 201133333323'),
@@ -124,29 +156,20 @@ CompanyInfoMode _companyInfoMode(String? raw) => switch (raw) {
 extension CompanyInfoFieldX on CompanyInfoField {
   String get key => name;
 
-  String get label => switch (this) {
-        CompanyInfoField.address => 'Registered address',
-        CompanyInfoField.email => 'Business email',
-        CompanyInfoField.phone => 'Business phone',
-        CompanyInfoField.website => 'Website',
-        CompanyInfoField.dateOfIncorporation => 'Date of incorporation',
-        CompanyInfoField.taxId => 'Tax ID',
-        CompanyInfoField.vatNumber => 'VAT number',
-        CompanyInfoField.companyType => 'Company type',
-        CompanyInfoField.natureOfBusiness => 'Nature of business',
-      };
+  /// The field's label, in English (see [labelIn]).
+  String get label => labelIn(defaultText);
 
-  String get placeholder => switch (this) {
-        CompanyInfoField.address => 'e.g. 12 Marina Road, Lagos',
-        CompanyInfoField.email => 'hello@company.com',
-        CompanyInfoField.phone => '+234 800 000 0000',
-        CompanyInfoField.website => 'company.com',
-        CompanyInfoField.dateOfIncorporation => 'YYYY-MM-DD',
-        CompanyInfoField.taxId => 'e.g. 01234567-0001',
-        CompanyInfoField.vatNumber => 'e.g. NG123456789',
-        CompanyInfoField.companyType => 'e.g. Private Limited Company',
-        CompanyInfoField.natureOfBusiness => 'What the company does',
-      };
+  /// The field's label in the flow's language.
+  String labelIn(TextFn t) => t('business.companyInfo.$name.label');
+
+  /// The field's placeholder, in English (see [placeholderIn]).
+  String get placeholder => placeholderIn(defaultText);
+
+  /// The field's placeholder in the flow's language. A phone number reads the
+  /// same in every language, so it is not a text.
+  String placeholderIn(TextFn t) => this == CompanyInfoField.phone
+      ? '+234 800 000 0000'
+      : t('business.companyInfo.$name.placeholder');
 }
 
 // ─── Key people (directors / owners) ─────────────────────────────────────────
@@ -174,16 +197,16 @@ extension KeyPersonRoleX on KeyPersonRole {
         KeyPersonRole.shareholder => 'shareholder',
       };
 
-  String get label => switch (this) {
-        KeyPersonRole.director => 'Director',
-        KeyPersonRole.beneficialOwner => 'Beneficial owner (UBO)',
-        KeyPersonRole.signatory => 'Signatory',
-        KeyPersonRole.shareholder => 'Shareholder',
-      };
+  /// The role's name, in English (see [labelIn]).
+  String get label => labelIn(defaultText);
+
+  /// The role's name in the flow's language.
+  String labelIn(TextFn t) => t('keyPeople.role.$name');
 
   /// Whether an ownership percentage is meaningful for this role.
   bool get isOwnerRole =>
-      this == KeyPersonRole.beneficialOwner || this == KeyPersonRole.shareholder;
+      this == KeyPersonRole.beneficialOwner ||
+      this == KeyPersonRole.shareholder;
 }
 
 extension ApplicantRoleX on ApplicantRole {
@@ -195,13 +218,14 @@ extension ApplicantRoleX on ApplicantRole {
         ApplicantRole.authorizedRepresentative => 'authorized_representative',
       };
 
-  String get label => switch (this) {
-        ApplicantRole.director => 'Director',
-        ApplicantRole.beneficialOwner => 'Beneficial owner (UBO)',
-        ApplicantRole.signatory => 'Signatory',
-        ApplicantRole.shareholder => 'Shareholder',
-        ApplicantRole.authorizedRepresentative => 'Authorized representative',
-      };
+  /// The role's name, in English (see [labelIn]).
+  String get label => labelIn(defaultText);
+
+  /// The role's name in the flow's language: the key-people role's words, and
+  /// the applicant's own for someone filing on the company's behalf.
+  String labelIn(TextFn t) => this == ApplicantRole.authorizedRepresentative
+      ? t('business.applicant.role.authorizedRepresentative')
+      : t('keyPeople.role.$name');
 }
 
 KeyPersonRole? keyPersonRoleFromKey(String key) {
@@ -328,7 +352,9 @@ class WorkflowKeyPeopleConfig {
       // workflow the company is sent to is the server's business.
       corporateKyb: (json['corporateKyb'] is Map) &&
           ((json['corporateKyb'] as Map)['enabled'] as bool? ?? false),
-      level: json['level'] != null ? _levelFromKey(json['level'].toString()) : null,
+      level: json['level'] != null
+          ? _levelFromKey(json['level'].toString())
+          : null,
       perRole: perRole,
       inviteChannel: (json['invite'] is Map)
           ? (json['invite'] as Map)['channel']?.toString()
@@ -345,14 +371,19 @@ class WorkflowKeyPeopleConfig {
         'enabled': enabled,
         'collect': collect,
         'minEntries': minEntries,
-        if (ownershipThreshold != null) 'ownershipThreshold': ownershipThreshold,
+        if (ownershipThreshold != null)
+          'ownershipThreshold': ownershipThreshold,
         if (roles.isNotEmpty) 'roles': [for (final r in roles) r.key],
         if (corporateKyb) 'corporateKyb': {'enabled': true},
         if (level != null) 'level': _levelKey(level!),
-        if (perRole.isNotEmpty) 'perRole': {for (final e in perRole.entries) e.key.key: _levelKey(e.value)},
+        if (perRole.isNotEmpty)
+          'perRole': {
+            for (final e in perRole.entries) e.key.key: _levelKey(e.value)
+          },
         if (inviteChannel != null) 'invite': {'channel': inviteChannel},
         'requireEmail': requireEmail,
-        if (requireEmailRoles.isNotEmpty) 'requireEmailRoles': [for (final r in requireEmailRoles) r.key],
+        if (requireEmailRoles.isNotEmpty)
+          'requireEmailRoles': [for (final r in requireEmailRoles) r.key],
         'requireOwnership': requireOwnership,
       };
 }
@@ -385,6 +416,19 @@ const Map<String, String> kBusinessDocumentLabels = {
 String businessDocumentLabel(String key) =>
     kBusinessDocumentLabels[key] ?? _humanize(key);
 
+/// The text key for a known document type's name, or null for one this build
+/// does not know.
+String? businessDocumentTextKey(String key) =>
+    kBusinessDocumentLabels.containsKey(key)
+        ? 'business.documents.type.${textKeyPart(key)}'
+        : null;
+
+/// [businessDocumentLabel] in the flow's language.
+String businessDocumentLabelIn(String key, TextFn t) {
+  final textKey = businessDocumentTextKey(key);
+  return textKey == null ? _humanize(key) : t(textKey);
+}
+
 /// One requested document slot on a KYB workflow's `documents` block.
 class WorkflowBusinessDocumentType {
   final String key;
@@ -407,6 +451,10 @@ class WorkflowBusinessDocumentType {
   });
 
   String get displayLabel => label ?? businessDocumentLabel(key);
+
+  /// [displayLabel] in the flow's language. A label the workflow set is the
+  /// organisation's own words and is shown as written.
+  String displayLabelIn(TextFn t) => label ?? businessDocumentLabelIn(key, t);
 
   factory WorkflowBusinessDocumentType.fromJson(Map<String, dynamic> json) =>
       WorkflowBusinessDocumentType(
@@ -603,12 +651,14 @@ class WorkflowBusinessConfig {
       products: (json['products'] as List?)
           ?.map((e) => e.toString())
           .toList(growable: false),
-      requireRegistrationName: json['requireRegistrationName'] as bool? ?? false,
+      requireRegistrationName:
+          json['requireRegistrationName'] as bool? ?? false,
       nameSearch: json['nameSearch'] as bool? ?? true,
       collectCompanyInfo: json['collectCompanyInfo'] as bool? ?? true,
       companyInfo: companyInfo,
-      keyPeople:
-          keyPeople != null ? WorkflowKeyPeopleConfig.fromJson(keyPeople) : null,
+      keyPeople: keyPeople != null
+          ? WorkflowKeyPeopleConfig.fromJson(keyPeople)
+          : null,
       documents: documents != null
           ? WorkflowBusinessDocumentsConfig.fromJson(documents)
           : null,
@@ -629,7 +679,9 @@ class WorkflowBusinessConfig {
         'nameSearch': nameSearch,
         'collectCompanyInfo': collectCompanyInfo,
         if (companyInfo.isNotEmpty)
-          'companyInfo': {for (final e in companyInfo.entries) e.key.key: e.value.name},
+          'companyInfo': {
+            for (final e in companyInfo.entries) e.key.key: e.value.name
+          },
         if (keyPeople != null) 'keyPeople': keyPeople!.toJson(),
         if (documents != null) 'documents': documents!.toJson(),
         if (applicant != null) 'applicant': applicant!.toJson(),

@@ -389,10 +389,13 @@ void main() {
       expect(find.byType(DocumentReview), findsOneWidget);
       expect(find.byType(ReadyPrimer), findsNothing);
       final image = tester.widget<Image>(find.descendant(
-        of: find.byKey(kDocumentReviewFrontKey),
+        of: find.byKey(kDocumentReviewCardKey),
         matching: find.byType(Image),
       ));
-      expect(identical((image.image as MemoryImage).bytes, _photos['pvc']), isTrue);
+      // The card decodes at its own size: the photo is inside the resize.
+      final provider = image.image;
+      final shown = provider is ResizeImage ? provider.imageProvider : provider;
+      expect(identical((shown as MemoryImage).bytes, _photos['pvc']), isTrue);
       expect(c.read(kYCNotifierProvider).docReviewPhase, 'review');
     });
 

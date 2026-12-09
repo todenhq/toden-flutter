@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import '../../services/api_service.dart';
 import '../../utils/map_tiles.dart' show MapLatLng;
 import 'address_search_field.dart';
@@ -166,8 +167,7 @@ class _AddressSearchBodyState extends State<AddressSearchBody> {
         if (widget.autocomplete && _suggestions != null) ...[
           const SizedBox(height: UiSpacing.sm),
           AddressSearchResults(
-            emptyMessage:
-                'No matches. Use your location or place the pin by hand.',
+            emptyMessage: context.verificationText('address.search.noMatches'),
             rows: [
               for (var i = 0; i < _suggestions!.length; i++)
                 AddressSearchResultRow(
@@ -183,7 +183,8 @@ class _AddressSearchBodyState extends State<AddressSearchBody> {
         if (!widget.autocomplete && _hits != null) ...[
           const SizedBox(height: UiSpacing.sm),
           AddressSearchResults(
-            emptyMessage: 'No matches. Drag the map to place the pin instead.',
+            emptyMessage:
+                context.verificationText('address.search.noMatches.basic'),
             rows: [
               for (var i = 0; i < _hits!.length; i++)
                 AddressSearchResultRow(

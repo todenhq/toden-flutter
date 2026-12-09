@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'sheet_parts.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
@@ -27,8 +28,8 @@ Future<MediaSource?> showMediaSourceSheet(
   BuildContext context, {
   bool allowFiles = true,
   bool allowCamera = true,
-  String filesLabel = 'Choose a file',
-  String filesSubtitle = 'PDF or image from Files',
+  String? filesLabel,
+  String? filesSubtitle,
   String? title,
 }) {
   // Via showUiSheet so the sheet's own route carries the SDK palette —
@@ -37,10 +38,28 @@ Future<MediaSource?> showMediaSourceSheet(
     context,
     builder: (sheetContext) {
       final colors = sheetContext.myazaColors;
+      final t = sheetContext.verificationText;
       final rows = <(UiIconData, String, String, MediaSource)>[
-        (UiIcons.image, 'Photo Library', 'Pick an existing photo', MediaSource.photoLibrary),
-        if (allowCamera) (UiIcons.camera, 'Take Photo', 'Use the camera', MediaSource.camera),
-        if (allowFiles) (UiIcons.fileText, filesLabel, filesSubtitle, MediaSource.files),
+        (
+          UiIcons.image,
+          t('uploadDocument.source.library'),
+          t('uploadDocument.source.libraryCaption'),
+          MediaSource.photoLibrary,
+        ),
+        if (allowCamera)
+          (
+            UiIcons.camera,
+            t('uploadDocument.source.camera'),
+            t('uploadDocument.source.cameraCaption'),
+            MediaSource.camera,
+          ),
+        if (allowFiles)
+          (
+            UiIcons.fileText,
+            filesLabel ?? t('uploadDocument.source.files'),
+            filesSubtitle ?? t('uploadDocument.source.filesCaption'),
+            MediaSource.files,
+          ),
       ];
       return SafeArea(
         top: false,
@@ -68,7 +87,7 @@ Future<MediaSource?> showMediaSourceSheet(
               ),
               const SizedBox(height: UiSpacing.sm),
               UiButton.ghost(
-                label: 'Cancel',
+                label: t('common.cancel'),
                 labelColor: colors.textSecondary,
                 onPressed: () => Navigator.of(sheetContext).pop(),
               ),

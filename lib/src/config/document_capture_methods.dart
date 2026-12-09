@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show immutable;
 
+import 'upload_capture.dart';
 import 'verification_config.dart';
 
 // ─── How a document may be captured ───────────────────────────────────────────
@@ -71,8 +72,9 @@ DocumentCaptureMethods documentCaptureMethodsFor(VerificationConfig config) =>
 // a side restored from an earlier visit (no source) keeps it too: only a fresh
 // capture moves on by itself. Mirrors the web and React Native SDKs.
 
-/// How a side's photo came to be. Null: restored, or not captured.
-enum DocumentSideSource { camera, upload }
+/// How a side's photo came to be. Null: restored, or not captured. The same
+/// value its upload sends as `capture`.
+typedef DocumentSideSource = UploadCapture;
 
 enum AfterDocumentCapture {
   /// Show the front before asking for the back.

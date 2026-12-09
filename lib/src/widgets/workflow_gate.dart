@@ -12,6 +12,9 @@ import '../services/api_service.dart';
 import '../utils/resolve_url.dart';
 import 'verification_flow_scope.dart';
 import 'ui_pulse_loader.dart';
+import '../i18n/text_scope.dart' show flowLanguageOf, inFlowDirection, textFnFor;
+import '../i18n/translate.dart' show TextFn;
+import '../i18n/language_pack.dart' show preloadFlowLanguage;
 
 // ─── Workflow gate ────────────────────────────────────────────────────────────
 //
@@ -52,7 +55,11 @@ Future<WorkflowGateResult> resolveWorkflowResult(VerificationConfig config) asyn
     final merged = workflowConfigFor(config, res.config, res.applicantWorkflow);
     // The workflow's Toden voice starts loading now, before the flow mounts,
     // so its clips are in by the liveness step's first prompt.
-    preloadVoiceClips(merged.voiceGuidance, baseUrl: api.baseUrl, country: merged.country, userId: merged.userId);
+    preloadVoiceClips(merged.voiceGuidance,
+        baseUrl: api.baseUrl, country: merged.country, userId: merged.userId, flowLanguage: flowLanguageOf(merged));
+    // The flow's language pack, so its first screen does not open in English
+    // (i18n/language_pack.dart). Bounded: a slow network gets English.
+    await preloadFlowLanguage(merged);
     return WorkflowGateResult(
       config: merged,
       mount: WorkflowMount(props: config, version: res.flowVersion),
@@ -73,20 +80,38 @@ Future<WorkflowGateResult> resolveWorkflowResult(VerificationConfig config) asyn
         mapsFrameUrl: res.mapsFrameUrl,
         playIntegrityCloudProjectNumber: res.playIntegrityCloudProjectNumber,
         addressBook: res.addressBook,
+        // The platform's switch, never merged into the config a host shapes.
+        cameraColourCheck: res.cameraColourCheck,
       ),
     );
   } on VerificationApiException catch (e) {
     throw VerificationError(
       code: e.statusCode == 401 ? 'invalid_api_key' : 'invalid_workflow',
-      message: e.message ??
-          'This verification workflow could not be loaded. Please contact support.',
+      message: e.message ?? _kGateFailedContactSupport,
     );
   } catch (_) {
     throw const VerificationError(
       code: 'invalid_workflow',
-      message: 'This verification workflow could not be loaded.',
+      message: _kGateFailed,
     );
   }
+}
+
+// The gate's own messages, in English: the integrator's onError hears these.
+// Shown to the person, they read in the flow's language ([workflowGateMessage]).
+const String _kGateFailedContactSupport =
+    'This verification workflow could not be loaded. Please contact support.';
+const String _kGateFailed = 'This verification workflow could not be loaded.';
+const Map<String, String> _kGateMessageKeys = {
+  _kGateFailedContactSupport: 'general.workflowGate.failedContactSupport',
+  _kGateFailed: 'general.workflowGate.failed',
+};
+
+/// A gate error as the person reads it: the SDK's own messages in the flow's
+/// language, a message from the server as it came.
+String workflowGateMessage(VerificationError error, TextFn t) {
+  final key = _kGateMessageKeys[error.message];
+  return key == null ? error.message : t(key);
 }
 
 /// Shows a modal loading barrier while resolving, then returns the merged
@@ -97,10 +122,12 @@ Future<WorkflowGateResult?> resolveWorkflowBeforeMount(
   VerificationConfig config,
   void Function(VerificationError)? onError,
 ) async {
+  // The flow is not mounted yet, so the dialogs take its language and
+  // direction from the config in hand.
   final outcome = await showDialog<_GateOutcome>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _WorkflowResolveDialog(config: config),
+    builder: (_) => inFlowDirection(config, _WorkflowResolveDialog(config: config)),
   );
   if (outcome == null) return null;
   if (outcome.error != null) {
@@ -108,7 +135,10 @@ Future<WorkflowGateResult?> resolveWorkflowBeforeMount(
     if (context.mounted) {
       await showDialog<void>(
         context: context,
-        builder: (_) => _WorkflowErrorDialog(error: outcome.error!),
+        builder: (_) => inFlowDirection(
+          config,
+          _WorkflowErrorDialog(error: outcome.error!, t: textFnFor(config)),
+        ),
       );
     }
     return null;
@@ -189,17 +219,18 @@ class _WorkflowResolveDialogState extends State<_WorkflowResolveDialog> {
 
 class _WorkflowErrorDialog extends StatelessWidget {
   final VerificationError error;
-  const _WorkflowErrorDialog({required this.error});
+  final TextFn t;
+  const _WorkflowErrorDialog({required this.error, required this.t});
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Verification unavailable'),
-      content: Text(error.message),
+      title: Text(t('general.workflowGate.title')),
+      content: Text(workflowGateMessage(error, t)),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(t('common.close')),
         ),
       ],
     );

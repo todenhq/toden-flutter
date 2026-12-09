@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/address_field_modes.dart';
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import 'address_detail_fields.dart';
 
 // ─── The "Area and region" section of the edit-details sheet ─────────────────
@@ -55,25 +56,60 @@ class AddressAreaFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!_on('neighbourhood') && !_on('city') && !_on('state') && !_on('postcode')) {
+    if (!_on('neighbourhood') &&
+        !_on('city') &&
+        !_on('state') &&
+        !_on('postcode')) {
       return const SizedBox.shrink();
     }
+    final t = context.verificationText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: UiSpacing.md),
-        const AddressSectionHeading('Area and region'),
+        AddressSectionHeading(t('address.details.areaSection')),
         if (_on('neighbourhood')) ...[
-          AddressEditField(label: 'Neighbourhood', hint: 'e.g. Idim Ita', maxLength: 80, required: _req('neighbourhood'), controller: neighbourhood, onChanged: (v) => onChanged(AddressDetailsPatch(neighbourhood: v))),
+          AddressEditField(
+              label: t('address.details.neighbourhood'),
+              hint: t('address.details.neighbourhood.placeholder'),
+              maxLength: 80,
+              required: _req('neighbourhood'),
+              controller: neighbourhood,
+              onChanged: (v) =>
+                  onChanged(AddressDetailsPatch(neighbourhood: v))),
           const SizedBox(height: UiSpacing.sm),
         ],
         addressFieldPair(
-          _on('city') ? AddressEditField(label: 'City', hint: 'e.g. Calabar', maxLength: 80, required: _req('city'), controller: city, onChanged: (v) => onChanged(AddressDetailsPatch(city: v))) : null,
-          _on('state') ? AddressEditField(label: 'State', hint: 'e.g. Cross River', maxLength: 80, required: _req('state'), controller: state, onChanged: (v) => onChanged(AddressDetailsPatch(state: v))) : null,
+          _on('city')
+              ? AddressEditField(
+                  label: t('address.details.city'),
+                  hint: t('address.details.city.placeholder'),
+                  maxLength: 80,
+                  required: _req('city'),
+                  controller: city,
+                  onChanged: (v) => onChanged(AddressDetailsPatch(city: v)))
+              : null,
+          _on('state')
+              ? AddressEditField(
+                  label: t('address.details.state'),
+                  hint: t('address.details.state.placeholder'),
+                  maxLength: 80,
+                  required: _req('state'),
+                  controller: state,
+                  onChanged: (v) => onChanged(AddressDetailsPatch(state: v)))
+              : null,
         ),
         if (_on('city') || _on('state')) const SizedBox(height: UiSpacing.sm),
         addressFieldPair(
-          _on('postcode') ? AddressEditField(label: 'Area code', hint: 'e.g. 540281', maxLength: 12, required: _req('postcode'), controller: postcode, onChanged: (v) => onChanged(AddressDetailsPatch(postcode: v))) : null,
+          _on('postcode')
+              ? AddressEditField(
+                  label: t('address.details.postcode'),
+                  hint: t('address.details.postcode.placeholder'),
+                  maxLength: 12,
+                  required: _req('postcode'),
+                  controller: postcode,
+                  onChanged: (v) => onChanged(AddressDetailsPatch(postcode: v)))
+              : null,
           AddressCountryRow(country: country),
         ),
       ],

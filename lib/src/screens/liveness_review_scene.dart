@@ -37,6 +37,8 @@ class ReviewScene extends StatelessWidget {
         frame,
         window,
         top,
+        // As large as the live camera was drawn, so the face looks as it did.
+        magnify: kLivenessPreviewMagnify,
       );
       final gaps = uncovered(at, frame);
       Widget picture = Image.memory(

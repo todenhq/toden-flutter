@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../config/id_types.dart' show countryLabel;
+import '../i18n/text_scope.dart';
 import '../config/theme.dart';
 import 'country_flag.dart';
 import 'dial_code_picker.dart' show CountryPickerCopy, showCountryPicker;
@@ -31,6 +31,9 @@ class CountrySummaryCopy {
   final String selected;
   final String yourLocation;
 
+  /// The tag on a suggested country ([CountrySummarySelect.suggested]).
+  final String? suggested;
+
   const CountrySummaryCopy({
     required this.placeholder,
     required this.change,
@@ -39,6 +42,7 @@ class CountrySummaryCopy {
     required this.noMatches,
     required this.selected,
     required this.yourLocation,
+    this.suggested,
   });
 }
 
@@ -62,6 +66,11 @@ class CountrySummarySelect extends StatelessWidget {
   /// The visitor's own country, from their IP, pinned when on offer.
   final String? geoCountry;
 
+  /// Countries the sheet lists first, tagged [CountrySummaryCopy.suggested],
+  /// none of them picked: the ID's likely countries
+  /// (config/id_country_suggestions.dart).
+  final List<String> suggested;
+
   final CountrySummaryCopy copy;
 
   /// Settled and not to be changed (a register that has answered).
@@ -80,6 +89,7 @@ class CountrySummarySelect extends StatelessWidget {
     required this.label,
     required this.copy,
     this.geoCountry,
+    this.suggested = const [],
     this.disabled = false,
     this.horizontalPadding = 12,
   });
@@ -90,6 +100,7 @@ class CountrySummarySelect extends StatelessWidget {
       value,
       codes: countries,
       pinned: geoCountry?.toUpperCase(),
+      suggested: suggested,
       grouped: true,
       // The caption names what is being picked: "Your ID was issued in".
       title: label,
@@ -98,6 +109,7 @@ class CountrySummarySelect extends StatelessWidget {
         noMatches: copy.noMatches,
         selected: copy.selected,
         yourLocation: copy.yourLocation,
+        suggested: copy.suggested,
       ),
     );
     if (picked != null) onPick(picked);
@@ -137,7 +149,7 @@ class CountrySummarySelect extends StatelessWidget {
 
     if (settled) {
       return Semantics(
-        label: '$label: ${countryLabel(shown!)}',
+        label: '$label: ${context.countryName(shown!)}',
         excludeSemantics: true,
         child: DecoratedBox(decoration: decoration, child: body),
       );
@@ -145,7 +157,7 @@ class CountrySummarySelect extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '$label: ${shown != null ? countryLabel(shown) : copy.placeholder}',
+      label: '$label: ${shown != null ? context.countryName(shown) : copy.placeholder}',
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: decoration,
@@ -210,7 +222,7 @@ class _Caption extends StatelessWidget {
           style: text.bodySmall.copyWith(color: colors.textSecondary, height: 1.33),
         ),
         Text(
-          hasName ? countryLabel(name!) : placeholder,
+          hasName ? context.countryName(name!) : placeholder,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           // The web's text-[15px]: off the type scale, so it keeps the copy
@@ -237,7 +249,7 @@ class _ChangePill extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
       decoration: BoxDecoration(
         color: colors.primary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(UiRadius.full),

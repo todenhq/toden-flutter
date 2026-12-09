@@ -20,7 +20,9 @@ String missingDocumentsMessage(Map<String, dynamic>? details,
   ];
   final labels = groupLabels.isNotEmpty
       ? groupLabels
-      : strings(details?['missing']).map(businessDocumentLabel).toList();
+      : strings(details?['missing'])
+          .map((key) => businessDocumentLabelIn(key, t))
+          .toList();
   return labels.isEmpty
       ? t('general.error.missingDocuments')
       : t('general.error.missingDocumentsNamed',

@@ -194,4 +194,29 @@ void main() {
       expect(cfg?.presenceEnabled, isTrue);
     });
   });
+
+  // The builder's switch keeps a step's settings for later: a flow with the
+  // address step switched off still carries its presence block, and must not
+  // ask for "allow location all the time" (user report 2026-12-07).
+  group('presence with the address step switched off', () {
+    test('is off, whatever the presence block says', () {
+      final off = AddressCollectionConfig.fromJson(const {
+        'enabled': false,
+        'presence': {'enabled': true, 'background': true},
+      });
+      expect(off.presenceEnabled, isFalse);
+      final absent = AddressCollectionConfig.fromJson(const {
+        'presence': {'enabled': true},
+      });
+      expect(absent.presenceEnabled, isFalse);
+    });
+
+    test('is on with the step on and presence on', () {
+      final on = AddressCollectionConfig.fromJson(const {
+        'enabled': true,
+        'presence': {'enabled': true},
+      });
+      expect(on.presenceEnabled, isTrue);
+    });
+  });
 }

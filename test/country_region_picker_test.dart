@@ -5,10 +5,11 @@ import 'package:toden_flutter/src/widgets/country_option_tile.dart';
 import 'package:toden_flutter/src/widgets/country_region_picker.dart';
 import 'package:toden_flutter/src/widgets/geo_badge.dart';
 
-// ─── The picker pins the visitor's country ───────────────────────────────────
+// ─── The picker pins the suggested countries ─────────────────────────────────
 //
-// The IP-derived country sits at the very top, tagged, and nowhere else: a row
-// that appeared twice would read as two countries. It is still subject to the
+// The likely countries (config/id_country_suggestions.dart) sit at the very
+// top, tagged, and nowhere else: a row that appeared twice would read as two
+// countries. It is still subject to the
 // search, so a query that excludes it drops the pin rather than keeping a row
 // that does not match. Mirrors the web SDK's CountryRegionPicker.
 
@@ -44,7 +45,7 @@ void main() {
     await tester.pumpWidget(host(CountryRegionPicker(
       codes: codes,
       selected: null,
-      geoCountry: 'gh',
+      suggested: const ['gh'],
       onSelect: (_) {},
     )));
     await tester.pump();
@@ -52,7 +53,7 @@ void main() {
     final tiles = tileCodes(tester);
     expect(tiles.first, 'GH');
     expect(tiles.where((c) => c == 'GH').length, 1);
-    expect(find.widgetWithText(GeoBadge, 'Your location'), findsOneWidget);
+    expect(find.widgetWithText(GeoBadge, 'Suggested'), findsOneWidget);
     // Africa still lists the other two, alphabetically.
     expect(tiles.sublist(1, 3), ['KE', 'NG']);
   });
@@ -62,7 +63,7 @@ void main() {
     await tester.pumpWidget(host(CountryRegionPicker(
       codes: codes,
       selected: null,
-      geoCountry: 'GH',
+      suggested: const ['GH'],
       onSelect: (_) {},
     )));
     await tester.pump();
@@ -77,7 +78,7 @@ void main() {
     await tester.pumpWidget(host(CountryRegionPicker(
       codes: codes,
       selected: null,
-      geoCountry: 'JP',
+      suggested: const ['JP'],
       onSelect: (_) {},
     )));
     await tester.pump();
@@ -91,11 +92,31 @@ void main() {
     await tester.pumpWidget(host(CountryRegionPicker(
       codes: codes,
       selected: null,
-      geoCountry: 'GH',
+      suggested: const ['GH'],
       onSelect: (c) => picked = c,
     )));
     await tester.pump();
     await tester.tap(find.byType(CountryOptionTile).first);
     expect(picked, 'GH');
+  });
+
+  testWidgets('several suggestions sit on top in the order suggested, none picked',
+      (tester) async {
+    await tester.pumpWidget(host(CountryRegionPicker(
+      codes: codes,
+      selected: null,
+      suggested: const ['NG', 'FR'],
+      onSelect: (_) {},
+    )));
+    await tester.pump();
+
+    final tiles = tileCodes(tester);
+    expect(tiles.sublist(0, 2), ['NG', 'FR']);
+    expect(tiles.where((c) => c == 'NG' || c == 'FR').length, 2);
+    expect(find.widgetWithText(GeoBadge, 'Suggested'), findsNWidgets(2));
+    expect(
+      tester.widgetList<CountryOptionTile>(find.byType(CountryOptionTile)).where((t) => t.isSelected),
+      isEmpty,
+    );
   });
 }

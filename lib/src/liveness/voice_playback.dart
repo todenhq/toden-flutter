@@ -7,9 +7,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import '../config/verification_config.dart' show VoiceGuidanceConfig;
+import '../i18n/language_pack.dart' show languagePack;
 import '../services/api_service.dart' show kSdkVersion;
 import 'device_voice.dart';
 import 'liveness_speaker.dart';
+import 'spoken_prompts.dart' show spokenLanguageOf;
 import 'voice_clips.dart';
 
 // ─── Toden voices on the device ──────────────────────────────────────────────
@@ -18,6 +20,20 @@ import 'voice_clips.dart';
 // server into the app's temporary directory (one folder per manifest version,
 // so a clip is fetched once per device until Toden changes it) and play
 // through just_audio.
+
+/// The flow's language for the voice, where the voice should try it
+/// (kyc-core docs/VOICE_GUIDANCE.md, "Other languages", 2026-12-07): the
+/// language the screen is shown in, while its downloaded pack is held (the
+/// screen shows it), and it is not the voice guidance's own language (a
+/// French flow whose voice is `fr-CA` simply speaks `fr-CA`). Null while the
+/// screen is in English, which leaves everything as before.
+SpokenLanguage? flowVoiceLanguage(VoiceGuidanceConfig config, String? flowLanguage) {
+  final code = flowLanguage?.trim();
+  if (code == null || code.isEmpty) return null;
+  final spoken = spokenLanguageOf(code, languagePack(code));
+  if (spoken == null) return null;
+  return primaryVoiceLanguage(spoken.language) == primaryVoiceLanguage(config.resolvedLanguage) ? null : spoken;
+}
 
 /// This app process's voice loads, shared by the flow's preload and the
 /// liveness step.
@@ -34,15 +50,21 @@ final VoicePreloads _preloads = VoicePreloads();
 ///
 /// The voice is chosen for [country] (the document's, as far as the flow knows
 /// it) and [userId] once the manifest is in: from 4.4.0 a Toden voice from the
-/// person's country, a neighbour's, the workflow's own, then an American one.
+/// person's country, a neighbour's, the workflow's own, then the language's
+/// own country. [flowLanguage] is the flow's language code: where the screen
+/// shows its pack, its clips are asked for first, as the liveness step will
+/// ask ([flowVoiceLanguage]).
 VoiceClipLoad? preloadVoiceClips(
   VoiceGuidanceConfig config, {
   required String? baseUrl,
   String? country,
   String? userId,
+  String? flowLanguage,
 }) {
   if (!config.enabled || config.deviceVoice || baseUrl == null || baseUrl.isEmpty) return null;
-  final language = config.resolvedLanguage;
+  final flow = flowVoiceLanguage(config, flowLanguage);
+  final language = flow?.language ?? config.resolvedLanguage;
+  final fallbackLanguage = flow == null ? null : config.resolvedLanguage;
   final voice = config.workflowVoice;
   final applicant = VoiceApplicant.of(
     choice: config.resolvedLocalVoice,
@@ -50,10 +72,13 @@ VoiceClipLoad? preloadVoiceClips(
     country: country,
     userId: userId,
   );
-  final id = '$baseUrl|${voice ?? ''}|${primaryVoiceLanguage(language)}|${applicant.id}';
+  final id = voiceLoadId(baseUrl,
+      voice: voice, language: language, fallbackLanguage: fallbackLanguage, applicant: applicant);
   try {
     return _preloads.obtain(
-        id, () => VoiceClipLoad(HttpVoiceAssets(baseUrl), voice: voice, language: language, applicant: applicant));
+        id,
+        () => VoiceClipLoad(HttpVoiceAssets(baseUrl),
+            voice: voice, language: language, fallbackLanguage: fallbackLanguage, applicant: applicant));
   } catch (_) {
     return null; // never the flow's problem: the device voice speaks
   }
@@ -61,20 +86,25 @@ VoiceClipLoad? preloadVoiceClips(
 
 /// The speaker for one liveness step: guidance off says nothing, no voice (or
 /// no server) uses the device voice alone, and a voice plays its clips from
-/// the flow's preload (or starts it now, when the flow did not).
+/// the flow's preload (or starts it now, when the flow did not). The speaker
+/// is given the lines as shown, and says them in the flow's language where
+/// it can ([flowVoiceLanguage], read once, as the step opens).
 LivenessSpeaker createLivenessSpeaker(
   VoiceGuidanceConfig config, {
   required String? baseUrl,
   String? country,
   String? userId,
+  String? flowLanguage,
 }) {
   final language = config.resolvedLanguage;
-  final clips = preloadVoiceClips(config, baseUrl: baseUrl, country: country, userId: userId);
+  final clips = preloadVoiceClips(config,
+      baseUrl: baseUrl, country: country, userId: userId, flowLanguage: flowLanguage);
   final speaker = LivenessSpeaker(
     enabled: config.enabled,
     device: config.enabled ? FlutterTtsDeviceVoice(language) : const _Silent(),
     player: clips != null ? JustAudioClipPlayer() : null,
     clips: clips,
+    flow: flowVoiceLanguage(config, flowLanguage),
   );
   speaker.start(voice: config.workflowVoice, language: language, deviceVoice: config.deviceVoice);
   return speaker;
@@ -83,8 +113,10 @@ LivenessSpeaker createLivenessSpeaker(
 class _Silent implements DeviceVoice {
   const _Silent();
   @override
-  Future<void> speak(String text, {required void Function() onDone}) async =>
+  Future<void> speak(String text, {required void Function() onDone, String? language}) async =>
       onDone();
+  @override
+  Future<bool> speaks(String language) async => false;
   @override
   Future<void> stop() async {}
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../widgets/icons/icons.dart';
 
 /// The FATF fallback, attested.
@@ -74,10 +75,9 @@ class KeyPeopleUboExemption extends StatelessWidget {
                     const SizedBox(width: UiSpacing.sm + 4),
                     Expanded(
                       child: Text(
-                        'UBOs cannot be identified due to public share '
-                        'structures, complex trusts or nominee arrangements.',
-                        style:
-                            text.bodyMedium.copyWith(color: colors.textSecondary),
+                        context.verificationText('keyPeople.exemption.label'),
+                        style: text.bodyMedium
+                            .copyWith(color: colors.textSecondary),
                       ),
                     ),
                   ],
@@ -87,10 +87,9 @@ class KeyPeopleUboExemption extends StatelessWidget {
           ),
           if (checked && !hasUbos)
             Padding(
-              padding: const EdgeInsets.only(top: 6, left: 32),
+              padding: const EdgeInsetsDirectional.only(top: 6, start: 32),
               child: Text(
-                'We will record this with the application; a senior person is '
-                "still identified through the applicant's own verification.",
+                context.verificationText('keyPeople.exemption.note'),
                 style: text.bodySmall.copyWith(color: colors.textSecondary),
               ),
             ),

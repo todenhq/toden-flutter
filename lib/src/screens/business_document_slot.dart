@@ -1,10 +1,11 @@
-import 'dart:io';
 import 'dart:typed_data';
+import '../i18n/text_scope.dart';
 
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
 import '../config/upload_limits.dart';
+import '../widgets/document_thumb.dart';
 import '../widgets/icons/icons.dart';
 import '../widgets/ui_spinner.dart';
 
@@ -91,6 +92,7 @@ class BusinessDocumentSlot extends StatelessWidget {
         child: Row(
           children: [
             _Leading(
+              label: label,
               done: done,
               uploading: uploading,
               previewBytes: previewBytes,
@@ -126,7 +128,7 @@ class BusinessDocumentSlot extends StatelessWidget {
             const SizedBox(width: UiSpacing.sm + 4),
             // Whole-row tap re-picks too; the explicit label matches web.
             Text(
-              'Replace',
+              context.verificationText('business.documents.replace'),
               style: text.bodySmall.copyWith(
                 color: colors.primary,
                 fontWeight: FontWeight.w600,
@@ -136,81 +138,92 @@ class BusinessDocumentSlot extends StatelessWidget {
               IconButton(
                 onPressed: onRemove,
                 visualDensity: VisualDensity.compact,
-                tooltip: 'Remove $label',
-                icon: UiIcon(UiIcons.x,
-                    size: 18, color: colors.textSecondary),
+                tooltip: context.verificationText(
+                    'business.documents.removeNamed',
+                    vars: {'document': label}),
+                icon: UiIcon(UiIcons.x, size: 18, color: colors.textSecondary),
               ),
           ],
         ),
       );
     } else {
       inner = Container(
-          padding: const EdgeInsets.all(UiSpacing.md),
-          decoration: BoxDecoration(color: surface, border: ring, borderRadius: corner),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0x24 / 255),
-                  shape: BoxShape.circle,
-                ),
-                child: uploading
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: UiSpinner(strokeWidth: 2, color: colors.primary),
-                      )
-                    : UiIcon(UiIcons.upload, size: 20, color: colors.primary),
+        padding: const EdgeInsets.all(UiSpacing.md),
+        decoration:
+            BoxDecoration(color: surface, border: ring, borderRadius: corner),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0x24 / 255),
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: UiSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(
-                          text: compact
-                              ? 'Upload ${label.toLowerCase()}'
-                              : label,
-                          style: text.heading3.copyWith(color: colors.textDark),
-                        ),
-                        if (required && !compact)
-                          TextSpan(
-                            text: ' *',
-                            style: text.heading3.copyWith(color: UiColors.error),
-                          ),
-                      ]),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (description != null && !uploading && !compact) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        description!,
-                        style: text.bodySmall
-                            .copyWith(color: colors.textDark.withValues(alpha: 0.75)),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+              child: uploading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: UiSpinner(strokeWidth: 2, color: colors.primary),
+                    )
+                  : UiIcon(UiIcons.upload, size: 20, color: colors.primary),
+            ),
+            const SizedBox(width: UiSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                        text: compact
+                            ? context.verificationText(
+                                'business.documents.uploadNamed',
+                                vars: {
+                                    // English reads the name mid-sentence.
+                                    'document': context.flowLanguage == 'en'
+                                        ? label.toLowerCase()
+                                        : label,
+                                  })
+                            : label,
+                        style: text.heading3.copyWith(color: colors.textDark),
                       ),
-                    ],
+                      if (required && !compact)
+                        TextSpan(
+                          text: ' *',
+                          style: text.heading3.copyWith(color: UiColors.error),
+                        ),
+                    ]),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (description != null && !uploading && !compact) ...[
                     const SizedBox(height: 2),
                     Text(
-                      uploading ? 'Uploading…' : kUploadHint,
-                      style: text.bodySmall
-                          .copyWith(color: colors.textSecondary),
-                      maxLines: 1,
+                      description!,
+                      style: text.bodySmall.copyWith(
+                          color: colors.textDark.withValues(alpha: 0.75)),
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    uploading
+                        ? context
+                            .verificationText('business.documents.uploading')
+                        : context.verificationText(kUploadHintKey),
+                    style: text.bodySmall.copyWith(color: colors.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
       );
     }
 
@@ -231,8 +244,7 @@ class BusinessDocumentSlot extends StatelessWidget {
           ),
           if (hasError) ...[
             const SizedBox(height: UiSpacing.xs),
-            Text(error!,
-                style: text.bodySmall.copyWith(color: UiColors.error)),
+            Text(error!, style: text.bodySmall.copyWith(color: UiColors.error)),
           ],
         ],
       ),
@@ -241,6 +253,7 @@ class BusinessDocumentSlot extends StatelessWidget {
 }
 
 class _Leading extends StatelessWidget {
+  final String label;
   final bool done;
   final bool uploading;
   final Uint8List? previewBytes;
@@ -248,6 +261,7 @@ class _Leading extends StatelessWidget {
   final bool isPdf;
 
   const _Leading({
+    required this.label,
     required this.done,
     required this.uploading,
     required this.previewBytes,
@@ -275,43 +289,32 @@ class _Leading extends StatelessWidget {
       );
     }
 
+    // The picture as a small document card: a tap opens it in the viewer,
+    // the rest of the row still re-picks. A picker can hand back bytes
+    // Flutter can't decode (HEIC on some devices), and the OS may purge the
+    // temp file: either falls back to a tile rather than throwing in build.
     if (done && previewBytes != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(UiRadius.xs),
-        child: Image.memory(
-          previewBytes!,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          // A picker can hand back bytes Flutter can't decode (HEIC on some
-          // devices); fall back to the tile rather than throwing in build.
-          errorBuilder: (_, __, ___) =>
-              _Tile(icon: UiIcons.fileText, colors: colors),
-        ),
+      return DocumentThumb(
+        bytes: previewBytes,
+        label: label,
+        size: size,
+        fallback: _Tile(icon: UiIcons.fileText, colors: colors),
       );
     }
 
     // Screen-state bytes are gone (the step was left and re-entered) — the
     // record-persisted temp path still renders the same thumbnail.
     if (done && previewPath != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(UiRadius.xs),
-        child: Image.file(
-          File(previewPath!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          // The OS may have purged the temp file — degrade to the check tile.
-          errorBuilder: (_, __, ___) =>
-              _Tile(icon: UiIcons.check, colors: colors, tinted: true),
-        ),
+      return DocumentThumb(
+        path: previewPath,
+        label: label,
+        size: size,
+        fallback: _Tile(icon: UiIcons.check, colors: colors, tinted: true),
       );
     }
 
     return _Tile(
-      icon: done
-          ? (isPdf ? UiIcons.fileText : UiIcons.check)
-          : UiIcons.upload,
+      icon: done ? (isPdf ? UiIcons.fileText : UiIcons.check) : UiIcons.upload,
       colors: colors,
       tinted: done,
     );

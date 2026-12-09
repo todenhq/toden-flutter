@@ -162,7 +162,7 @@ String openVoiceGender(String seed) =>
 /// American voice. `off` skips the first two. The same rule as the web and
 /// React Native SDKs' pickVoice.
 String? pickVoice(VoiceManifest manifest, {String? voice, required String language, VoiceApplicant? applicant}) {
-  final lang = primaryVoiceLanguage(language);
+  final lang = clipLanguageOf(manifest, language) ?? primaryVoiceLanguage(language);
   bool speaks(String id) => manifest.voices[id]?.contains(lang) ?? false;
   final workflowVoice = voice != null && speaks(voice) ? voice : null;
   if (applicant == null) return workflowVoice;
@@ -191,9 +191,24 @@ String? pickVoice(VoiceManifest manifest, {String? voice, required String langua
     }
   }
   if (workflowVoice != null) return workflowVoice;
-  final fallbackCountry = manifest.fallbackCountry;
+  // The language's own country (France for French), so a French flow never
+  // falls back to an American voice that cannot speak it.
+  final fallbackCountry = manifest.fallbackCountries[lang] ?? manifest.fallbackCountry;
   final fallback = fallbackCountry == null ? const <String>[] : from(fallbackCountry);
   return fallback.isNotEmpty ? one(preferred(fallback)) : null;
+}
+
+/// The manifest's key for a language tag: the tag itself where the manifest
+/// has that region's words (`pt-BR`, `zh-TW`; `_` read as `-`, any case), else
+/// its primary subtag (`en-US` is `en`), else null for a language with no
+/// clips. The same rule as the web and React Native SDKs' clipLanguageOf.
+String? clipLanguageOf(VoiceManifest manifest, String tag) {
+  final wanted = tag.trim().replaceAll('_', '-').toLowerCase();
+  for (final key in manifest.phrases.keys) {
+    if (key.toLowerCase() == wanted) return key;
+  }
+  final primary = primaryVoiceLanguage(tag);
+  return manifest.phrases.containsKey(primary) ? primary : null;
 }
 
 /// The manifest at `{server}/api/kyc/assets/voices/manifest.json`.
@@ -214,6 +229,10 @@ class VoiceManifest {
   /// The country whose voices speak when nothing nearer does (US); null from an older server.
   final String? fallbackCountry;
 
+  /// The same per clip language (`fr`: `FR`); English is [fallbackCountry].
+  /// Empty from an older server.
+  final Map<String, String> fallbackCountries;
+
   /// Language, then phrase key, then the exact text of that clip.
   final Map<String, Map<String, String>> phrases;
 
@@ -224,6 +243,7 @@ class VoiceManifest {
     this.voiceInfo = const {},
     this.neighbours = const {},
     this.fallbackCountry,
+    this.fallbackCountries = const {},
   });
 
   /// Reads the server's JSON. Throws [FormatException] when it is not a
@@ -259,6 +279,14 @@ class VoiceManifest {
       });
     }
     final fallback = json['fallbackCountry'];
+    final fallbackCountries = <String, String>{};
+    final rawFallbacks = json['fallbackCountries'];
+    if (rawFallbacks is Map) {
+      rawFallbacks.forEach((lang, country) {
+        if (!_isSafeSegment(lang) || country is! String || !_isCountry(country)) return;
+        fallbackCountries[lang as String] = country.toUpperCase();
+      });
+    }
     final phrases = <String, Map<String, String>>{};
     final rawPhrases = json['phrases'];
     if (rawPhrases is Map) {
@@ -278,14 +306,15 @@ class VoiceManifest {
       voiceInfo: voiceInfo,
       neighbours: neighbours,
       fallbackCountry: fallback is String && _isCountry(fallback) ? fallback.toUpperCase() : null,
+      fallbackCountries: fallbackCountries,
     );
   }
 
-  /// Normalised text to phrase key for [voice] in [language], or null when
-  /// the manifest has no clips for that pair.
+  /// Normalised text to phrase key for [voice] in [language] (a tag, keyed
+  /// by [clipLanguageOf]), or null when the manifest has no clips for that pair.
   Map<String, String>? phraseKeysByText(String voice, String language) {
-    final lang = primaryVoiceLanguage(language);
-    final texts = phrases[lang];
+    final lang = clipLanguageOf(this, language);
+    final texts = lang == null ? null : phrases[lang];
     if (texts == null || !(voices[voice]?.contains(lang) ?? false)) return null;
     return {
       for (final entry in texts.entries)

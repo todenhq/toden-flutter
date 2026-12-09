@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../config/ownership_pending.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 /// Shareholders the register has not sent yet (config/ownership_pending.dart).
@@ -20,8 +20,9 @@ class KeyPeopleOwnershipNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final words =
-        submitted ? kOwnershipPendingSubmittedNote : kOwnershipPendingStepNote;
+    final words = context.verificationText(submitted
+        ? 'keyPeople.await.ownershipPending'
+        : 'keyPeople.hints.ownershipPending');
     return Semantics(
       liveRegion: true,
       label: words,

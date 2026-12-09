@@ -72,7 +72,7 @@ class ContactDestinationField extends StatelessWidget {
         else
           UiInput(
             controller: emailController,
-            hint: 'you@example.com',
+            hint: context.verificationText('contact.email.placeholder'),
             keyboardType: TextInputType.emailAddress,
             autofocus: true,
             readOnly: !enabled,
@@ -166,7 +166,8 @@ class ContactCodePanel extends StatelessWidget {
           children: [
             Flexible(
               child: expiresAt == null
-                  ? Text('The code expires in 5 minutes.', style: hint)
+                  ? Text(context.verificationText('contact.code.expiresSoon'),
+                      style: hint)
                   : ExpiryCountdown(expiresAt: expiresAt!, style: hint),
             ),
             TextButton(
@@ -188,8 +189,10 @@ class ContactCodePanel extends StatelessWidget {
               onPressed:
                   onResend == null ? null : () => onResend!(otherChannel),
               child: Text(
-                "Didn't get it? Send by "
-                '${kChannelLabels[otherChannel] ?? otherChannel} instead',
+                context.verificationText('contact.code.otherChannel', vars: {
+                  'channel':
+                      channelLabel(otherChannel!, context.verificationText),
+                }),
                 textAlign: TextAlign.center,
                 style: hint,
               ),

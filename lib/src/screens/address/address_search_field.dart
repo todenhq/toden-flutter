@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import '../../widgets/ui_input.dart';
 import '../../widgets/icons/icons.dart';
 import '../../widgets/ui_spinner.dart';
@@ -28,23 +29,22 @@ class AddressAutocompleteField extends StatelessWidget {
     final colors = context.myazaColors;
     return Semantics(
       textField: true,
-      label: 'Search your address',
+      label: context.verificationText('address.search.label'),
       child: UiInput(
-      controller: controller,
-      hint: 'Search your address, e.g. 12 Adeola Odeku Street',
-      autofocus: true,
-      autocorrect: false,
-      textInputAction: TextInputAction.search,
-      onChanged: onChanged,
-      prefix: UiIcon(UiIcons.search, size: 16, color: colors.textSecondary),
-      suffix: busy
-          ? SizedBox(
-              width: 16,
-              height: 16,
-              child: UiSpinner(
-                  strokeWidth: 2, color: colors.textSecondary),
-            )
-          : null,
+        controller: controller,
+        hint: context.verificationText('address.search.placeholder'),
+        autofocus: true,
+        autocorrect: false,
+        textInputAction: TextInputAction.search,
+        onChanged: onChanged,
+        prefix: UiIcon(UiIcons.search, size: 16, color: colors.textSecondary),
+        suffix: busy
+            ? SizedBox(
+                width: 16,
+                height: 16,
+                child: UiSpinner(strokeWidth: 2, color: colors.textSecondary),
+              )
+            : null,
       ),
     );
   }
@@ -86,10 +86,10 @@ class _AddressBasicSearchFieldState extends State<AddressBasicSearchField> {
         Expanded(
           child: Semantics(
             textField: true,
-            label: 'Search your address',
+            label: context.verificationText('address.search.label'),
             child: UiInput(
               controller: widget.controller,
-              hint: 'Search your address, e.g. 12 Adeola Odeku Street',
+              hint: context.verificationText('address.search.placeholder'),
               autocorrect: false,
               textInputAction: TextInputAction.search,
               // Rebuilt on every keystroke only so the button's enabled state
@@ -102,7 +102,7 @@ class _AddressBasicSearchFieldState extends State<AddressBasicSearchField> {
         const SizedBox(width: UiSpacing.sm),
         Semantics(
           button: true,
-          label: 'Search',
+          label: context.verificationText('address.search.button'),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
@@ -120,8 +120,7 @@ class _AddressBasicSearchFieldState extends State<AddressBasicSearchField> {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: UiSpinner(
-                            strokeWidth: 2, color: colors.primary),
+                        child: UiSpinner(strokeWidth: 2, color: colors.primary),
                       )
                     : UiIcon(UiIcons.search,
                         size: 18,

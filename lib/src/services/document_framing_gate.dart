@@ -31,6 +31,10 @@ enum DocumentHint {
   /// The frame is too dark for detection to work.
   moreLight,
 
+  /// The camera shows no colour (an infrared or night-vision feed), so
+  /// nothing is captured until it does (liveness/camera_colour.dart).
+  noColour,
+
   /// Something is there but it isn't the expected document.
   wrongDocument,
 

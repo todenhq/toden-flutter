@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/immersive_layout.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'document_info_pill.dart';
 import 'icons/icons.dart';
 import 'immersive_glass.dart';
@@ -35,15 +36,14 @@ const kDocumentSideBadgeKey = ValueKey('kyc.document.sideBadge');
 /// Photo mode's close button, at the right of the top bar.
 const kImmersiveCloseKey = ValueKey('kyc.camera.close');
 
-// Short captions under the side buttons. Hard-coded beside the other fixed
-// camera strings ("Capture photo", "Go back"): a catalogue key would have to be
-// added to the shared customisable-texts contract, which every SDK must match.
-// The React Native SDK's ImmersiveBottomBar uses the same words.
+// Short captions under the side buttons, in English: the screen reads them by
+// key (i18n/defaults_widgets.dart), and these constants stay for tests. The
+// React Native SDK's ImmersiveBottomBar uses the same words.
 const String kUploadCaption = 'Upload';
 const String kTorchCaptionOff = 'Light';
 const String kTorchCaptionOn = 'Light on';
 
-/// The scan's upload hint, read out by screen readers.
+/// The scan's upload hint, read out by screen readers, in English.
 const String kDocumentUploadHint =
     'Choose a photo of your document instead of using the camera.';
 
@@ -229,8 +229,8 @@ class _BackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TopBarButton(
         surfaceKey: kDocumentBackKey,
-        label: 'Go back',
-        icon: UiIcons.arrowLeft,
+        label: context.verificationText('uploadDocument.camera.goBack'),
+        icon: UiIcons.moveLeft,
         onTap: onTap,
       );
 }
@@ -244,7 +244,7 @@ class _CloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _TopBarButton(
         surfaceKey: kImmersiveCloseKey,
-        label: 'Close',
+        label: context.verificationText('common.close'),
         icon: UiIcons.x,
         onTap: onTap,
       );
@@ -329,7 +329,8 @@ class ImmersiveBottomRow extends StatelessWidget {
   final VoidCallback? onUpload;
 
   /// Read out with the upload button: what choosing a photo instead means.
-  final String uploadHint;
+  /// Null reads the scan's hint in the flow's language.
+  final String? uploadHint;
 
   /// The upload button's spoken label.
   final String uploadLabel;
@@ -358,7 +359,7 @@ class ImmersiveBottomRow extends StatelessWidget {
     super.key,
     required this.onUpload,
     required this.uploadLabel,
-    this.uploadHint = kDocumentUploadHint,
+    this.uploadHint,
     this.uploadEnabled = true,
     required this.onCapture,
     this.busy = false,
@@ -372,6 +373,7 @@ class ImmersiveBottomRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.verificationText;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -380,9 +382,9 @@ class ImmersiveBottomRow extends StatelessWidget {
             : _SideButton(
                 key: kDocumentUploadKey,
                 icon: UiIcons.image,
-                caption: kUploadCaption,
+                caption: t('uploadDocument.camera.uploadCaption'),
                 label: uploadLabel,
-                hint: uploadHint,
+                hint: uploadHint ?? t('uploadDocument.camera.uploadHint'),
                 onTap: uploadEnabled ? onUpload : null,
               )),
         _slot(_ShutterButton(
@@ -398,8 +400,12 @@ class ImmersiveBottomRow extends StatelessWidget {
             : _SideButton(
                 key: kDocumentTorchKey,
                 icon: torchOn ? UiIcons.zap : UiIcons.zapOff,
-                caption: torchOn ? kTorchCaptionOn : kTorchCaptionOff,
-                label: torchOn ? 'Turn off the torch' : 'Turn on the torch',
+                caption: t(torchOn
+                    ? 'uploadDocument.camera.torchCaptionOn'
+                    : 'uploadDocument.camera.torchCaptionOff'),
+                label: t(torchOn
+                    ? 'uploadDocument.camera.torchOff'
+                    : 'uploadDocument.camera.torchOn'),
                 lit: torchOn,
                 onTap: onToggleTorch,
               )),
@@ -558,7 +564,10 @@ class _ShutterButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: reason == null ? 'Capture photo' : 'Capture photo. $reason',
+      label: reason == null
+          ? context.verificationText('uploadDocument.camera.capture')
+          : context.verificationText('uploadDocument.camera.captureBlocked',
+              vars: {'reason': reason}),
       excludeSemantics: true,
       onTap: enabled ? onCapture : null,
       child: SizedBox.square(
@@ -676,7 +685,7 @@ class ImmersiveViewfinderPlaceholder extends StatelessWidget {
                   const UiIcon(UiIcons.videoOff,
                       color: Colors.white54, size: 36),
                   const SizedBox(height: UiSpacing.sm),
-                  Text('Camera unavailable',
+                  Text(context.verificationText('uploadDocument.camera.unavailable'),
                       style: context.myazaText.bodySmall
                           .copyWith(color: Colors.white70)),
                 ],

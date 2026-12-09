@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../i18n/text_scope.dart';
 
 import '../config/business_application.dart';
 import '../config/theme.dart';
@@ -76,7 +77,8 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final name = companyName.trim().isEmpty ? 'this company' : companyName.trim();
+    final t = context.verificationText;
+    final name = companyName.trim();
 
     return Container(
       padding: const EdgeInsets.all(UiSpacing.md),
@@ -87,18 +89,21 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Who owns $name? (optional)', style: text.label),
+          Text(
+              name.isEmpty
+                  ? t('keyPeople.form.owners.titleUnnamed')
+                  : t('keyPeople.form.owners.title', vars: {'company': name}),
+              style: text.label),
           const SizedBox(height: 2),
           Text(
-            'A company cannot verify an identity, so tell us the people behind '
-            'it if you know them.',
+            t('keyPeople.form.owners.description'),
             style: text.bodySmall.copyWith(color: colors.textSecondary),
           ),
           for (var i = 0; i < owners.length; i++) ...[
             const SizedBox(height: UiSpacing.sm),
             UiInput(
               key: ValueKey('owner-name-$i'),
-              hint: 'Full name',
+              hint: t('keyPeople.form.owners.namePlaceholder'),
               controller: _controllerFor('name-$i', owners[i].name),
               textCapitalization: TextCapitalization.words,
               onChanged: (v) => _patch(i, owners[i].copyWith(name: v)),
@@ -106,9 +111,10 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
             const SizedBox(height: UiSpacing.xs),
             UiInput(
               key: ValueKey('owner-pct-$i'),
-              hint: 'Their share, e.g. 75',
+              hint: t('keyPeople.form.owners.sharePlaceholder'),
               controller: _controllerFor('pct-$i', owners[i].ownershipPct),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
@@ -119,14 +125,14 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
               onChanged: (v) => _patch(i, owners[i].copyWith(ownershipPct: v)),
             ),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 onPressed: () => _onChanged([
                   for (var j = 0; j < owners.length; j++)
                     if (j != i) owners[j],
                 ]),
                 child: Text(
-                  'Remove',
+                  t('keyPeople.form.owners.remove'),
                   style: text.bodySmall.copyWith(color: UiColors.error),
                 ),
               ),
@@ -138,7 +144,9 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
               onPressed: () =>
                   _onChanged([...owners, const KeyPersonOwnerEntry()]),
               child: Text(
-                owners.isEmpty ? 'Add an owner' : 'Add another',
+                owners.isEmpty
+                    ? t('keyPeople.form.owners.add')
+                    : t('keyPeople.form.owners.addAnother'),
                 style: text.bodySmall.copyWith(fontWeight: FontWeight.w600),
               ),
             ),

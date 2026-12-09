@@ -73,8 +73,8 @@ class StepHeader extends StatelessWidget {
         if (description != null && description!.isNotEmpty) ...[
           const SizedBox(height: UiSpacing.xs),
           Padding(
-            padding: EdgeInsets.only(
-              left: onBack != null
+            padding: EdgeInsetsDirectional.only(
+              start: onBack != null
                   ? _BackButton.size + UiSpacing.sm
                   : 0,
             ),

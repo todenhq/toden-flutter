@@ -14,8 +14,10 @@ import '../config/immersive_layout.dart';
 import '../config/theme.dart';
 import '../services/image_service.dart' show rotateJpegClockwise;
 import 'icons/icons.dart';
+import 'glass_controls.dart';
 import 'immersive_glass.dart';
 import '../i18n/text_scope.dart';
+import '../i18n/translate.dart' show TextFn, defaultText;
 import 'ui_spinner.dart';
 
 // ─── Gallery-photo cropper ────────────────────────────────────────────────────
@@ -50,18 +52,12 @@ const Color _kDim = Color.fromRGBO(0, 0, 0, 0.6);
 const Color _kGrid = Color.fromRGBO(255, 255, 255, 0.35);
 const Color _kHelp = Color.fromRGBO(255, 255, 255, 0.7);
 
-// Fixed strings beside the existing hard-coded "Cancel", as the scan screen's
-// captions are: a catalogue key would have to join the shared customisable-texts
-// contract that every SDK must match.
-const String _kHelpText = 'Drag the corners to the edges of your ID';
-const String _kRotateHint = 'Turns the photo a quarter turn clockwise.';
-
 /// The title: the document by name when it is known.
-String cropperTitle(String? documentLabel) {
+String cropperTitle(String? documentLabel, [TextFn t = defaultText]) {
   final label = documentLabel?.trim() ?? '';
   return label.isNotEmpty
-      ? 'Fit your $label in the frame'
-      : 'Fit your ID in the frame';
+      ? t('uploadDocument.crop.fitTitleNamed', vars: {'document': label})
+      : t('uploadDocument.crop.fitTitle');
 }
 
 class _CropParams {
@@ -513,11 +509,11 @@ class _DocumentCropperScreenState extends State<DocumentCropperScreen>
                 height: kImmersiveTopBarHeight,
                 child: Row(
                   children: [
-                    _Pressable(
-                      label: 'Cancel',
+                    GlassPressable(
+                      label: context.verificationText('common.cancel'),
                       onTap: () =>
                           Navigator.of(context).pop<Uint8List?>(null),
-                      builder: (pressed) => _GlassRound(
+                      builder: (pressed) => GlassRound(
                         size: kImmersiveTopBarHeight,
                         pressed: pressed,
                         child: const UiIcon(UiIcons.x,
@@ -529,7 +525,7 @@ class _DocumentCropperScreenState extends State<DocumentCropperScreen>
                       child: Semantics(
                         header: true,
                         child: Text(
-                          cropperTitle(widget.documentLabel),
+                          cropperTitle(widget.documentLabel, context.verificationText),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
@@ -558,7 +554,7 @@ class _DocumentCropperScreenState extends State<DocumentCropperScreen>
               padding: const EdgeInsets.fromLTRB(kImmersiveSideMargin, 0,
                   kImmersiveSideMargin, kImmersiveGuideGapAboveControls),
               child: Text(
-                _kHelpText,
+                context.verificationText('uploadDocument.crop.help'),
                 textAlign: TextAlign.center,
                 style: text.bodySmall.copyWith(
                   fontSize: 14,
@@ -584,56 +580,18 @@ class _DocumentCropperScreenState extends State<DocumentCropperScreen>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox.square(
-                    dimension: kImmersiveSideButtonSize,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: _Pressable(
-                            label: rotateLabel,
-                            hint: _kRotateHint,
-                            onTap: rotateDisabled ? null : _onRotate,
-                            builder: (pressed) => Opacity(
-                              opacity: rotateDisabled && !_isRotating ? 0.5 : 1,
-                              // The photo turning is the feedback; no spinner
-                              // over the icon.
-                              child: _GlassRound(
-                                size: kImmersiveSideButtonSize,
-                                pressed: pressed,
-                                child: const UiIcon(UiIcons.refreshCw,
-                                    size: 22, color: ImmersiveGlass.text),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: kImmersiveSideButtonSize + kImmersiveCaptionGap,
-                          left: -kImmersiveSideButtonSize,
-                          right: -kImmersiveSideButtonSize,
-                          child: IgnorePointer(
-                            child: ExcludeSemantics(
-                              child: Text(
-                                rotateLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: text.bodySmall.copyWith(
-                                  fontSize: 12,
-                                  height: kImmersiveCaptionLineHeight / 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: ImmersiveGlass.caption,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  GlassCaptionedButton(
+                    icon: UiIcons.refreshCw,
+                    label: rotateLabel,
+                    hint: context.verificationText('uploadDocument.crop.rotateHint'),
+                    onTap: rotateDisabled ? null : _onRotate,
+                    // The photo turning is the feedback; no spinner over the
+                    // icon, and no dimming while it turns.
+                    busy: _isRotating,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _Pressable(
+                    child: GlassPressable(
                       label: confirmLabel,
                       onTap: confirmDisabled ? null : _onConfirm,
                       builder: (pressed) => Opacity(
@@ -778,85 +736,6 @@ class _DocumentCropperScreenState extends State<DocumentCropperScreen>
           ),
         ],
       ),
-    );
-  }
-}
-
-// ─── Controls ─────────────────────────────────────────────────────────────────
-
-/// A button that redraws while held: a background change only, never a layout
-/// shift.
-class _Pressable extends StatefulWidget {
-  final String label;
-  final String? hint;
-  final VoidCallback? onTap;
-  final Widget Function(bool pressed) builder;
-
-  const _Pressable({
-    required this.label,
-    this.hint,
-    required this.onTap,
-    required this.builder,
-  });
-
-  @override
-  State<_Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<_Pressable> {
-  bool _pressed = false;
-
-  void _set(bool v) {
-    if (_pressed != v) setState(() => _pressed = v);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: enabled,
-      label: widget.label,
-      hint: widget.hint,
-      excludeSemantics: true,
-      onTap: widget.onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onTapDown: enabled ? (_) => _set(true) : null,
-        onTapUp: enabled ? (_) => _set(false) : null,
-        onTapCancel: enabled ? () => _set(false) : null,
-        child: widget.builder(enabled && _pressed),
-      ),
-    );
-  }
-}
-
-/// A round control on the scan screen's dark glass.
-class _GlassRound extends StatelessWidget {
-  final double size;
-  final bool pressed;
-  final Widget child;
-
-  const _GlassRound({
-    required this.size,
-    required this.pressed,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: pressed ? ImmersiveGlass.pressed : ImmersiveGlass.fill,
-        border: Border.all(color: ImmersiveGlass.border),
-      ),
-      child: child,
     );
   }
 }

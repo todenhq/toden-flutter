@@ -86,15 +86,16 @@ class _Empty extends StatelessWidget {
                       ? SizedBox(
                           width: 22,
                           height: 22,
-                          child: UiSpinner(
-                              strokeWidth: 2, color: colors.primary),
+                          child:
+                              UiSpinner(strokeWidth: 2, color: colors.primary),
                         )
-                      : UiIcon(UiIcons.camera,
-                          size: 24, color: colors.primary),
+                      : UiIcon(UiIcons.camera, size: 24, color: colors.primary),
                 ),
                 const SizedBox(height: UiSpacing.md),
                 Text(
-                  uploading ? 'Uploading photo…' : context.verificationText('address.photo.cta'),
+                  uploading
+                      ? context.verificationText('address.photo.uploading')
+                      : context.verificationText('address.photo.cta'),
                   style: text.body.copyWith(fontWeight: FontWeight.w600),
                   textAlign: TextAlign.center,
                 ),
@@ -103,20 +104,22 @@ class _Empty extends StatelessWidget {
                   Text(
                     parent.required
                         ? context.verificationText('address.photo.hint')
-                        : 'The gate, front door or the building itself. Optional.',
-                    style: text.bodyMedium
-                        .copyWith(color: colors.textSecondary),
+                        : context
+                            .verificationText('address.photo.hint.optional'),
+                    style:
+                        text.bodyMedium.copyWith(color: colors.textSecondary),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: UiSpacing.md),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: colors.backgroundSecondary,
                       borderRadius: BorderRadius.circular(UiRadius.full),
                     ),
-                    child: Text('JPEG · PNG · WebP',
+                    child: Text(
+                        context.verificationText('address.photo.formats'),
                         style: text.bodySmall.copyWith(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,

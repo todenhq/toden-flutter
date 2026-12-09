@@ -39,10 +39,19 @@ class FaceWindow {
 }
 
 /// A face wider than this share of the window is spilling over its edges.
-const double kFaceWindowMaxFill = 0.84;
+/// The detector's box runs cheek to cheek, narrower than the head, so a head
+/// that fills the window reads about 0.85 here: at 0.84 people were sent well
+/// back from the window to pass (user report, 2026-12-07). A face may now
+/// reach the window's edges; only one wider than the window is too close.
+/// The camera is drawn magnified behind the window (liveness_cutout.dart
+/// kLivenessPreviewMagnify), so this is the old 0.84 at the old distance: the
+/// window looks filled, the face is no nearer.
+/// Mirrors the React Native SDK's lib/faceWindow.ts: change both together.
+const double kFaceWindowMaxFill = 1.0;
 
-/// A face narrower than this share of the window is too far to judge.
-const double kFaceWindowMinFill = 0.46;
+/// A face narrower than this share of the window is too far to judge: the old
+/// 0.46 times the magnification, so "move closer" comes at the old distance.
+const double kFaceWindowMinFill = 0.55;
 
 /// How far the face's centre may sit from the window's, as a share of the
 /// window's own width and height.
@@ -50,15 +59,17 @@ const double kFaceWindowMaxDrift = 0.2;
 
 /// How much of the frame the window covers, and where its middle sits, for a
 /// frame of [frameAspect] (width over height, upright) drawn cover-fit on a
-/// [screen] with a window of [window] centred across and [drop] points below
-/// the centre.
+/// [screen], then [magnify] times larger about its centre, with a window of
+/// [window] centred across and [drop] points below the centre.
 FaceWindow faceWindowFor({
   required Size screen,
   required Size window,
   required double frameAspect,
   double drop = 0,
+  double magnify = 1,
 }) {
-  final shownWidth = math.max(screen.width, screen.height * frameAspect);
+  final shownWidth =
+      math.max(screen.width, screen.height * frameAspect) * magnify;
   final shownHeight = shownWidth / frameAspect;
   return FaceWindow(
     width: window.width / shownWidth,

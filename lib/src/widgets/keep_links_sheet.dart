@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'sheet_parts.dart';
 import 'ui_button.dart';
 import 'themed_sheet.dart';
@@ -47,6 +48,7 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.verificationText;
     return Padding(
       padding: kSheetBodyPadding,
       child: Column(
@@ -54,18 +56,16 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The chip intro's opening and note (2026-12-02).
-          const SheetIntro(icon: UiIcons.globe, title: 'Keep a way back to these links'),
+          SheetIntro(icon: UiIcons.globe, title: t('keyPeople.keepLinks.title')),
           const SizedBox(height: UiSpacing.md),
-          const SheetNote(
+          SheetNote(
             icon: UiIcons.triangleAlert,
             warning: true,
-            text: "This screen will not be shown again. Your key people's links live on a web page made for you. "
-                'Open it in your browser or copy the address somewhere safe, then check who has finished and '
-                'share the links from there at any time.',
+            text: t('keyPeople.keepLinks.note'),
           ),
           const SizedBox(height: UiSpacing.lg),
           UiButton(
-            label: 'Open in my browser',
+            label: t('keyPeople.keepLinks.open'),
             leadingIcon: const UiIcon(UiIcons.globe, size: 18),
             onPressed: () {
               launchUrl(Uri.parse(widget.url),
@@ -74,7 +74,9 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
           ),
           const SizedBox(height: UiSpacing.sm),
           UiButton.outline(
-            label: _copied ? 'Link copied' : 'Copy the page link',
+            label: _copied
+                ? t('keyPeople.keepLinks.copied')
+                : t('keyPeople.keepLinks.copy'),
             leadingIcon: UiIcon(
               _copied ? UiIcons.check : UiIcons.copy,
               size: 18,
@@ -86,7 +88,7 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
           ),
           const SizedBox(height: UiSpacing.xs),
           UiButton.ghost(
-            label: "I'm done here",
+            label: t('keyPeople.keepLinks.done'),
             onPressed: () {
               Navigator.of(context).pop();
               widget.onDone();

@@ -20,6 +20,12 @@ import 'voice_clips.dart';
 // Cutting the last phrase off for every new one made the prompts run into
 // each other ("Hold sti- Turn your head"), which a person following them can
 // mistake for one garbled instruction.
+//
+// The flow's language (kyc-core docs/VOICE_GUIDANCE.md, "Other languages",
+// 2026-12-07). Where the screen shows a downloaded language pack, each line
+// is said in that language by a Toden voice that speaks it, else by the
+// device in it when the device has a voice for it, else the line's English
+// as before: a French sentence read by an English voice would help nobody.
 
 /// The pause between the end of one phrase and the start of the next. A
 /// breath, as between two things a person says to you: at a quarter of a
@@ -43,11 +49,25 @@ Duration longestPhrase(String text) =>
 /// failed, or the phrase has no clip.
 const kFirstClipGrace = Duration(milliseconds: 2000);
 
+/// The flow's language, for a voice that may speak it: the language the
+/// screen is shown in (a pack code, e.g. `fr`) and the English line for each
+/// of its lines, for when nothing can say it in that language.
+class SpokenLanguage {
+  const SpokenLanguage({required this.language, required this.toEnglish});
+
+  final String language;
+  final String Function(String text) toEnglish;
+}
+
 /// The device's speech engine.
 abstract interface class DeviceVoice {
   /// Starts saying [text], and calls [onDone] once it has been said, stopped
-  /// or has failed.
-  Future<void> speak(String text, {required void Function() onDone});
+  /// or has failed. [language] is a BCP-47 tag or pack code to say it in;
+  /// null keeps the engine's own language.
+  Future<void> speak(String text, {required void Function() onDone, String? language});
+
+  /// Whether the device has any voice for [language] (its primary subtag).
+  Future<bool> speaks(String language);
   Future<void> stop();
   Future<void> dispose();
 }
@@ -83,6 +103,7 @@ class VoiceClipLoad {
     this._assets, {
     this.voice,
     required this.language,
+    this.fallbackLanguage,
     this.applicant,
     Duration manifestTimeout = kVoiceManifestTimeout,
   }) {
@@ -93,7 +114,13 @@ class VoiceClipLoad {
 
   /// The workflow's own Toden voice: who speaks when the person's country and its neighbours have none.
   final String? voice;
+
+  /// The language to speak in: the flow's pack code or a BCP-47 tag ([clipLanguageOf]).
   final String language;
+
+  /// Spoken in when [language] has no Toden voice: the workflow's voice
+  /// language (English). Null where [language] is that language already.
+  final String? fallbackLanguage;
 
   /// Who the prompts are for; the voice is chosen from them once the manifest is in ([pickVoice]).
   final VoiceApplicant? applicant;
@@ -101,6 +128,15 @@ class VoiceClipLoad {
   final Completer<Map<String, String>?> _keys = Completer();
   final Map<String, Future<String?>> _clips = {};
   bool _failed = false;
+  String? _chosen;
+
+  /// Which of [language] and [fallbackLanguage] the clips are in, once the
+  /// manifest has answered; null before then, or when neither has a voice.
+  String? get chosenLanguage => _chosen;
+
+  /// Whether the manifest has answered (or failed): from then on
+  /// [chosenLanguage] is final.
+  bool get manifestAnswered => _keys.isCompleted;
 
   /// Resolves when the manifest and every clip have answered, however.
   late final Future<void> settled;
@@ -119,21 +155,21 @@ class VoiceClipLoad {
   Future<void> _run(Duration manifestTimeout) async {
     try {
       final manifest = await _assets.manifest().timeout(manifestTimeout);
-      // Only now is it known who speaks: the manifest says which voices are whose.
-      final chosen = pickVoice(manifest, voice: voice, language: language, applicant: applicant);
-      final keys = chosen == null ? null : manifest.phraseKeysByText(chosen, language);
-      if (chosen == null || keys == null) {
+      // Only now is it known who speaks, and in which language: the manifest
+      // says which voices are whose and what each speaks.
+      final pick = _spokenIn(manifest);
+      if (pick == null) {
         _failed = true;
         _keys.complete(null);
         return;
       }
-      final lang = primaryVoiceLanguage(language);
-      for (final key in keys.values.toSet()) {
+      for (final key in pick.keys.values.toSet()) {
         _clips[key] = _assets
-            .clip(VoiceClipRef(version: manifest.version, voice: chosen, language: lang, phraseKey: key))
+            .clip(VoiceClipRef(version: manifest.version, voice: pick.voice, language: pick.lang, phraseKey: key))
             .then<String?>((path) => path, onError: (Object _) => null);
       }
-      _keys.complete(keys);
+      _chosen = pick.language;
+      _keys.complete(pick.keys);
       await Future.wait(_clips.values);
     } catch (_) {
       // No manifest: the device voice speaks.
@@ -141,7 +177,34 @@ class VoiceClipLoad {
       if (!_keys.isCompleted) _keys.complete(null);
     }
   }
+
+  /// The first of [language] and [fallbackLanguage] a Toden voice speaks,
+  /// with that voice, the manifest's key for the language and its phrases;
+  /// null when neither has one.
+  ({String language, String lang, String voice, Map<String, String> keys})? _spokenIn(VoiceManifest manifest) {
+    for (final candidate in [language, fallbackLanguage]) {
+      if (candidate == null) continue;
+      final lang = clipLanguageOf(manifest, candidate);
+      if (lang == null) continue;
+      final chosen = pickVoice(manifest, voice: voice, language: candidate, applicant: applicant);
+      final keys = chosen == null ? null : manifest.phraseKeysByText(chosen, lang);
+      if (chosen != null && keys != null) return (language: candidate, lang: lang, voice: chosen, keys: keys);
+    }
+    return null;
+  }
 }
+
+/// Identifies a load among those of the app process: the server, the
+/// workflow's voice, both languages (full tag, lower case: `pt-BR` and `pt`
+/// are different clips) and the person.
+String voiceLoadId(
+  String server, {
+  String? voice,
+  required String language,
+  String? fallbackLanguage,
+  VoiceApplicant? applicant,
+}) =>
+    '$server|${voice ?? ''}|${language.toLowerCase()}|${fallbackLanguage?.toLowerCase() ?? ''}|${applicant?.id ?? ''}';
 
 /// The voice loads of this app process, one per server, voice and language,
 /// so the flow's early preload and the liveness step share one. A load whose
@@ -167,6 +230,7 @@ class LivenessSpeaker {
     ClipPlayer? player,
     VoiceAssets? assets,
     VoiceClipLoad? clips,
+    SpokenLanguage? flow,
     Duration manifestTimeout = kVoiceManifestTimeout,
     Duration clipGrace = kFirstClipGrace,
   })  : _enabled = enabled,
@@ -174,8 +238,17 @@ class LivenessSpeaker {
         _player = player,
         _assets = assets,
         _preloaded = clips,
+        _flow = flow,
         _manifestTimeout = manifestTimeout,
-        _clipGrace = clipGrace;
+        _clipGrace = clipGrace {
+    if (enabled && flow != null) {
+      // Asked now, not at the first phrase: by then it is known whether the
+      // device can say a line in the flow's language.
+      unawaited(device.speaks(flow.language).then((speaks) {
+        _deviceSpeaksFlow = speaks;
+      }, onError: (Object _) {}));
+    }
+  }
 
   final bool _enabled;
   final DeviceVoice _device;
@@ -184,6 +257,15 @@ class LivenessSpeaker {
   final VoiceClipLoad? _preloaded;
   final Duration _manifestTimeout;
   final Duration _clipGrace;
+
+  /// The flow's language where it is not the voice's own: what is said is the
+  /// screen's line in it, by a Toden voice that speaks it, else by the device
+  /// in it, else the English line as before (docs/VOICE_GUIDANCE.md, "Other
+  /// languages", 2026-12-07). Null where the screen is in the voice's language.
+  final SpokenLanguage? _flow;
+
+  /// The device has a voice for the flow's language; false until it says so.
+  bool _deviceSpeaksFlow = false;
 
   /// The clips this speaker plays from, once [start] has been asked for a voice.
   VoiceClipLoad? _load;
@@ -225,18 +307,25 @@ class LivenessSpeaker {
   Future<void> get clipsLoaded => _clipsLoaded ?? Future<void>.value();
 
   /// Starts loading the clips of the voice chosen for [applicant] in
-  /// [language], in the background ([voice] is the workflow's own). Guidance
-  /// off, the device's voice chosen, or no player leaves every phrase to the
-  /// device voice and fetches nothing.
+  /// [language] (the voice guidance's), in the background ([voice] is the
+  /// workflow's own). With a flow language, its clips are asked for first and
+  /// [language]'s only where it has none. Guidance off, the device's voice
+  /// chosen, or no player leaves every phrase to the device voice and fetches
+  /// nothing.
   void start({String? voice, required String language, VoiceApplicant? applicant, bool deviceVoice = false}) {
     final player = _player;
     if (!_enabled || deviceVoice || player == null) return;
     if (_clipsLoaded != null) return;
+    final flow = _flow;
     final load = _preloaded ??
         (_assets == null
             ? null
             : VoiceClipLoad(_assets,
-                voice: voice, language: language, applicant: applicant, manifestTimeout: _manifestTimeout));
+                voice: voice,
+                language: flow?.language ?? language,
+                fallbackLanguage: flow == null ? null : language,
+                applicant: applicant,
+                manifestTimeout: _manifestTimeout));
     if (load == null) return;
     _load = load;
     _clipsLoaded = _loadClips(load);
@@ -263,25 +352,42 @@ class LivenessSpeaker {
     }
   }
 
-  /// [phrase]'s clip, ready to play: at once when it is in; while the clips
+  /// The words a clip would say for the screen's [text]: the line itself, or
+  /// its English where the clips are English (no Toden voice speaks the
+  /// flow's language). Null where no clip should: the clips are English but
+  /// the device can say the line in the flow's language, which a person
+  /// reading it follows better. While the manifest is coming, the line itself.
+  String? _clipWords(String text) {
+    final flow = _flow;
+    final load = _load;
+    if (flow == null || load == null || !load.manifestAnswered) return text;
+    if (load.chosenLanguage?.toLowerCase() == flow.language.toLowerCase()) return text;
+    return _deviceSpeaksFlow ? null : flow.toEnglish(text);
+  }
+
+  /// [text]'s clip, ready to play: at once when it is in; while the clips
   /// are still loading, waited for up to [_clipGrace]; else null, for the
   /// device voice. Nothing is waited for with no voice, once loading has
   /// settled, when the manifest failed, or for a phrase with no clip.
-  Future<String?> _clipFor(String phrase) async {
-    final known = _keysByText[phrase];
+  Future<String?> _clipFor(String text) async {
+    final words = _clipWords(text);
+    final known = words == null ? null : _keysByText[normaliseVoicePhrase(words)];
     if (known != null && _readyClips[known] != null) return _readyClips[known];
     final load = _load;
     if (load == null || _loadSettled) return null;
     try {
-      return await _awaitClip(load, phrase).timeout(_clipGrace);
+      return await _awaitClip(load, text).timeout(_clipGrace);
     } on TimeoutException {
       return null;
     }
   }
 
-  Future<String?> _awaitClip(VoiceClipLoad load, String phrase) async {
+  Future<String?> _awaitClip(VoiceClipLoad load, String text) async {
     final keys = await load.keys;
-    final key = keys?[phrase];
+    // Only once the manifest has answered is it known which language the
+    // clips are in, and so which words to look for.
+    final words = _clipWords(text);
+    final key = words == null ? null : keys?[normaliseVoicePhrase(words)];
     if (key == null) return null;
     final clip = await load.clip(key);
     if (clip == null || !await _preparedPlayer()) return null;
@@ -303,35 +409,38 @@ class LivenessSpeaker {
   }
 
   void _startPhrase(String text) {
-    final phrase = normaliseVoicePhrase(text);
-    _speaking = phrase;
+    _speaking = normaliseVoicePhrase(text);
     final turn = ++_turn;
     void finished() => _finishPhrase(turn);
     // The watchdog allows for the wait on a loading clip; it starts over once
     // the phrase actually starts (_say).
     _setTurnTimer(longestPhrase(text) + _clipGrace, finished);
-    unawaited(_say(text, phrase, turn, finished));
+    unawaited(_say(text, turn, finished));
   }
 
-  Future<void> _say(
-    String text,
-    String phrase,
-    int turn,
-    void Function() finished,
-  ) async {
+  Future<void> _say(String text, int turn, void Function() finished) async {
     // Nothing should be playing; this only clears a phrase the watchdog ended.
     await _silence();
     if (turn != _turn) return;
-    final clip = await _clipFor(phrase);
+    final clip = await _clipFor(text);
     if (turn != _turn || _disposed) return;
     _setTurnTimer(longestPhrase(text), finished);
     if (clip != null && await _played(clip, finished)) return;
     if (turn != _turn) return;
     try {
-      await _device.speak(text, onDone: finished);
+      await _sayWithDevice(text, finished);
     } catch (_) {
       finished(); // a device voice that fails has finished
     }
+  }
+
+  /// The device says the line: in the flow's language where it has a voice
+  /// for it, else the English line in the voice's own language.
+  Future<void> _sayWithDevice(String text, void Function() finished) {
+    final flow = _flow;
+    if (flow == null) return _device.speak(text, onDone: finished);
+    if (_deviceSpeaksFlow) return _device.speak(text, onDone: finished, language: flow.language);
+    return _device.speak(flow.toEnglish(text), onDone: finished);
   }
 
   Future<bool> _played(String clip, void Function() finished) async {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 
 /// The quiet alternative to the step indicator: a single thin bar sitting ON
 /// the header's bottom edge, replacing its border rather than adding a row
@@ -38,8 +39,10 @@ class VerificationProgressBar extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: 'Step $step of $stepCount',
-      value: '$step of $stepCount',
+      label: context.verificationText('general.progress.step',
+          vars: {'step': step, 'count': stepCount}),
+      value: context.verificationText('general.progress.value',
+          vars: {'step': step, 'count': stepCount}),
       child: SizedBox(
         height: height,
         child: Stack(
@@ -51,7 +54,7 @@ class VerificationProgressBar extends StatelessWidget {
             // jump — the motion IS the feedback that the step was accepted.
             // 250ms sits inside the 150–300ms micro-interaction band.
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: LayoutBuilder(
                 builder: (context, constraints) => AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
@@ -60,9 +63,9 @@ class VerificationProgressBar extends StatelessWidget {
                   height: height,
                   decoration: BoxDecoration(
                     color: colors.primary,
-                    borderRadius: const BorderRadius.only(
-                      topRight: Radius.circular(height / 2),
-                      bottomRight: Radius.circular(height / 2),
+                    borderRadius: const BorderRadiusDirectional.only(
+                      topEnd: Radius.circular(height / 2),
+                      bottomEnd: Radius.circular(height / 2),
                     ),
                   ),
                 ),

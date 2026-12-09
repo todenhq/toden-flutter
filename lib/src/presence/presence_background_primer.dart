@@ -8,7 +8,10 @@
 // answer, with a way to turn it on later.
 //
 // The rules here are pure and mirror the React Native SDK's
-// presence/background-primer.ts; change both together.
+// presence/background-primer.ts; change both together. Each sentence is a
+// whole text in i18n/defaults_services.dart, one per place, unit and count.
+
+import '../i18n/translate.dart';
 
 /// The server's default policy (kyc-core presence/types.ts DEFAULT_POLICY).
 const int kDefaultPresenceWindowDays = 10;
@@ -86,22 +89,34 @@ PresenceEffort effortWithoutBackground(PresencePolicyNumbers p, {required bool i
       : PresenceEffort(days, PresenceEffortUnit.days);
 }
 
-String _unitWord(PresenceEffort e) => e.unit == PresenceEffortUnit.evenings
-    ? (e.count == 1 ? 'evening' : 'evenings')
-    : (e.count == 1 ? 'day' : 'days');
+/// The key part naming where and how often: `home.evening`, `premises.days`.
+String _effortKey(PresenceEffort e, bool isBusiness) {
+  final where = isBusiness ? 'premises' : 'home';
+  final unit = e.unit == PresenceEffortUnit.evenings ? 'evening' : 'day';
+  return '$where.$unit${e.count == 1 ? '' : 's'}';
+}
 
 /// "Otherwise, open the app at home on 5 different evenings."
-String effortSentence(PresenceEffort e, {required bool isBusiness}) {
-  final where = isBusiness ? 'at the premises' : 'at home';
-  final different = e.count == 1 ? '' : ' different';
-  return 'Otherwise, open the app $where on ${e.count}$different ${_unitWord(e)}.';
-}
+String effortSentence(
+  PresenceEffort e, {
+  required bool isBusiness,
+  TextFn t = defaultText,
+}) =>
+    t('presence.background.effort.${_effortKey(e, isBusiness)}',
+        vars: {'count': e.count});
 
 /// "Usually confirmed within 10 days."
-String withinSentence(int days) => 'Usually confirmed within $days ${days == 1 ? 'day' : 'days'}.';
+String withinSentence(int days, {TextFn t = defaultText}) => t(
+    days == 1
+        ? 'presence.background.within.day'
+        : 'presence.background.within.days',
+    vars: {'days': days});
 
 /// The success card's line when background checks are off.
-String finishSentence(PresenceEffort e, {required bool isBusiness}) {
-  final where = isBusiness ? 'at the premises' : 'at home';
-  return 'Open the app $where on ${e.count} ${_unitWord(e)} to finish, or continue with automatic checks.';
-}
+String finishSentence(
+  PresenceEffort e, {
+  required bool isBusiness,
+  TextFn t = defaultText,
+}) =>
+    t('presence.background.finish.${_effortKey(e, isBusiness)}',
+        vars: {'count': e.count});

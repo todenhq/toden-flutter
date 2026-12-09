@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 // ─── The small controls around the signature pad ─────────────────────────────
@@ -29,10 +30,12 @@ class SignatureExpandPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SignaturePill(
         icon: expanded ? UiIcons.minimize2 : UiIcons.maximize2,
-        label: expanded ? 'Collapse' : 'Expand',
-        semanticsLabel: expanded
-            ? 'Collapse the signature box'
-            : 'Expand the signature box',
+        label: context.verificationText(expanded
+            ? 'supportingDocuments.signature.shrink'
+            : 'supportingDocuments.signature.expand'),
+        semanticsLabel: context.verificationText(expanded
+            ? 'supportingDocuments.signature.shrinkLabel'
+            : 'supportingDocuments.signature.expandLabel'),
         onTap: onTap,
       );
 }

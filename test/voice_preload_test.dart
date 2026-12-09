@@ -39,7 +39,9 @@ void main() {
     final first = preloadVoiceClips(config, baseUrl: 'http://127.0.0.1:9');
     expect(first, isNotNull);
     expect(first!.voice, 'lyra');
-    // Asked again before its manifest has answered: the same load.
-    expect(preloadVoiceClips(const VoiceGuidanceConfig(enabled: true, voice: 'lyra', language: 'en-US'), baseUrl: 'http://127.0.0.1:9'), same(first));
+    // Asked again before its manifest has answered: the same load. The
+    // language is the full tag in any case: en-US is other clips' load.
+    expect(preloadVoiceClips(const VoiceGuidanceConfig(enabled: true, voice: 'lyra', language: 'EN-gb'), baseUrl: 'http://127.0.0.1:9'), same(first));
+    expect(preloadVoiceClips(const VoiceGuidanceConfig(enabled: true, voice: 'lyra', language: 'en-US'), baseUrl: 'http://127.0.0.1:9'), isNot(same(first)));
   });
 }

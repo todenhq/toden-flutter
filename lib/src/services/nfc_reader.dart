@@ -6,6 +6,7 @@
 // flutter_nfc_kit) lives in nfc_reader_emrtd.dart; tests inject a fake via
 // [nfcChipReaderOverride].
 
+import '../i18n/translate.dart';
 import '../nfc/emrtd_active_auth.dart';
 
 /// The MRZ-derived Basic Access Control key needed to open a BAC chip session:
@@ -147,41 +148,38 @@ enum NfcReadStage {
 }
 
 extension NfcReadStageLabel on NfcReadStage {
-  /// Short label for the step list. Deliberately the same wording the iOS sheet
-  /// uses, so the two platforms narrate the read identically.
-  String get label => switch (this) {
-        NfcReadStage.waiting => 'Waiting for the chip',
-        NfcReadStage.repositionNeeded => 'Place the document again',
-        NfcReadStage.authenticating => 'Unlocking the chip',
-        NfcReadStage.readingData => 'Reading document details',
-        NfcReadStage.readingSecurity => 'Reading security data',
-        NfcReadStage.readingPhoto => 'Reading photo',
-        NfcReadStage.done => 'Chip read complete',
-      };
+  /// Short label for the step list, in English. Deliberately the same wording
+  /// the iOS sheet uses, so the two platforms narrate the read identically.
+  String get label => labelIn(defaultText);
 
-  /// One line on what the phone is actually doing. A chip read is invisible —
-  /// no shutter, no preview — so the detail is what stops a pause reading as a
-  /// failure and prompting the user to lift the document.
-  String get detail => switch (this) {
-        NfcReadStage.waiting =>
-          'Hold the top edge of your document flat against the back of your '
-              'phone.',
-        // The one instruction that recovers a tag Android has already taken.
-        // Says WHAT to do, not what went wrong: nothing has failed from the
-        // user's point of view, and "error" here would be both alarming and
-        // untrue.
-        NfcReadStage.repositionNeeded =>
-          'Lift your document away from the phone, then place it back against '
-              'the top edge.',
-        NfcReadStage.authenticating =>
-          'Opening a secure session using the code printed on your photo page.',
-        NfcReadStage.readingData => 'Copying the details stored on the chip.',
-        NfcReadStage.readingSecurity =>
-          'Downloading the chip’s digital signature. This is the largest part '
-              'and takes the longest. Keep holding.',
-        NfcReadStage.readingPhoto => 'Copying the photo stored on the chip.',
-        NfcReadStage.done => 'Everything was read successfully.',
-      };
+  /// [label] in the flow's language.
+  String labelIn(TextFn t) => t(switch (this) {
+        NfcReadStage.waiting => 'nfc.waiting',
+        NfcReadStage.repositionNeeded => 'nfc.stage.reposition',
+        NfcReadStage.authenticating => 'nfc.stage.unlocking',
+        NfcReadStage.readingData => 'nfc.stage.readingData',
+        NfcReadStage.readingSecurity => 'nfc.stage.readingSecurity',
+        NfcReadStage.readingPhoto => 'nfc.stage.readingPhoto',
+        NfcReadStage.done => 'nfc.stage.done',
+      });
+
+  /// One line on what the phone is actually doing, in English. A chip read is
+  /// invisible (no shutter, no preview), so the detail is what stops a pause
+  /// reading as a failure and prompting the user to lift the document.
+  String get detail => detailIn(defaultText);
+
+  /// [detail] in the flow's language. The reposition line says WHAT to do, not
+  /// what went wrong: nothing has failed from the user's point of view, and
+  /// "error" there would be both alarming and untrue.
+  String detailIn(TextFn t) => t(switch (this) {
+        NfcReadStage.waiting => 'nfc.stage.waiting.detail',
+        NfcReadStage.repositionNeeded => 'nfc.stage.reposition.detail',
+        NfcReadStage.authenticating => 'nfc.stage.unlocking.detail',
+        NfcReadStage.readingData => 'nfc.stage.readingData.detail',
+        NfcReadStage.readingSecurity => 'nfc.stage.readingSecurity.detail',
+        NfcReadStage.readingPhoto => 'nfc.stage.readingPhoto.detail',
+        NfcReadStage.done => 'nfc.stage.done.detail',
+      });
 
   /// Position in the read, 0..1 — drives the sheet's progress bar.
   double get progress => switch (this) {
@@ -210,33 +208,58 @@ enum ChipDocument { passport, card }
 /// (redesign 2026-12-02). A percentage rather than a bar of symbols:
 /// VoiceOver reads it as words. Mirrors the React Native SDK's
 /// emrtd/stages.ts `nfcSheetMessage`.
-String nfcSheetMessage(NfcReadStage stage, [ChipDocument document = ChipDocument.passport]) {
-  final percent = '${(stage.progress * 100).round()}% done';
+String nfcSheetMessage(
+  NfcReadStage stage, [
+  ChipDocument document = ChipDocument.passport,
+  TextFn t = defaultText,
+]) {
+  String withProgress(String key) =>
+      '${t(key)}\n${t('nfc.sheet.progress', vars: {
+            'percent': (stage.progress * 100).round(),
+          })}';
   return switch (stage) {
-    NfcReadStage.waiting => nfcSheetWaitingMessage(document),
-    NfcReadStage.repositionNeeded =>
-      'Lift your document away, then place it back against your phone',
-    NfcReadStage.authenticating => 'Chip found. Unlocking it…\n$percent',
-    NfcReadStage.readingData => 'Reading your details…\n$percent',
-    NfcReadStage.readingSecurity => 'Checking the security data. Keep holding…\n$percent',
-    NfcReadStage.readingPhoto => 'Reading your photo. Keep holding…\n$percent',
-    NfcReadStage.done => kNfcSheetDone,
+    NfcReadStage.waiting => nfcSheetWaitingMessage(document, t),
+    NfcReadStage.repositionNeeded => t('nfc.sheet.reposition'),
+    NfcReadStage.authenticating => withProgress('nfc.sheet.unlocking'),
+    NfcReadStage.readingData => withProgress('nfc.sheet.readingData'),
+    NfcReadStage.readingSecurity => withProgress('nfc.sheet.readingSecurity'),
+    NfcReadStage.readingPhoto => withProgress('nfc.sheet.readingPhoto'),
+    NfcReadStage.done => t(kNfcSheetDoneKey),
   };
 }
 
 /// The sheet's opening line: which document, and where the phone goes.
-String nfcSheetWaitingMessage([ChipDocument document = ChipDocument.passport]) =>
-    document == ChipDocument.card
-        ? 'Hold the top of your phone flat against your ID card'
-        : 'Hold the top of your phone flat against your passport';
+String nfcSheetWaitingMessage([
+  ChipDocument document = ChipDocument.passport,
+  TextFn t = defaultText,
+]) =>
+    t(document == ChipDocument.card
+        ? 'nfc.sheet.waiting.card'
+        : 'nfc.sheet.waiting.passport');
 
 /// The sheet's line when the security file needs a second try: the read is
-/// nearly there, and lifting now forfeits it.
+/// nearly there, and lifting now forfeits it. English; the key is
+/// [kNfcSheetFinishingKey].
 const String kNfcSheetFinishing =
     'Almost done. Keep your document against your phone to finish';
 
+/// The key of [kNfcSheetFinishing].
+const String kNfcSheetFinishingKey = 'nfc.sheet.finishing';
+
 /// The sheet's closing line on a read that worked: the in-app tick's words.
+/// English; the key is [kNfcSheetDoneKey].
 const String kNfcSheetDone = 'Chip read';
+
+/// The key of [kNfcSheetDone].
+const String kNfcSheetDoneKey = 'nfc.sheet.done';
+
+/// One of the sheet's fixed English lines ([kNfcSheetDone],
+/// [kNfcSheetFinishing]) in the flow's language.
+String nfcSheetLine(String english, TextFn t) => switch (english) {
+      kNfcSheetDone => t(kNfcSheetDoneKey),
+      kNfcSheetFinishing => t(kNfcSheetFinishingKey),
+      _ => english,
+    };
 
 abstract class NfcChipReader {
   /// Whether the device has an enabled NFC radio. False ⇒ the step auto-skips.
@@ -251,9 +274,14 @@ abstract class NfcChipReader {
   Future<NfcChipData> read(
     NfcMrzKey key, {
     String iosAlertMessage,
+
     /// Which document the iOS sheet names ("passport" or "ID card").
     ChipDocument document,
+
+    /// The flow's texts, for the iOS sheet's lines.
+    TextFn text,
     void Function(NfcReadStage stage)? onStage,
+
     /// The Active-Authentication challenge issued by the SERVER. Absent ⇒ the
     /// anti-clone step is skipped and the read is exactly what it was before —
     /// the capability null-degrades rather than failing.

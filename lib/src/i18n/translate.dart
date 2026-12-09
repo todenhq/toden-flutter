@@ -1,13 +1,6 @@
 import 'business_variants.dart';
 import 'customisable_texts.dart';
-import 'defaults_bank_account.dart';
-import 'defaults_leave.dart';
-import 'defaults_address_book.dart';
-import 'defaults_contact_attempts.dart';
-import 'defaults_business_documents.dart';
-import 'defaults_country_poa.dart';
-import 'defaults_presence_guidance.dart';
-import 'defaults_welcome_variants.dart';
+import 'english_texts.dart';
 
 // ─── Custom texts ─────────────────────────────────────────────────────────────
 //
@@ -53,10 +46,13 @@ String fillPlaceholders(String template, [TextVars vars = const {}]) =>
 String? _usable(Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
 
-/// The text for [key]: the workflow's copy in [language] (when not English),
-/// else the [legacy] field, else the workflow's English copy, else this SDK's
-/// default. Workflow copy counts only for a customisable key; a blank value
-/// counts as unset. Runs of spaces collapse and the ends are trimmed.
+/// The text for [key]. In English: the [legacy] field, else the workflow's
+/// English copy, else this SDK's default. In another [language] the
+/// workflow's copy in that language comes first, then the default's
+/// translation from the language [pack]; only then the English chain, so a
+/// text nobody translated yet still reads. Workflow copy counts only for a
+/// customisable key; a blank value counts as unset. Runs of spaces collapse
+/// and the ends are trimmed.
 String resolveText(
   String key, {
   WorkflowTexts? texts,
@@ -64,6 +60,7 @@ String resolveText(
   TextVars? vars,
   String? legacy,
   String? fallback,
+  Map<String, String>? pack,
 }) {
   final lang = language ?? kBaseTextLanguage;
   // A scoped business variant takes the org's words for the text it stands
@@ -76,32 +73,29 @@ String resolveText(
           ? base
           : null;
   String? pick(String l) => source == null ? null : _usable(texts?[l]?[source]);
-  final own = lang == kBaseTextLanguage ? null : pick(lang);
+  final foreign = lang != kBaseTextLanguage;
+  final english = kEnglishTexts[key] ?? fallback;
+  final own = foreign ? pick(lang) : null;
+  final translated =
+      foreign && english != null ? _usable(pack?[english]) : null;
   final template = own ??
+      translated ??
       _usable(legacy) ??
       pick(kBaseTextLanguage) ??
-      kDefaultTexts[key] ??
-      kBusinessVariantTexts[key] ??
-      kAddressBookTexts[key] ??
-      kBusinessDocumentTexts[key] ??
-      kCountryPoaTexts[key] ??
-      kPresenceGuidanceTexts[key] ??
-      kWelcomeVariantTexts[key] ??
-      kContactAttemptsTexts[key] ??
-      kBankAccountTexts[key] ??
-      kLeaveTexts[key] ??
-      fallback ??
+      english ??
       key;
   return fillPlaceholders(template, vars ?? const {})
       .replaceAll(_spaces, ' ')
       .trim();
 }
 
-/// A [TextFn] bound to one workflow's texts, language and fixed variables.
+/// A [TextFn] bound to one workflow's texts, language, fixed variables and
+/// language pack.
 TextFn createTextFn(
   WorkflowTexts? texts,
   String? language, [
   TextVars baseVars = const {},
+  Map<String, String>? pack,
 ]) =>
     (key, {vars, legacy, fallback}) => resolveText(
           key,
@@ -109,6 +103,7 @@ TextFn createTextFn(
           language: language,
           legacy: legacy,
           fallback: fallback,
+          pack: pack,
           vars: {...baseVars, ...?vars},
         );
 

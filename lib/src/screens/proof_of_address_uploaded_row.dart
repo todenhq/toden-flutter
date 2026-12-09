@@ -5,16 +5,19 @@ import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/country_flag.dart';
-import '../widgets/document_review_side.dart' show DocumentReviewZoom, ReviewSide;
+import '../config/document_card_geometry.dart' show kCardRingReach;
+import '../widgets/document_card.dart';
+import '../widgets/document_viewer.dart';
 import '../widgets/icons/icons.dart';
 
 // ─── Proof of Address — the uploaded card ─────────────────────────────────────
 //
-// After the upload: the person's own document as a page, tilted and ticked,
-// with what it is, where it is from, and Replace / Remove. Tapping an image
-// page opens it full screen (the document review's zoom, Replace to hand).
-// The preview renders the in-memory bytes from the picker; a PDF (the SDK
-// ships no PDF renderer) and a restored upload show a document page instead.
+// After the upload: the person's own document, ticked, with what it is, where
+// it is from, and Replace / Remove. A photo is shown as the card every
+// captured document is (document_card.dart) and opens in the viewer (zoom,
+// rotate, Replace to hand). The preview renders the in-memory bytes from the
+// picker; a PDF (the SDK ships no PDF renderer) and a restored upload show a
+// tilted document page instead.
 // Drawn as the chip intro's cards are (background_ask_parts.dart; user,
 // 2026-12-02): one soft card, the document and what it is above a hairline,
 // and its two actions as the card's foot, Remove in the error colour.
@@ -59,7 +62,8 @@ class PoaUploadedCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: UiSpacing.md, vertical: 20),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: UiSpacing.md, vertical: 20),
               child: Row(
                 children: [
                   PoaPage(
@@ -76,7 +80,8 @@ class PoaUploadedCard extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            const UiIcon(UiIcons.badgeCheck, size: 16, color: UiColors.success),
+                            const UiIcon(UiIcons.badgeCheck,
+                                size: 16, color: UiColors.success),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
@@ -108,7 +113,8 @@ class PoaUploadedCard extends StatelessWidget {
                                 typeLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall.copyWith(color: colors.textSecondary),
+                                style: text.bodySmall
+                                    .copyWith(color: colors.textSecondary),
                               ),
                             ),
                           ],
@@ -131,7 +137,8 @@ class PoaUploadedCard extends StatelessWidget {
                       onTap: onReplace,
                     ),
                   ),
-                  VerticalDivider(width: 0.5, thickness: 0.5, color: colors.border),
+                  VerticalDivider(
+                      width: 0.5, thickness: 0.5, color: colors.border),
                   Expanded(
                     child: _Action(
                       icon: UiIcons.x,
@@ -178,7 +185,9 @@ class _Action extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          highlightColor: danger ? colors.errorBg : colors.primary.withValues(alpha: 0x14 / 255),
+          highlightColor: danger
+              ? colors.errorBg
+              : colors.primary.withValues(alpha: 0x14 / 255),
           splashColor: Colors.transparent,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
@@ -190,7 +199,8 @@ class _Action extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    style: text.bodyMedium.copyWith(color: tint, fontWeight: FontWeight.w600),
+                    style: text.bodyMedium
+                        .copyWith(color: tint, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -202,8 +212,8 @@ class _Action extends StatelessWidget {
   }
 }
 
-/// The uploaded document as a page: tilted, ticked, and, for an image,
-/// tappable to see it full size.
+/// The uploaded document: a photo as the document card, tappable to see it in
+/// the viewer; a PDF or a restored upload as a tilted page. Ticked either way.
 class PoaPage extends StatelessWidget {
   final Uint8List? bytes;
   final bool isPdf;
@@ -223,117 +233,108 @@ class PoaPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
     final data = bytes;
-
-    final placeholder = Container(
-      color: const Color(0xFFF9FAFB),
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const UiIcon(UiIcons.fileText, size: 32, color: Color(0xFF6B7280)),
-          if (isPdf) ...[
-            const SizedBox(height: 6),
-            const Text(
-              'PDF',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.4,
-                color: Color(0xFF6B7280),
-              ),
+    if (data == null) {
+      return _ticked(
+          context, Transform.rotate(angle: -0.035, child: _placeholderPage()));
+    }
+    final image = MemoryImage(data);
+    final t = context.verificationText;
+    return _ticked(
+      context,
+      SizedBox(
+        width: width + kCardRingReach * 2,
+        child: DocumentCard(
+          image: image,
+          aspect: width / height,
+          semanticLabel:
+              t('proofOfAddress.previewLabel', vars: {'document': label}),
+          fallback: _placeholder(),
+          onOpen: () => openDocumentViewer(context, pages: [
+            DocumentViewerPage(
+              label: label,
+              image: image,
+              aspect: width / height,
+              actionLabel: t('proofOfAddress.replace'),
+              onAction: onReplace,
             ),
-          ],
-        ],
+          ]),
+        ),
       ),
+      // The tick sits on the card's corner, inside the ring.
+      inset: kCardRingReach,
     );
+  }
 
-    final page = Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: data == null
-            ? placeholder
-            : Image.memory(
-                data,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => placeholder,
-              ),
-      ),
-    );
-
-    final ticked = Stack(
+  Widget _ticked(BuildContext context, Widget child, {double inset = 0}) {
+    final colors = context.myazaColors;
+    return Stack(
       clipBehavior: Clip.none,
       children: [
-        page,
-        Positioned(
-          right: -8,
-          bottom: -8,
-          child: Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: UiColors.success,
-              shape: BoxShape.circle,
-              border: Border.all(color: colors.surfaceSoft, width: 4),
+        child,
+        PositionedDirectional(
+          end: inset - 8,
+          bottom: inset - 8,
+          child: IgnorePointer(
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: UiColors.success,
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.surfaceSoft, width: 4),
+              ),
+              child: const UiIcon(UiIcons.check, size: 14, color: Colors.white),
             ),
-            child: const UiIcon(UiIcons.check, size: 14, color: Colors.white),
           ),
         ),
       ],
     );
-
-    final tilted = Transform.rotate(angle: -0.035, child: ticked);
-    if (data == null) return tilted;
-    return Semantics(
-      button: true,
-      label: 'Preview $label',
-      child: GestureDetector(
-        onTap: () => _zoom(context, data),
-        child: tilted,
-      ),
-    );
   }
 
-  void _zoom(BuildContext context, Uint8List data) {
-    Navigator.of(context).push(PageRouteBuilder<void>(
-      opaque: false,
-      // The zoom paints its own near-black field; the same colour runs under
-      // the system bars, and Material gives its text a style to inherit.
-      pageBuilder: (routeContext, _, __) => Material(
-        color: const Color(0xF20A0A12),
-        child: SafeArea(
-          child: DocumentReviewZoom(
-          side: ReviewSide(key: const ValueKey('poa'), label: label, bytes: data),
-          isBusy: false,
-          uploadOnly: true,
-          onClose: () => Navigator.of(routeContext).pop(),
-          onRetake: () {
-            Navigator.of(routeContext).pop();
-            onReplace?.call();
-          },
-          ),
+  /// A PDF, or a restored upload with no picture: a blank page.
+  Widget _placeholderPage() => Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.10),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
-      ),
-      transitionsBuilder: (_, animation, __, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ));
-  }
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: _placeholder(),
+        ),
+      );
+
+  Widget _placeholder() => Container(
+        color: const Color(0xFFF9FAFB),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const UiIcon(UiIcons.fileText, size: 32, color: Color(0xFF6B7280)),
+            if (isPdf) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'PDF',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                  color: Color(0xFF6B7280),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
 }

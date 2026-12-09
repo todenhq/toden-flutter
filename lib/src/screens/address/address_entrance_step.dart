@@ -104,7 +104,8 @@ class _AddressEntranceStepState extends ConsumerState<AddressEntranceStep>
     }
     final photo = result.photo;
     if (photo == null) return;
-    await flow.uploadPhoto(photo.bytes, photo.mimeType, photo.path);
+    await flow.uploadPhoto(photo.bytes, photo.mimeType, photo.path,
+        capture: photo.capture);
   }
 
   @override
@@ -147,7 +148,7 @@ class _AddressEntranceStepState extends ConsumerState<AddressEntranceStep>
             Padding(
               padding: const EdgeInsets.only(bottom: UiSpacing.sm),
               child: Text(
-                'No problem. A quick photo of the entrance works just as well.',
+                context.verificationText('address.entrance.skipped'),
                 style: text.bodySmall.copyWith(color: colors.textSecondary),
               ),
             ),

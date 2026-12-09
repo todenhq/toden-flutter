@@ -10,10 +10,10 @@ import 'package:video_compress/video_compress.dart';
 /// it actually needs:
 ///
 ///   * **Video (liveness + document) — aggressive.** The video only proves the
-///     capture happened; it isn't used for matching/OCR. We re-encode it with
-///     [VideoQuality.LowQuality], which slashes a ~13 MB clip to well under
-///     2 MB. This is the main lever for video size — it works regardless of the
-///     camera resolution preset.
+///     capture happened; it isn't used for matching/OCR. A clip over
+///     [videoTargetBytes] is re-encoded with [videoPresets] in turn. This is
+///     the main lever for video size — it works regardless of the camera
+///     resolution preset.
 ///   * **Selfie still — moderate.** Captured at [livenessResolution] and
 ///     compressed at [selfieImageQuality] (80) within
 ///     [selfieMinWidth]×[selfieMinHeight]. Plenty of detail for facial matching.
@@ -28,7 +28,7 @@ import 'package:video_compress/video_compress.dart';
 /// The still photo and the recorded video come from the **same**
 /// [CameraController], so lowering the document preset to `medium` (~480p) would
 /// also shrink the OCR still below a readable size. Instead the document camera
-/// stays high and its *video* is shrunk by [VideoQuality.LowQuality] at encode
+/// stays high and its *video* is shrunk by [videoPresets] at encode
 /// time. Liveness can safely run at `medium` because the selfie tolerates it.
 class CaptureConfig {
   CaptureConfig._();
@@ -38,7 +38,7 @@ class CaptureConfig {
   /// Liveness/selfie camera preset. `veryHigh` is true 1080p (`high` is only
   /// 720p in the camera plugin) — the selfie carries the facial-matching quality
   /// burden, so it must stay sharp. The recorded liveness *video* is shrunk by
-  /// [videoQuality] at encode time, not by lowering the camera preset.
+  /// [videoPresets] at encode time, not by lowering the camera preset.
   static const ResolutionPreset livenessResolution = ResolutionPreset.veryHigh;
 
   /// Document camera preset. `veryHigh` (~1080p) — bumped from `high` (~720p),
@@ -46,17 +46,30 @@ class CaptureConfig {
   /// in ID numbers/dates simply wasn't there, so raising JPEG quality alone
   /// couldn't recover it. 1080p doubles the linear detail (matches the selfie
   /// path) so OCR has sharp text to read. The document *video* is still shrunk
-  /// by [videoQuality] at encode time, so the higher preset doesn't bloat it.
+  /// by [videoPresets] at encode time, so the higher preset doesn't bloat it.
   static const ResolutionPreset documentResolution = ResolutionPreset.veryHigh;
 
   // ── Video re-encode (aggressive) ────────────────────────────────────────────
 
-  /// Quality preset passed to `VideoCompress.compressVideo`. `video_compress`
-  /// only exposes discrete presets (no percentage knob), so "make the liveness
-  /// clip clearer" maps to one step up — `LowQuality` → `MediumQuality` — which
-  /// raises the encode bitrate/resolution (a clearer clip at a modestly larger
-  /// file, still well within the upload budget).
-  static const VideoQuality videoQuality = VideoQuality.MediumQuality;
+  /// A recorded clip under this is sent as it is; a larger one is re-encoded
+  /// (services/video_upload_plan.dart). Small enough for a phone hotspot.
+  static const int videoTargetBytes = 5 * 1024 * 1024;
+
+  /// The presets tried in turn until a clip is under [videoTargetBytes].
+  /// `video_compress` only exposes discrete presets (no bitrate knob).
+  /// `MediumQuality` keeps the clip clear; `Res640x480Quality` is a second
+  /// encode on another export path; `LowQuality` is the last resort, because a
+  /// small clip still reaches Core and no clip at all sends a passed
+  /// verification to review.
+  static const List<VideoQuality> videoPresets = [
+    VideoQuality.MediumQuality,
+    VideoQuality.Res640x480Quality,
+    VideoQuality.LowQuality,
+  ];
+
+  /// How long all the encodes of one clip may take together. The plugin has no
+  /// time limit of its own, and the document and liveness steps wait for it.
+  static const Duration videoShrinkBudget = Duration(seconds: 45);
 
   // ── Selfie still image (moderate, but kept sharp) ────────────────────────────
 

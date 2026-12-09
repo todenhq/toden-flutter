@@ -1,0 +1,433 @@
+{
+  "about": "The camera colour check, shared by the web (lib/camera-colour.ts), React Native (liveness/cameraColour.ts) and Flutter (liveness/camera_colour.dart) SDKs. Keep the copies identical: change a rule in one and change it in all three.",
+  "rules": {
+    "chromaFloor": 3,
+    "lumaMin": 40,
+    "lumaMax": 240,
+    "minLitShare": 0.2,
+    "minLitSamples": 64,
+    "confirmReadings": 4,
+    "recoverReadings": 2,
+    "sampleIntervalMs": 250
+  },
+  "readings": [
+    {
+      "name": "an infrared feed: grey with a trace of codec noise",
+      "luma": 110,
+      "chroma": 0.8,
+      "expect": "colourless"
+    },
+    {
+      "name": "pure grey",
+      "luma": 128,
+      "chroma": 0,
+      "expect": "colourless"
+    },
+    {
+      "name": "just under the floor",
+      "luma": 100,
+      "chroma": 2.99,
+      "expect": "colourless"
+    },
+    {
+      "name": "at the floor",
+      "luma": 100,
+      "chroma": 3,
+      "expect": "colour"
+    },
+    {
+      "name": "a dim warm-lit face",
+      "luma": 55,
+      "chroma": 11,
+      "expect": "colour"
+    },
+    {
+      "name": "too dark to judge",
+      "luma": 39.9,
+      "chroma": 0.3,
+      "expect": "unjudged"
+    },
+    {
+      "name": "dark but judged",
+      "luma": 40,
+      "chroma": 0.3,
+      "expect": "colourless"
+    },
+    {
+      "name": "washed out",
+      "luma": 240.1,
+      "chroma": 0.2,
+      "expect": "unjudged"
+    },
+    {
+      "name": "bright but judged",
+      "luma": 240,
+      "chroma": 0.2,
+      "expect": "colourless"
+    },
+    {
+      "name": "a native 'not sampled' sentinel",
+      "luma": -1,
+      "chroma": -1,
+      "expect": "unjudged"
+    }
+  ],
+  "rgb": [
+    {
+      "name": "mid grey",
+      "rgb": [
+        120,
+        120,
+        120
+      ],
+      "expect": "colourless"
+    },
+    {
+      "name": "grey with a one-step tint",
+      "rgb": [
+        100,
+        100,
+        101
+      ],
+      "expect": "colourless"
+    },
+    {
+      "name": "dim warm skin",
+      "rgb": [
+        70,
+        55,
+        45
+      ],
+      "expect": "colour"
+    },
+    {
+      "name": "low-saturation warm light, dim",
+      "rgb": [
+        52,
+        48,
+        44
+      ],
+      "expect": "colour"
+    },
+    {
+      "name": "skin in daylight",
+      "rgb": [
+        200,
+        160,
+        140
+      ],
+      "expect": "colour"
+    },
+    {
+      "name": "too dark to judge",
+      "rgb": [
+        20,
+        16,
+        12
+      ],
+      "expect": "unjudged"
+    },
+    {
+      "name": "washed out",
+      "rgb": [
+        245,
+        245,
+        245
+      ],
+      "expect": "unjudged"
+    },
+    {
+      "name": "not sampled",
+      "rgb": [
+        -1,
+        -1,
+        -1
+      ],
+      "expect": "unjudged"
+    }
+  ],
+  "sequences": [
+    {
+      "name": "an infrared feed is refused after four readings and held from the first",
+      "readings": [
+        "colourless",
+        "colourless",
+        "colourless",
+        "colourless"
+      ],
+      "verdicts": [
+        "pending",
+        "pending",
+        "pending",
+        "no_colour"
+      ],
+      "holds": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "one colour reading settles a colour feed",
+      "readings": [
+        "colour"
+      ],
+      "verdicts": [
+        "colour"
+      ],
+      "holds": [
+        false
+      ],
+      "tripped": [
+        false
+      ]
+    },
+    {
+      "name": "stray grey frames in a colour feed never refuse it",
+      "readings": [
+        "colour",
+        "colourless",
+        "colour",
+        "colourless",
+        "colourless",
+        "colourless",
+        "colour"
+      ],
+      "verdicts": [
+        "colour",
+        "colour",
+        "colour",
+        "colour",
+        "colour",
+        "colour",
+        "colour"
+      ],
+      "holds": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "frames too dark to judge are skipped and do not break the run",
+      "readings": [
+        "colourless",
+        "unjudged",
+        "colourless",
+        "unjudged",
+        "colourless",
+        "colourless"
+      ],
+      "verdicts": [
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "no_colour"
+      ],
+      "holds": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "only dark frames decide nothing and hold nothing",
+      "readings": [
+        "unjudged",
+        "unjudged",
+        "unjudged",
+        "unjudged",
+        "unjudged"
+      ],
+      "verdicts": [
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "pending"
+      ],
+      "holds": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "colour is believed again after two readings",
+      "readings": [
+        "colourless",
+        "colourless",
+        "colourless",
+        "colourless",
+        "colour",
+        "colour"
+      ],
+      "verdicts": [
+        "pending",
+        "pending",
+        "pending",
+        "no_colour",
+        "no_colour",
+        "colour"
+      ],
+      "holds": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "a colour feed that turns grey is refused after four",
+      "readings": [
+        "colour",
+        "colourless",
+        "colourless",
+        "colourless",
+        "colourless"
+      ],
+      "verdicts": [
+        "colour",
+        "colour",
+        "colour",
+        "colour",
+        "no_colour"
+      ],
+      "holds": [
+        false,
+        false,
+        false,
+        false,
+        true
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "one colour frame between grey ones does not clear a refusal",
+      "readings": [
+        "colourless",
+        "colourless",
+        "colourless",
+        "colourless",
+        "colour",
+        "colourless",
+        "colour",
+        "colour"
+      ],
+      "verdicts": [
+        "pending",
+        "pending",
+        "pending",
+        "no_colour",
+        "no_colour",
+        "no_colour",
+        "no_colour",
+        "colour"
+      ],
+      "holds": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false
+      ],
+      "tripped": [
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ]
+    }
+  ],
+  "lit": [
+    {
+      "name": "enough lit samples",
+      "lit": 64,
+      "total": 320,
+      "expect": true
+    },
+    {
+      "name": "under a fifth of the region lit",
+      "lit": 64,
+      "total": 321,
+      "expect": false
+    },
+    {
+      "name": "too few lit samples, however small the region",
+      "lit": 63,
+      "total": 63,
+      "expect": false
+    },
+    {
+      "name": "most of a large region lit",
+      "lit": 4000,
+      "total": 4096,
+      "expect": true
+    }
+  ]
+}

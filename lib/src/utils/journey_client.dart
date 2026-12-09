@@ -141,6 +141,7 @@ String captureRejectionDetail(CaptureProblemKind kind) => switch (kind) {
       // The journey's closed vocabulary has no country of its own.
       CaptureProblemKind.wrongCountry => 'other',
       CaptureProblemKind.notComplete => 'cut_off',
+      CaptureProblemKind.blurry => 'blur',
       CaptureProblemKind.noFace => 'other',
       CaptureProblemKind.noBarcode => 'other',
     };

@@ -159,8 +159,15 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
     _emit();
   }
 
+  // A phone number reads left to right in every language, dialling code
+  // first, so the field keeps that order in a right-to-left flow.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: _field(context),
+      );
+
+  Widget _field(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../presence/presence_background_allow_steps.dart';
 import 'icons/icons.dart';
 import 'sheet_parts.dart';
@@ -57,7 +58,7 @@ class AskReasons extends StatelessWidget {
             label: '${numbered ? '${i + 1}. ' : ''}'
                 '${reasons[i].stage != null ? '${reasons[i].stage}, ' : ''}'
                 '${reasons[i].title}. ${reasons[i].caption}'
-                '${reasons[i].done ? ' Done.' : ''}',
+                '${reasons[i].done ? ' ${context.verificationText('address.presence.reasonDone')}' : ''}',
             excludeSemantics: true,
             child: Padding(
               padding: const EdgeInsets.all(UiSpacing.md),

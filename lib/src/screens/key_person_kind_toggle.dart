@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 
 // ─── Person or company ───────────────────────────────────────────────────────
 //
@@ -65,12 +66,13 @@ class KeyPersonKindToggle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Who is this?', style: text.label),
+        Text(context.verificationText('keyPeople.form.kind.label'),
+            style: text.label),
         const SizedBox(height: UiSpacing.xs),
         Row(children: [
-          option(false, 'A person'),
+          option(false, context.verificationText('keyPeople.form.kind.person')),
           const SizedBox(width: UiSpacing.sm),
-          option(true, 'A company'),
+          option(true, context.verificationText('keyPeople.form.kind.company')),
         ]),
       ],
     );

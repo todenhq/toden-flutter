@@ -165,7 +165,8 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
     final product =
         (stored != null && products.contains(stored)) ? stored : products.first;
     final productDef = businessProduct(product);
-    final regHint = registrationNumberHint(country, productDef);
+    final regHint = registrationNumberHint(country, productDef,
+        t: context.verificationText, language: context.flowLanguage);
 
     final modes = cfg.companyInfoModes;
     final showCompanyInfo = cfg.showsCompanyInfo;
@@ -226,14 +227,19 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
           const SizedBox(height: UiSpacing.md),
         ],
         if (products.length > 1) ...[
-          Text('Verification type', style: text.label),
+          Text(context.verificationText('business.details.productLabel'),
+              style: text.label),
           const SizedBox(height: UiSpacing.xs),
           UiSelect<String>(
             value: product,
-            sheetTitle: 'Verification type',
+            sheetTitle:
+                context.verificationText('business.details.productLabel'),
             options: [
               for (final p in products)
-                UiSelectOption(value: p, label: businessProduct(p).label),
+                UiSelectOption(
+                    value: p,
+                    label:
+                        businessProduct(p).labelIn(context.verificationText)),
             ],
             onChanged: (v) => _set('product', v),
           ),
@@ -249,7 +255,8 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
             child: BusinessSearch(
               country: country,
               onRefused: (message) => setState(() {
-                _searchRefused = message ?? kSearchRefusedFallback;
+                _searchRefused = message ??
+                    context.verificationText('business.search.refused');
               }),
               onPicked: (hit) {
                 // Names the company and nothing more: the register is asked on
@@ -326,7 +333,7 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
         const SizedBox(height: UiSpacing.lg),
         UiButton(
           label: checking
-              ? 'Checking…'
+              ? context.verificationText('business.details.checking')
               : _phase == 'details'
                   ? context.verificationText('business.details.confirm')
                   : context.verificationText('common.continue'),

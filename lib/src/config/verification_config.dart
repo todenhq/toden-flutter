@@ -408,8 +408,10 @@ class UserData {
         if (address != null) 'address': address,
         if (phoneNumber != null) 'phoneNumber': phoneNumber,
         if (email != null) 'email': email,
-        // businessName is deliberately NOT serialized — it is consent-copy
-        // display data, not verification input.
+        // A business's own name: on a business check its proof of address is
+        // checked for this name, not the person's (Core proof-of-address
+        // reference-name.ts, 2026-12-08). Core ignores it on a person's check.
+        if (businessName != null) 'businessName': businessName,
       };
 }
 
@@ -817,6 +819,12 @@ class VerificationConfig {
   /// The language [texts] are shown in (BCP-47, e.g. `en`, `fr`). Default `en`.
   final String? language;
 
+  /// Lets the person change the flow's language: a globe and the current
+  /// language's code in the flow's header, on every screen but the
+  /// full-screen cameras, opening a searchable list of every language. A
+  /// workflow may set it; this wins over the workflow's. Default off.
+  final bool? languageSelector;
+
   const VerificationConfig({
     required this.apiKey,
     this.country,
@@ -876,6 +884,7 @@ class VerificationConfig {
     this.business,
     this.texts,
     this.language,
+    this.languageSelector,
   });
 
   /// Returns a copy with the given fields replaced. Used by the workflow merge
@@ -939,6 +948,8 @@ class VerificationConfig {
     WorkflowBusinessConfig? business,
     String? applicantWorkflowId,
     WorkflowTexts? texts,
+    String? language,
+    bool? languageSelector,
   }) =>
       VerificationConfig(
         apiKey: apiKey,
@@ -1001,7 +1012,8 @@ class VerificationConfig {
         scope: scope ?? this.scope,
         business: business ?? this.business,
         texts: texts ?? this.texts,
-        language: language,
+        language: language ?? this.language,
+        languageSelector: languageSelector ?? this.languageSelector,
       );
 }
 

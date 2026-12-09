@@ -207,6 +207,15 @@ VerificationConfig mergeWorkflowIntoConfig(
     voiceGuidance: flowVoice == null ? null : base.voiceGuidance.over(flowVoice),
     // Custom copy, replaced wholesale like consent (web: WORKFLOW_KEYS).
     texts: parseWorkflowTexts(flow.raw['texts']),
+    // The flow's language is a default: the host's own `language` (it usually
+    // knows the person's language) wins over it.
+    language: base.language ??
+        (flow.raw['language'] is String ? flow.raw['language'] as String : null),
+    // So is its language picker: the host's own `languageSelector` wins.
+    languageSelector: base.languageSelector ??
+        (flow.raw['languageSelector'] is bool
+            ? flow.raw['languageSelector'] as bool
+            : null),
   );
 }
 

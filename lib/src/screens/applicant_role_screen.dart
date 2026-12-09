@@ -166,8 +166,8 @@ class _ApplicantRoleScreenState extends ConsumerState<ApplicantRoleScreen> {
                   color: colors.primary100,
                   borderRadius: BorderRadius.circular(UiRadius.sm),
                 ),
-                child: UiIcon(UiIcons.scanFace,
-                    size: 18, color: colors.primary),
+                child:
+                    UiIcon(UiIcons.scanFace, size: 18, color: colors.primary),
               ),
               const SizedBox(width: UiSpacing.md),
               Expanded(
@@ -180,18 +180,21 @@ class _ApplicantRoleScreenState extends ConsumerState<ApplicantRoleScreen> {
           ),
         ),
         const SizedBox(height: UiSpacing.lg),
-
         if (people.isNotEmpty) ...[
-          Text(context.verificationText('business.applicant.whoLabel'), style: text.label),
+          Text(context.verificationText('business.applicant.whoLabel'),
+              style: text.label),
           const SizedBox(height: UiSpacing.xs),
           for (final (index, row) in people) ...[
             _SelfTile(
               label: row.name.trim(),
               sublabel: row.ownershipPct.trim().isNotEmpty
-                  ? '${row.role.label} · ${row.ownershipPct.trim()}% ownership'
-                  : row.role.label,
-              countryCode:
-                  row.country.trim().isNotEmpty ? row.country.trim().toUpperCase() : null,
+                  ? '${row.role.labelIn(context.verificationText)} · ${context.verificationText('business.applicant.ownership', vars: {
+                          'pct': row.ownershipPct.trim()
+                        })}'
+                  : row.role.labelIn(context.verificationText),
+              countryCode: row.country.trim().isNotEmpty
+                  ? row.country.trim().toUpperCase()
+                  : null,
               isSelected: _selection is _SelectionPerson &&
                   (_selection as _SelectionPerson).index == index,
               onTap: () => setState(() => _selection = _SelectionPerson(index)),
@@ -236,39 +239,43 @@ class _ApplicantRoleScreenState extends ConsumerState<ApplicantRoleScreen> {
           ],
           const SizedBox(height: UiSpacing.md),
         ],
-
         if (showRoleForm) ...[
-          Text(context.verificationText('business.applicant.roleLabel'), style: text.label),
+          Text(context.verificationText('business.applicant.roleLabel'),
+              style: text.label),
           const SizedBox(height: UiSpacing.xs),
           UiSelect<ApplicantRole>(
             value: _role,
-            hint: 'Select your role',
-            sheetTitle: 'Your role',
+            hint:
+                context.verificationText('business.applicant.rolePlaceholder'),
+            sheetTitle:
+                context.verificationText('business.applicant.roleSheetTitle'),
             options: [
               for (final role in ApplicantRole.values)
-                UiSelectOption(value: role, label: role.label),
+                UiSelectOption(
+                    value: role, label: role.labelIn(context.verificationText)),
             ],
             onChanged: (v) => setState(() => _role = v),
           ),
           const SizedBox(height: UiSpacing.md),
-
           Text.rich(TextSpan(children: [
-            TextSpan(text: 'Full name', style: text.label),
             TextSpan(
-              text: ' (optional)',
+                text: context.verificationText('business.applicant.nameLabel'),
+                style: text.label),
+            TextSpan(
+              text: ' ${context.verificationText('business.optional')}',
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
           ])),
           const SizedBox(height: UiSpacing.xs),
           UiInput(
             controller: _nameCtrl,
-            hint: 'Enter your full name',
+            hint:
+                context.verificationText('business.applicant.namePlaceholder'),
             // It's a person's name — start every word capitalized.
             textCapitalization: TextCapitalization.words,
             onChanged: (_) => setState(() {}),
           ),
         ],
-
         const SizedBox(height: UiSpacing.xl),
         UiButton(
           label: context.verificationText('common.continue'),
@@ -371,9 +378,9 @@ class _SelfTile extends StatelessWidget {
                               ),
                       ),
                       if (countryCode != null)
-                        Positioned(
+                        PositionedDirectional(
                           bottom: -2,
-                          right: -4,
+                          end: -4,
                           child: Container(
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
@@ -385,8 +392,8 @@ class _SelfTile extends StatelessWidget {
                               ),
                             ),
                             child: ClipOval(
-                              child: UiCountryFlag(
-                                  country: countryCode, size: 16),
+                              child:
+                                  UiCountryFlag(country: countryCode, size: 16),
                             ),
                           ),
                         ),

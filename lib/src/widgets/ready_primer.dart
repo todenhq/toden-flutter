@@ -88,7 +88,9 @@ class ReadyPrimer extends StatelessWidget {
             // competing animation reads as noise.
             Container(
               padding: !boxed
-                  ? const EdgeInsets.fromLTRB(8, 8, 8, 4) // px-2 pt-2 pb-1
+                  // No side padding: the document's picture spans the column,
+                  // as the card and the button under it do.
+                  ? const EdgeInsets.fromLTRB(0, 8, 0, 4)
                   : hero != null
                       ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
                       : const EdgeInsets.symmetric(horizontal: 24, vertical: 36),

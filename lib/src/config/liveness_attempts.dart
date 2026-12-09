@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import '../services/api_service.dart' show LivenessFailedResponse;
 import 'session_declined.dart' show isSessionDeclinedError;
 
@@ -37,12 +38,19 @@ int? maxLivenessAttemptsFrom(Object? raw) {
 /// The line under the failed check's message: "1 attempt left." or
 /// "2 attempts left.", or null when there is nothing to say (no limit, or the
 /// rare answer of 0 left).
-String? livenessAttemptsLeftLine(LivenessFailedResponse? answer) {
+String? livenessAttemptsLeftLine(
+  LivenessFailedResponse? answer, {
+  TextFn t = defaultText,
+}) {
   final left = answer?.attemptsLeft;
   if (answer == null || !answer.limited || left == null || left < 1) {
     return null;
   }
-  return left == 1 ? '1 attempt left.' : '$left attempts left.';
+  return t(
+      left == 1
+          ? 'presence.failed.attemptsLeft.one'
+          : 'presence.failed.attemptsLeft.other',
+      vars: {'count': left});
 }
 
 /// Reports one failed check when the workflow limits attempts, and answers
@@ -54,10 +62,11 @@ Future<String?> reportFailedLivenessCheck({
   required int? maxAttempts,
   required Future<LivenessFailedResponse> Function() report,
   required void Function(Object error) onDeclined,
+  TextFn t = defaultText,
 }) async {
   if (maxAttempts == null) return null;
   try {
-    return livenessAttemptsLeftLine(await report());
+    return livenessAttemptsLeftLine(await report(), t: t);
   } catch (e) {
     if (isSessionDeclinedError(e)) onDeclined(e);
     return null;

@@ -6,6 +6,7 @@ import '../config/theme.dart';
 import '../widgets/immersive_glass.dart';
 import '../widgets/icons/icons.dart';
 import 'liveness_blur_scope.dart';
+import '../i18n/text_scope.dart';
 
 // ─── Surfaces for content over the camera ────────────────────────────────────
 //
@@ -113,11 +114,12 @@ class LivenessReassurance extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const UiIcon(UiIcons.lock, size: 13, color: ImmersiveGlass.caption),
+              const UiIcon(UiIcons.lock,
+                  size: 13, color: ImmersiveGlass.caption),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  'Your selfie is sent over a secure connection',
+                  context.verificationText('presence.camera.secure'),
                   style: text.bodySmall.copyWith(color: ImmersiveGlass.caption),
                 ),
               ),

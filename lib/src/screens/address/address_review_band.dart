@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
-import '../../config/address_flow.dart';
 import '../../widgets/icons/icons.dart';
 import '../../widgets/line_skeleton.dart';
 import '../../widgets/presence_milestones.dart';
@@ -75,7 +74,7 @@ class AddressReviewBand extends StatelessWidget {
           bottom: Radius.circular(UiRadius.md - 1),
         ),
       ),
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         UiSpacing.md,
         UiSpacing.md,
         hangs ? _kBandClearance : UiSpacing.md,
@@ -91,8 +90,8 @@ class AddressReviewBand extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   PresenceBadge(
-                    leading: UiIcon(UiIcons.mapPin,
-                        size: 12, color: colors.primary),
+                    leading:
+                        UiIcon(UiIcons.mapPin, size: 12, color: colors.primary),
                     label: context.verificationText(isBusiness
                         ? 'address.review.badge.business'
                         : 'address.review.badge'),
@@ -102,21 +101,24 @@ class AddressReviewBand extends StatelessWidget {
                   // line while its address is still coming.
                   if (hasAddress && line.isEmpty && labelling)
                     LineSkeleton(
-                        label: kAddressLinePending,
+                        label: context.verificationText('address.line.pending'),
                         style: lineStyle,
                         widthFactor: 0.7)
                   else
                     Text(
                       !hasAddress
-                          ? 'No pin placed'
+                          ? context.verificationText('address.review.noPin')
                           : line.isNotEmpty
                               ? line
-                              : kAddressLineUnavailable,
+                              : context
+                                  .verificationText('address.line.unavailable'),
                       style: lineStyle,
                     ),
                   if (directions.isNotEmpty) ...[
                     const SizedBox(height: 3),
-                    Text('“$directions”',
+                    Text(
+                        context.verificationText('address.review.directions',
+                            vars: {'directions': directions}),
                         style: text.bodySmall.copyWith(
                             color: colors.textSecondary, height: 1.4)),
                   ],

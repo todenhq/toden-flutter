@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../services/nfc_reader.dart';
 import 'icons/icons.dart';
 
@@ -56,7 +57,12 @@ const Duration kNfcTickHold = Duration(milliseconds: 600);
 
 /// The ring's words once the chip is read: the iOS sheet closes on the same.
 const String kNfcRingDoneLabel = kNfcSheetDone;
+/// The line under the ring while it reads, in English; the key is
+/// [kNfcRingKeepStillKey].
 const String kNfcRingKeepStill = 'Keep still until this finishes.';
+
+/// The key of [kNfcRingKeepStill].
+const String kNfcRingKeepStillKey = 'nfc.ring.keepStill';
 
 const double _size = 168;
 const double _stroke = 6;
@@ -75,7 +81,9 @@ class _NfcReadRingState extends State<NfcReadRing> with SingleTickerProviderStat
   String? _said;
 
   bool get _done => widget.stage == NfcReadStage.done;
-  String get _label => _done ? kNfcRingDoneLabel : widget.stage.label;
+  String get _label => _done
+      ? nfcSheetLine(kNfcRingDoneLabel, context.verificationText)
+      : widget.stage.labelIn(context.verificationText);
 
   @override
   void initState() {
@@ -140,7 +148,7 @@ class _NfcReadRingState extends State<NfcReadRing> with SingleTickerProviderStat
     final label = _label;
 
     return Semantics(
-      label: 'Reading the chip',
+      label: context.verificationText('nfc.ring.reading'),
       value: '${(progress * 100).round()}%, $label',
       liveRegion: true,
       excludeSemantics: true,
@@ -203,7 +211,7 @@ class _NfcReadRingState extends State<NfcReadRing> with SingleTickerProviderStat
           if (!_done) ...[
             const SizedBox(height: UiSpacing.xs),
             Text(
-              kNfcRingKeepStill,
+              context.verificationText(kNfcRingKeepStillKey),
               style: text.bodyMedium.copyWith(color: colors.textMuted),
               textAlign: TextAlign.center,
             ),

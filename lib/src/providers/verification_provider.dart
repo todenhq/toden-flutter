@@ -28,7 +28,9 @@ import '../config/selfie_upload_wait.dart';
 import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
+import '../i18n/shown_language.dart';
 import '../i18n/text_scope.dart' show textFnFor;
+import '../i18n/translate.dart' show TextFn;
 import '../config/silent_capture.dart';
 import '../config/supporting_documents.dart';
 import 'session_progress.dart';
@@ -61,6 +63,8 @@ import '../config/multi_id.dart';
 import '../config/submit_recovery.dart' show RefusedIdCheck;
 import '../config/resumed_application.dart';
 import '../config/pinned_workflow.dart';
+import '../liveness/camera_colour_switch.dart'
+    show turnOffCameraColourCheckWhenServed;
 
 part 'verification_provider.g.dart';
 
@@ -99,6 +103,26 @@ final workflowMountProvider = Provider<WorkflowMount?>((ref) => null);
 /// notifier itself, its session id and its progress stay as they are. Scoped
 /// per flow by verificationFlowOverrides.
 final pinnedWorkflowConfigProvider = StateProvider<VerificationConfig?>((ref) => null);
+
+/// The config a flow mounted with, before the person picks a language. A value
+/// override (verificationFlowOverrides), so a host rebuilding a
+/// prop-configured flow with new props still updates it.
+final mountedConfigProvider = Provider<VerificationConfig>((ref) {
+  throw StateError('mountedConfigProvider must be overridden in the flow scope.');
+});
+
+/// The language the person picked in the flow's header
+/// (widgets/language_picker.dart), or null while the flow runs the language it
+/// mounted with. [verificationConfigProvider] lays it over the config as its
+/// `language`, so every screen, the notifier's own messages and the layout
+/// direction follow it at once. Scoped per flow by verificationFlowOverrides.
+final pickedFlowLanguageProvider = StateProvider<String?>((ref) => null);
+
+/// [config] in the language picked in the flow's header, if one was.
+VerificationConfig withPickedLanguage(Ref ref, VerificationConfig config) {
+  final picked = ref.watch(pickedFlowLanguageProvider);
+  return picked == null ? config : config.copyWith(language: picked);
+}
 
 /// The API client, as a provider so tests can stub the network. Null (the
 /// default) means "build one from the mounted config"; a plain provider (not
@@ -235,7 +259,11 @@ class VerificationNotifier extends _$VerificationNotifier {
         mapsFrameUrl: response.mapsFrameUrl,
         playIntegrityCloudProjectNumber: response.playIntegrityCloudProjectNumber,
         addressBook: response.addressBook,
+        cameraColourCheck: response.cameraColourCheck,
       );
+      // The platform's camera colour switch: a false here turns the check off
+      // for the flow (liveness/camera_colour_switch.dart).
+      turnOffCameraColourCheckWhenServed(ref, response.cameraColourCheck);
       // The facts that just landed can add a step AHEAD of the one the flow
       // opened on (the address search step, on a consent-less address flow).
       // Someone still standing on the placeholder's opening step, having
@@ -275,23 +303,21 @@ class VerificationNotifier extends _$VerificationNotifier {
     if (err is VerificationApiException) {
       if (err.statusCode == 401) {
         return (
-          message: 'Invalid API key. Please check the API key configured in the SDK.',
+          message: _text('general.error.config.invalidApiKey'),
           statusCode: 401,
           fatal: true,
         );
       }
       if (err.statusCode == 403) {
         return (
-          message: err.message ??
-              'This API key is not permitted to use the verification SDK.',
+          message: err.message ?? _text('general.error.config.forbidden'),
           statusCode: 403,
           fatal: true,
         );
       }
       if (err.statusCode >= 500) {
         return (
-          message:
-              'A server error occurred while loading verification settings. Please try again.',
+          message: _text('general.error.config.server'),
           statusCode: err.statusCode,
           fatal: false,
         );
@@ -309,11 +335,15 @@ class VerificationNotifier extends _$VerificationNotifier {
 
   VerificationConfig get _config => ref.read(verificationConfigProvider);
 
+  /// The flow's texts, for the messages this notifier puts on screen.
+  TextFn get _text => textFnFor(_config);
+
   VerificationApiService get api {
     final provided = ref.read(verificationApiServiceProvider);
     if (provided != null) {
       // A host-provided service names this run's session on its uploads too.
       provided.uploadSession = _uploadSessionId;
+      provided.text = _text;
       return provided;
     }
     return VerificationApiService(
@@ -323,6 +353,7 @@ class VerificationNotifier extends _$VerificationNotifier {
         deviceIntelligence: _config.deviceIntelligence,
       ),
       uploadSession: _uploadSessionId,
+      text: _text,
     );
   }
 
@@ -668,6 +699,7 @@ class VerificationNotifier extends _$VerificationNotifier {
     if (restartsRun) _multiIdDrafts.clear();
     final hint = state.documentCountryHint;
     if (hint != null && hint.country == country.toUpperCase()) {
+      // The same document, so its holder's nationality stays with it.
       state = state.copyWith(
         selectedCountry: country,
         countryAutoPicked: false,
@@ -685,6 +717,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       countryAutoPicked: false,
       clearSelectedIdType: true,
       clearDocumentCountryHint: true,
+      // The nationality was read off the document dropped here.
+      clearHolderNationality: true,
       multiIdSlots: restartsRun ? const [] : null,
       multiIdHeldSlots: const [],
       multiIdSlotIndex: restartsRun ? 0 : null,
@@ -716,6 +750,16 @@ class VerificationNotifier extends _$VerificationNotifier {
       selectedIdType: idType,
       clearDocumentCountryHint: true,
     );
+  }
+
+  /// The holder's nationality from the latest capture check, null when it
+  /// named none ([VerificationState.holderNationality]). Set after every
+  /// check, so a retaken document never keeps another's.
+  void setHolderNationality(String? code) {
+    if (code == state.holderNationality) return;
+    state = code == null
+        ? state.copyWith(clearHolderNationality: true)
+        : state.copyWith(holderNationality: code);
   }
 
   /// Remembers what "Choose another country" leaves, so picking the country
@@ -750,6 +794,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       clearMrzScan: changed,
       clearIdNumber: changed,
       multiIdHeldSlots: changed ? const [] : null,
+      // The nationality was read off the other ID's document.
+      clearHolderNationality: changed,
       // A kept review is of the ID it was taken for; another ID is captured
       // afresh.
       clearDocumentPreview: state.documentPreview?.idType != idType.key,
@@ -1445,6 +1491,10 @@ class VerificationNotifier extends _$VerificationNotifier {
   // missing from it and fail the proof.
   Future<Map<String, dynamic>?> _collectDeviceMetadata(
       {bool signsCapture = true}) async {
+    // The language the flow was shown in, for the verification's result. Read
+    // from the same config the screens render from (a header pick included),
+    // and sent even when the rest of the device block could not be collected.
+    final flowLanguage = shownLanguage(_config.language);
     try {
       final collected = await DeviceMetadataService.instance.collect();
       // The integrity claim rides here regardless of Device Intelligence: it
@@ -1508,12 +1558,13 @@ class VerificationNotifier extends _$VerificationNotifier {
 
       return {
         ...collected,
+        'flowLanguage': flowLanguage,
         if (claim.isNotEmpty) 'integrity': claim,
         if (stepLog != null) 'stepLog': stepLog,
         if (fingerprint != null) 'fingerprint': fingerprint,
       };
     } catch (_) {
-      return null;
+      return {'flowLanguage': flowLanguage};
     }
   }
 
@@ -1531,10 +1582,10 @@ class VerificationNotifier extends _$VerificationNotifier {
     // A replay of an application that already committed is answered from the
     // row that exists, whatever the restored form still holds.
     if (resumed == null && (regNumber == null || regNumber.isEmpty)) {
-      throw const VerificationApiException(
+      throw VerificationApiException(
         statusCode: 0,
         error: 'invalid_state',
-        message: 'No registration number provided',
+        message: _text('general.error.noRegistrationNumber'),
       );
     }
 
@@ -1786,10 +1837,10 @@ class VerificationNotifier extends _$VerificationNotifier {
     final committedSlots = state.multiIdSlots;
     // Scoped flows never pick an ID — the transport marker stands in.
     if (idTypeConfig == null && committedSlots.isEmpty && configScope(_config.scope) == null) {
-      throw const VerificationApiException(
+      throw VerificationApiException(
         statusCode: 0,
         error: 'invalid_state',
-        message: 'No ID type selected',
+        message: _text('general.error.noIdType'),
       );
     }
 
@@ -1807,10 +1858,10 @@ class VerificationNotifier extends _$VerificationNotifier {
         idNumber = null;
       } else if (!idTypeConfig.requiresDocumentCapture) {
         if (idNumber == null || idNumber.isEmpty) {
-          throw const VerificationApiException(
+          throw VerificationApiException(
             statusCode: 0,
             error: 'invalid_state',
-            message: 'No ID number provided',
+            message: _text('general.error.noIdNumber'),
           );
         }
         final validation = validateIdNumber(
@@ -1819,7 +1870,8 @@ class VerificationNotifier extends _$VerificationNotifier {
           throw VerificationApiException(
             statusCode: 0,
             error: 'invalid_state',
-            message: validation.errorMessage ?? 'Invalid ID number',
+            message: validation.errorIn(_text) ??
+                _text('general.error.invalidIdNumber'),
           );
         }
       } else {
@@ -2065,10 +2117,10 @@ class VerificationNotifier extends _$VerificationNotifier {
     }
     if (isBusinessApplication(_config.subjectType, _config.scope) &&
         hasApplicantVerification(_config.business)) {
-      throw const VerificationApiException(
+      throw VerificationApiException(
         statusCode: 0,
         error: 'session_unavailable',
-        message: 'We could not start your verification. Check your connection and try again.',
+        message: _text('general.error.sessionUnavailable'),
       );
     }
   }
@@ -2084,6 +2136,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       final device = await DeviceMetadataService.instance.collect().catchError((_) => <String, dynamic>{});
       final res = await _mintSession(deviceRef: deviceRef, device: device);
       state = state.copyWith(sessionId: res.sessionId, sessionUrl: res.url);
+      // The session's config can carry the platform's camera colour switch.
+      turnOffCameraColourCheckWhenServed(ref, res.configSnapshot?['cameraColourCheck']);
       // Before the restore, so the snapshot is read against the flow Core
       // will judge it by.
       _runPinnedWorkflow(res);
@@ -2175,7 +2229,8 @@ class VerificationNotifier extends _$VerificationNotifier {
       return;
     }
     _progressTimer?.cancel();
-    state = state.copyWith(sessionCancelledMessage: sessionCancelledText(message));
+    state = state.copyWith(
+        sessionCancelledMessage: sessionCancelledText(message, t: _text));
   }
 
   /// The server declined this session (config/session_declined.dart).
@@ -2210,7 +2265,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// caller stops there instead of showing its own error. [channel] names the contact step the refusal
   /// came from; otherwise the step the applicant is on decides it.
   bool endOnSessionRefusal(Object? error, {String? channel}) {
-    final cancelled = sessionCancelledMessageFor(error);
+    final cancelled = sessionCancelledMessageFor(error, t: _text);
     if (cancelled != null) {
       markSessionCancelled(cancelled);
       return true;

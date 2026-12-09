@@ -22,12 +22,14 @@ export 'key_people_pending.dart';
 // something". The link now lives on the row it belongs to. Mirrors the RN
 // SDK's KeyPeopleAwaitList and the web SDK's.
 
+/// The server's role key, and the key of its section heading (drawn in
+/// capitals).
 const List<(String, String)> _sections = [
-  ('beneficial_owner', 'UBOS'),
-  ('director', 'DIRECTORS'),
-  ('signatory', 'SIGNATORIES'),
-  ('shareholder', 'SHAREHOLDERS'),
-  ('authorized_representative', 'REPRESENTATIVES'),
+  ('beneficial_owner', 'keyPeople.await.group.ubos'),
+  ('director', 'keyPeople.await.group.directors'),
+  ('signatory', 'keyPeople.await.group.signatories'),
+  ('shareholder', 'keyPeople.await.group.shareholders'),
+  ('authorized_representative', 'keyPeople.await.group.representatives'),
 ];
 
 /// Ownership as the list renders it: a whole number where that is honest.
@@ -75,7 +77,7 @@ class KeyPeopleAwaitList extends StatelessWidget {
           (label, [for (final r in rows) if (r.role == role) r]),
     ];
     final others = [for (final r in rows) if (!known.contains(r.role)) r];
-    if (others.isNotEmpty) groups.add(('OTHER PEOPLE', others));
+    if (others.isNotEmpty) groups.add(('keyPeople.await.group.other', others));
 
     final outstanding =
         rows.where((r) => r.status == 'pending' || r.status == 'failed').length;
@@ -104,7 +106,7 @@ class KeyPeopleAwaitList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: UiSpacing.xs + 2),
               child: Text(
-                label,
+                context.verificationText(label).toUpperCase(),
                 style: text.bodySmall.copyWith(
                   color: colors.textMuted,
                   fontWeight: FontWeight.w600,

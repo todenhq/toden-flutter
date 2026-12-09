@@ -6,9 +6,12 @@
 // and only then for "all the time". Before Android 10 there is no "all the
 // time" option at all; allowing location is the whole answer.
 //
-// English on purpose, like the rest of this screen: these name the OS's labels.
-// Pure, and mirrors the React Native SDK's presence/background-allow-steps.ts;
+// In the flow's language: a phone set to that language shows its own prompt
+// in it too, so the option to tap is named the way the phone names it. Pure,
+// and mirrors the React Native SDK's presence/background-allow-steps.ts;
 // change both together.
+
+import '../i18n/translate.dart';
 
 class AllowSteps {
   const AllowSteps({required this.lead, required this.tap});
@@ -19,43 +22,48 @@ class AllowSteps {
   final String tap;
 }
 
-const _willAsk = 'Next, your phone will ask. Tap:';
-
 /// [androidApi] null reads as a current phone.
 AllowSteps backgroundAllowSteps({
   required bool isIOS,
   int? androidApi,
   required bool foregroundGranted,
+  TextFn t = defaultText,
 }) {
+  final willAsk = t('presence.background.allow.willAsk');
   if (isIOS) {
     return AllowSteps(
-      lead: foregroundGranted
-          ? _willAsk
-          : 'Your phone will ask twice. First tap “Allow While Using App”, then:',
-      tap: 'Change to Always Allow',
+      lead:
+          foregroundGranted ? willAsk : t('presence.background.allow.iosTwice'),
+      tap: t('presence.background.allow.iosAlways'),
     );
   }
   if (androidApi != null && androidApi < 29) {
-    return const AllowSteps(lead: _willAsk, tap: 'Allow');
+    return AllowSteps(lead: willAsk, tap: t('presence.background.allow.allow'));
   }
   if (androidApi == 29) {
     return AllowSteps(
       lead: foregroundGranted
-          ? _willAsk
-          : 'Your phone will ask twice. First tap “Allow only while using the app”, then:',
-      tap: 'Allow all the time',
+          ? willAsk
+          : t('presence.background.allow.android10Twice'),
+      tap: t('presence.background.allow.allTheTime'),
     );
   }
   return AllowSteps(
     lead: foregroundGranted
-        ? 'Next, your phone opens its location settings. Choose:'
-        : 'First tap “While using the app”. Your phone then opens its location settings. Choose:',
-    tap: 'Allow all the time',
+        ? t('presence.background.allow.settings')
+        : t('presence.background.allow.settingsAfterFirst'),
+    tap: t('presence.background.allow.allTheTime'),
   );
 }
 
 /// Shown when the phone's answer could not be seen: where Settings has it.
-AllowSteps backgroundSettingsSteps({required bool isIOS}) => AllowSteps(
-      lead: 'If your phone didn’t ask, open Settings and set Location to:',
-      tap: isIOS ? 'Always' : 'Allow all the time',
+AllowSteps backgroundSettingsSteps({
+  required bool isIOS,
+  TextFn t = defaultText,
+}) =>
+    AllowSteps(
+      lead: t('presence.background.allow.didNotAsk'),
+      tap: t(isIOS
+          ? 'presence.background.allow.always'
+          : 'presence.background.allow.allTheTime'),
     );

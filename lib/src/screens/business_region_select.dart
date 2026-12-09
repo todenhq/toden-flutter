@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../i18n/text_scope.dart';
 
 import '../config/theme.dart';
 import '../providers/verification_provider.dart';
@@ -46,11 +47,13 @@ class BusinessRegionSelect extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('State or region of registration', style: context.myazaText.label),
+        Text(context.verificationText('business.search.regionLabel'),
+            style: context.myazaText.label),
         const SizedBox(height: UiSpacing.sm),
         UiSelect<String>(
           value: (region ?? '').isEmpty ? null : region,
-          sheetTitle: 'State or region',
+          sheetTitle:
+              context.verificationText('business.search.regionSheetTitle'),
           searchable: true,
           options: [
             for (final r in regions)

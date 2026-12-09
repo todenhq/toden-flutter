@@ -36,9 +36,22 @@ void main() {
     );
   });
 
-  test('a face spilling over the window is too close', () {
+  test('a face that fills the window, edge to edge, is not sent back', () {
+    expect(
+      faceWindowGuidance(window,
+          faceWidth: window.width * 0.9, centreX: 0.5, centreY: 0.5),
+      isNull,
+    );
     expect(
       faceWindowGuidance(window, faceWidth: window.width, centreX: 0.5, centreY: 0.5),
+      isNull,
+    );
+  });
+
+  test('a face spilling over the window is too close', () {
+    expect(
+      faceWindowGuidance(window,
+          faceWidth: window.width * 1.1, centreX: 0.5, centreY: 0.5),
       'too_close',
     );
   });
@@ -80,7 +93,7 @@ void main() {
     );
     // Too close stays strict whatever the gesture.
     expect(
-      faceWindowGuidance(window, faceWidth: window.width, moving: true),
+      faceWindowGuidance(window, faceWidth: window.width * 1.1, moving: true),
       'too_close',
     );
   });
@@ -161,6 +174,47 @@ void main() {
       expect(livenessAboveHeight(40), 66);
       expect(livenessAboveHeight(96), 96);
       expect(livenessAboveHeight(180), 180);
+    });
+  });
+
+  // The camera drawn magnified behind the window (user report 2026-12-07:
+  // soft selfies from faces held too near): every line is the old one times
+  // the magnification, so the face stands where the old rule kept it.
+  group('the magnified live camera', () {
+    final magnified = faceWindowFor(
+      screen: const Size(440, 956),
+      window: const Size(280, 369.6),
+      frameAspect: 9 / 16,
+      magnify: kLivenessPreviewMagnify,
+    );
+
+    test('makes the window that much smaller a share of the frame', () {
+      expect(magnified.width,
+          closeTo(window.width / kLivenessPreviewMagnify, 1e-9));
+      expect(magnified.height,
+          closeTo(window.height / kLivenessPreviewMagnify, 1e-9));
+    });
+
+    test('keeps the face as near and as far as the old 0.84 and 0.46 lines',
+        () {
+      expect(magnified.width * kFaceWindowMaxFill,
+          closeTo(window.width * 0.84, 0.005));
+      expect(magnified.width * kFaceWindowMinFill,
+          closeTo(window.width * 0.46, 0.005));
+    });
+
+    test('lets a face the old rule took fill the window, and no nearer', () {
+      final oldLimit = window.width * 0.84;
+      expect(
+        faceWindowGuidance(magnified,
+            faceWidth: oldLimit * 0.99, centreX: 0.5, centreY: 0.5),
+        isNull,
+      );
+      expect(
+        faceWindowGuidance(magnified,
+            faceWidth: oldLimit * 1.05, centreX: 0.5, centreY: 0.5),
+        'too_close',
+      );
     });
   });
 }

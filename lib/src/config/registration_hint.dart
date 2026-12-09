@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import 'business.dart';
 import 'id_types.dart' show countryLabel;
 
@@ -34,21 +35,19 @@ class RegistrationHint {
 
 final _ngPrefixRe = RegExp(r'^(RC|BN|IT|LP|LLP)\d+$', caseSensitive: false);
 
-const _ngTip =
-    'Prefix your registration number with RC for private companies limited by '
-    'shares, BN for business names, IT for incorporated trustees, LP for '
-    'limited partnerships or LLP for limited liability partnerships — with no '
-    'space or character between the prefix and the number, e.g. RC0000000.';
-
 /// Countries whose English name takes a definite article ("the United States").
 const _theCountries = {
   'US', 'GB', 'AE', 'NL', 'PH', 'CZ', 'GM', 'BS', 'MV', 'CD', 'CF', 'DO', //
   'KM', 'MH', 'SB', 'CG',
 };
 
-String _countryName(String code) {
-  final name = countryLabel(code);
-  return _theCountries.contains(code.toUpperCase()) ? 'the $name' : name;
+/// The country's name in [language]; in English with "the" where the name
+/// takes it. Other languages' names stand alone in the sentence.
+String _countryName(String code, String language) {
+  final name = countryLabel(code, language: language);
+  return language == 'en' && _theCountries.contains(code.toUpperCase())
+      ? 'the $name'
+      : name;
 }
 
 const _countryExamples = {
@@ -59,45 +58,49 @@ const _countryExamples = {
   'ZA': '201133333323',
 };
 
+/// Text keys of the registry-confirmed per-country tips.
 const _countryTips = {
-  'GH': 'Your registration number from the Office of the Registrar of '
-      'Companies: CS for a company, BN for a business name or PL for a public '
-      'company, followed by the digits, e.g. CS043840225.',
-  'KE': 'Your registration number as it appears on your certificate of '
-      'incorporation, e.g. PVT-JZUA6Z663.',
-  'ZA': 'Your CIPC registration number — printed as 2011/333333/23 on your '
-      'documents; enter it without the slashes, e.g. 201133333323.',
+  'GH': 'business.registration.tipGhana',
+  'KE': 'business.registration.tipKenya',
+  'ZA': 'business.registration.tipSouthAfrica',
 };
 
+/// The guidance for [country]'s registration number, in the flow's language
+/// ([t], [language]; English by default).
 RegistrationHint registrationNumberHint(
   String country,
-  BusinessProduct product,
-) {
+  BusinessProduct product, {
+  TextFn t = defaultText,
+  String language = 'en',
+}) {
   // TIN-keyed products keep their own placeholder/format (not a registry number).
   if (product.inputLabel == 'TIN') {
     return RegistrationHint(
-      placeholder: product.placeholder,
-      tip: 'Your tax identification number as issued by the tax authority, '
-          'e.g. 01234567-0001.',
+      placeholder: product.placeholderIn(t),
+      tip: t('business.registration.tipTin'),
     );
   }
 
   if (country == 'NG') {
     return RegistrationHint(
-      placeholder: 'e.g. RC0000000',
-      tip: _ngTip,
+      placeholder: t('business.registration.placeholderNigeria'),
+      tip: t('business.registration.tipNigeria'),
       isValidFormat: (value) => _ngPrefixRe.hasMatch(value.trim()),
-      formatError: 'Start with RC, BN, IT, LP or LLP followed by the number, '
-          'no spaces, e.g. RC0000000.',
+      formatError: t('business.registration.errorNigeria'),
     );
   }
 
   final cc = country.toUpperCase();
   final example = _countryExamples[cc];
+  final tipKey = _countryTips[cc];
   return RegistrationHint(
-    placeholder: example != null ? 'e.g. $example' : 'Enter your registration number',
-    tip: _countryTips[cc] ??
-        'Your official company registration number, exactly as issued by the '
-            'business registry in ${_countryName(country)}.',
+    placeholder: example != null
+        ? t('business.registration.placeholderExample',
+            vars: {'example': example})
+        : t('business.registration.placeholderGeneric'),
+    tip: tipKey != null
+        ? t(tipKey)
+        : t('business.registration.tipGeneric',
+            vars: {'country': _countryName(country, language)}),
   );
 }

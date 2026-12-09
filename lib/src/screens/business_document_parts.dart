@@ -62,8 +62,8 @@ class BusinessDocumentNumber extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 circle,
-                Positioned(
-                  right: -6,
+                PositionedDirectional(
+                  end: -6,
                   bottom: -4,
                   child: Container(
                     width: 16,

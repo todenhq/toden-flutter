@@ -5,6 +5,8 @@ import '../../config/address_book.dart';
 import '../../config/address_collection.dart';
 import '../../config/address_flow.dart';
 import '../../config/verification_config.dart';
+import '../../i18n/text_scope.dart';
+import '../../i18n/translate.dart';
 import '../../presence/presence_store.dart';
 import '../../providers/address_step_order.dart';
 import '../../providers/verification_provider.dart';
@@ -72,6 +74,10 @@ class AddressFlowController extends ChangeNotifier
   @override
   VerificationApiService get api => notifier.api;
 
+  /// The flow's texts, in its language, for messages built off the screen.
+  @override
+  TextFn get flowText => textFnFor(config);
+
   @override
   AddressState? get address => state.address;
 
@@ -87,7 +93,8 @@ class AddressFlowController extends ChangeNotifier
 
   /// The KYB application's premises step, whose country is the register's. A
   /// scoped business address check declares its country like any address scope.
-  bool get kybPremises => isBusinessApplication(config.subjectType, config.scope);
+  bool get kybPremises =>
+      isBusinessApplication(config.subjectType, config.scope);
 
   MapLatLng? get pin {
     final a = address;
@@ -111,7 +118,8 @@ class AddressFlowController extends ChangeNotifier
   /// Derived from the flow's own step list rather than asserted from the
   /// subject type: a flow that ended somewhere unexpected would otherwise
   /// silently stop taking the attest fix and storing the presence pin.
-  bool isLastAddressStep(VerificationStep step) => nextAddressStep(steps, step) == null;
+  bool isLastAddressStep(VerificationStep step) =>
+      nextAddressStep(steps, step) == null;
 
   /// The entrance photo's mode (on a KYB flow, the premises entrance).
   String get photoMode => addressPhotoMode(cfg);
@@ -119,7 +127,8 @@ class AddressFlowController extends ChangeNotifier
   /// Street View framing is offered: the workflow did not opt out and the
   /// server minted a maps frame URL, which the framed /embed/street-view page
   /// rides in a WebView on the app grant (address_step_order.dart).
-  bool get streetViewOffered => addressFlowOptionsFor(config, state).streetViewOffered;
+  bool get streetViewOffered =>
+      addressFlowOptionsFor(config, state).streetViewOffered;
 
   /// What this mount offers of the Toden address book (the save question after
   /// the review step, and the saved address offer).
@@ -191,7 +200,8 @@ class AddressFlowController extends ChangeNotifier
       await savePresencePin(userId, current.lat, current.lng,
           alwaysOn: cfg?.presenceAlwaysOn == true,
           background: cfg?.presenceBackground != false,
-          playIntegrityProject: state.serverConfig.playIntegrityCloudProjectNumber);
+          playIntegrityProject:
+              state.serverConfig.playIntegrityCloudProjectNumber);
     }
     if (!alive) return;
 

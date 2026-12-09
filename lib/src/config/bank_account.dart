@@ -118,6 +118,10 @@ class BankAccountField {
   final String? placeholder;
   final String? hint;
 
+  /// The key of a label this SDK writes itself (the older servers' field);
+  /// null for a label the server serves, which is shown as it came.
+  final String? labelKey;
+
   const BankAccountField({
     required this.key,
     required this.label,
@@ -127,10 +131,20 @@ class BankAccountField {
     this.options = const [],
     this.placeholder,
     this.hint,
+    this.labelKey,
   });
 
+  /// The label as the person reads it: this SDK's own in the flow language,
+  /// else the server's.
+  String labelIn(TextFn t) => labelKey == null ? label : t(labelKey!);
+
   /// The field a server older than the served fields still needs.
-  static const accountNumber = BankAccountField(key: 'accountNumber', label: 'Account number', kind: BankAccountFieldKind.digits);
+  static const accountNumber = BankAccountField(
+    key: 'accountNumber',
+    label: 'Account number',
+    labelKey: 'bankAccount.field.accountNumber',
+    kind: BankAccountFieldKind.digits,
+  );
 
   static BankAccountField? fromJson(Map<String, dynamic> json) {
     final key = json['key'];
@@ -202,7 +216,7 @@ String _inSentence(String label) =>
 
 /// The field named in a sentence: "the account number".
 String _theField(BankAccountField field, TextFn t) =>
-    t('bankAccount.field.the', vars: {'field': _inSentence(field.label)});
+    t('bankAccount.field.the', vars: {'field': _inSentence(field.labelIn(t))});
 
 /// What a select field says when nothing is chosen.
 String bankAccountSelectHint(BankAccountField field, [TextFn t = defaultText]) =>

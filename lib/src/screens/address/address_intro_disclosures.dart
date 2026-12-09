@@ -21,18 +21,18 @@ class _Disclosure {
 
 // Catalogue texts (a workflow may reword them); defaults in i18n/.
 List<_Disclosure> _disclosuresFor(bool background, TextFn t) => [
-  _Disclosure(
-    UiIcons.circleHelp,
-    t('address.intro.howItWorks.title'),
-    t(background
-        ? 'address.intro.howItWorks.body.background'
-        : 'address.intro.howItWorks.body'),
-  ),
-  _Disclosure(UiIcons.slidersHorizontal, t('address.intro.control.title'),
-      t('address.intro.control.body')),
-  _Disclosure(UiIcons.shieldCheck, t('address.intro.privacy.title'),
-      t('address.intro.privacy.body')),
-];
+      _Disclosure(
+        UiIcons.circleHelp,
+        t('address.intro.howItWorks.title'),
+        t(background
+            ? 'address.intro.howItWorks.body.background'
+            : 'address.intro.howItWorks.body'),
+      ),
+      _Disclosure(UiIcons.slidersHorizontal, t('address.intro.control.title'),
+          t('address.intro.control.body')),
+      _Disclosure(UiIcons.shieldCheck, t('address.intro.privacy.title'),
+          t('address.intro.privacy.body')),
+    ];
 
 class AddressIntroDisclosures extends StatefulWidget {
   /// The workflow opts into OS geofencing: the copy says the app can be closed.
@@ -51,7 +51,8 @@ class _AddressIntroDisclosuresState extends State<AddressIntroDisclosures> {
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
-    final disclosures = _disclosuresFor(widget.background, context.verificationText);
+    final disclosures =
+        _disclosuresFor(widget.background, context.verificationText);
     // The chip intro's soft grouped card (background_ask_parts.dart;
     // 2026-12-02): no border, a hairline between rows, a round tinted tile.
     return Container(
@@ -121,11 +122,14 @@ class _DisclosureRow extends StatelessWidget {
                         color: colors.primary.withValues(alpha: 0x24 / 255),
                         shape: BoxShape.circle,
                       ),
-                      child: UiIcon(disclosure.icon, size: 20, color: colors.primary),
+                      child: UiIcon(disclosure.icon,
+                          size: 20, color: colors.primary),
                     ),
                     const SizedBox(width: UiSpacing.md),
                     Expanded(
-                      child: Text(disclosure.title, style: text.heading3.copyWith(color: colors.textDark)),
+                      child: Text(disclosure.title,
+                          style:
+                              text.heading3.copyWith(color: colors.textDark)),
                     ),
                     AnimatedRotation(
                       turns: open ? 0.5 : 0,
@@ -149,7 +153,11 @@ class _DisclosureRow extends StatelessWidget {
             child: open
                 ? Padding(
                     // Under the title, past the 40pt tile and its gap.
-                    padding: const EdgeInsets.fromLTRB(UiSpacing.md + 40 + UiSpacing.md, 0, UiSpacing.md, UiSpacing.md),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                        UiSpacing.md + 40 + UiSpacing.md,
+                        0,
+                        UiSpacing.md,
+                        UiSpacing.md),
                     child: Text(
                       disclosure.body,
                       style: text.bodyMedium

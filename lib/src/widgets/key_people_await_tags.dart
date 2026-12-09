@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 // The small marks on an awaiting person's card. Split from
@@ -29,7 +30,7 @@ class AwaitCompanyChip extends StatelessWidget {
           UiIcon(UiIcons.building2, size: 12, color: colors.textDark),
           const SizedBox(width: 4),
           Text(
-            'Company',
+            context.verificationText('keyPeople.await.company'),
             style: text.bodySmall.copyWith(color: colors.textDark, fontSize: 12, fontWeight: FontWeight.w600),
           ),
         ],
@@ -55,7 +56,7 @@ class AwaitFoundInDocuments extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              'Found in your company documents',
+              context.verificationText('keyPeople.await.foundInDocuments'),
               style: text.bodySmall.copyWith(color: colors.textSecondary, fontSize: 12),
             ),
           ),

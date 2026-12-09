@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../config/address_collection.dart';
+import '../../i18n/translate.dart';
 import '../../services/api_service.dart';
 import '../../services/location_failure.dart';
 import '../../utils/address_current_location.dart';
@@ -28,6 +29,9 @@ mixin AddressPinActions on ChangeNotifier, AddressPinLabelling {
   @override
   void writeAddress(AddressState next);
   void setError(String? message);
+
+  /// The flow's texts, for the location failures.
+  TextFn get flowText;
 
   /// SANDBOX stubs both vendor paths — the geocoder and the device fix — so a
   /// test key demonstrates the whole flow without a network call or a
@@ -123,7 +127,7 @@ mixin AddressPinActions on ChangeNotifier, AddressPinLabelling {
       );
     } else if (!silent) {
       // Which remedy the person needs depends on WHY the read failed.
-      setError(locationFailureMessage(currentFixFailure()));
+      setError(locationFailureMessage(currentFixFailure(), flowText));
     }
     onDone?.call();
   }
@@ -142,7 +146,7 @@ mixin AddressPinActions on ChangeNotifier, AddressPinLabelling {
     if (f != null) {
       setPin(MapLatLng(f.lat, f.lng), accuracy: f.accuracy);
     } else {
-      setError(locationFailureMessage(currentFixFailure()));
+      setError(locationFailureMessage(currentFixFailure(), flowText));
     }
   }
 

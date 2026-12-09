@@ -130,8 +130,8 @@ class PresenceMedallion extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned(
-            left: 0,
+          PositionedDirectional(
+            start: 0,
             top: 6,
             child: Container(
               width: size,
@@ -159,8 +159,8 @@ class PresenceMedallion extends StatelessWidget {
             ),
           ),
           if (number != null)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               top: 0,
               child: Container(
                 width: 18,

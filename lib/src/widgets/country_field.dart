@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../config/id_types.dart' show countryLabel;
+import '../i18n/text_scope.dart';
 import '../config/theme.dart';
 import 'country_flag.dart';
 import 'icons/icons.dart';
@@ -24,7 +24,9 @@ class CountryField extends StatelessWidget {
   /// Null ⇒ every named ISO country.
   final Iterable<String>? codes;
 
-  final String placeholder;
+  /// Shown with no country; null reads "Select a country" in the flow's
+  /// language.
+  final String? placeholder;
 
   /// The visitor's inferred country, pinned on top of the sheet as
   /// "Your location".
@@ -38,7 +40,7 @@ class CountryField extends StatelessWidget {
     required this.country,
     required this.onChanged,
     this.codes,
-    this.placeholder = 'Select a country',
+    this.placeholder,
     this.geoCountry,
     this.grouped = false,
   });
@@ -83,7 +85,11 @@ class CountryField extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  hasValue ? countryLabel(country) : placeholder,
+                  hasValue
+                      ? context.countryName(country)
+                      : placeholder ??
+                          context.verificationText(
+                              'general.countryPicker.placeholder'),
                   overflow: TextOverflow.ellipsis,
                   style: hasValue
                       ? text.label

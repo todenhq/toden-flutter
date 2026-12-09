@@ -67,6 +67,7 @@ Future<String?> showCountryPicker(
   bool grouped = false,
   CountryPickerCopy? copy,
   String? title,
+  List<String> suggested = const [],
 }) =>
     showUiSheet<String>(
       context,
@@ -81,6 +82,7 @@ Future<String?> showCountryPicker(
         pinned: pinned,
         grouped: grouped,
         copy: copy,
+        suggested: suggested,
       ),
     );
 
@@ -90,11 +92,15 @@ class CountryPickerCopy {
   final String noMatches;
   final String selected;
   final String yourLocation;
+
+  /// The tag on a suggested country (showCountryPicker's `suggested`).
+  final String? suggested;
   const CountryPickerCopy({
     required this.search,
     required this.noMatches,
     required this.selected,
     required this.yourLocation,
+    this.suggested,
   });
 }
 
@@ -116,6 +122,9 @@ class _DialCodeSheet extends StatefulWidget {
   /// The caller's words; also pins the current answer (see showCountryPicker).
   final CountryPickerCopy? copy;
 
+  /// Countries listed first, tagged [CountryPickerCopy.suggested].
+  final List<String> suggested;
+
   const _DialCodeSheet({
     required this.selected,
     this.showDial = true,
@@ -123,6 +132,7 @@ class _DialCodeSheet extends StatefulWidget {
     this.pinned,
     this.grouped = false,
     this.copy,
+    this.suggested = const [],
   });
 
   @override
@@ -144,6 +154,8 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
     final text = context.myazaText;
     final media = MediaQuery.of(context);
     final q = _query.trim().toLowerCase();
+    final t = context.verificationText;
+    final language = context.flowLanguage;
 
     final codes = widget.showDial
         ? (widget.codes?.where(kDialCodes.containsKey) ?? kDialCodes.keys)
@@ -151,12 +163,15 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
     final entries = codes
         .map<DialCodeEntry>((iso) => (
               iso: iso,
-              name: countryLabel(iso),
+              name: countryLabel(iso, language: language),
               dial: widget.showDial ? kDialCodes[iso]! : '',
             ))
         .where((e) =>
             q.isEmpty ||
             e.name.toLowerCase().contains(q) ||
+            // The English name still finds it in another language.
+            (language != 'en' &&
+                countryLabel(e.iso).toLowerCase().contains(q)) ||
             (widget.showDial && e.dial.contains(q)) ||
             e.iso.toLowerCase().contains(q))
         .toList()
@@ -167,6 +182,8 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
       widget.pinned,
       grouped: widget.grouped,
       pinSelected: copy != null && widget.selected.isNotEmpty ? widget.selected : null,
+      language: language,
+      suggested: widget.suggested,
     );
 
     // Space actually available above the keyboard, then capped so the sheet
@@ -185,13 +202,17 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
             children: [
               _searchRow(
                 copy?.search ??
-                    (widget.showDial ? 'Search country or code' : 'Search country'),
+                    t(widget.showDial
+                        ? 'contact.phone.search'
+                        : 'general.countryPicker.search'),
               ),
               Flexible(
                 child: items.isEmpty
                     ? Padding(
                         padding: const EdgeInsets.all(UiSpacing.lg),
-                        child: Text(copy?.noMatches ?? 'No countries match your search.',
+                        child: Text(
+                            copy?.noMatches ??
+                                t('general.countryPicker.noMatches'),
                             style: text.bodyMedium),
                       )
                     : ListView.builder(
@@ -202,8 +223,8 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
                         itemBuilder: (_, i) => switch (items[i]) {
                           DialCodeHeaderItem(:final region) =>
                             DialCodeRegionHeader(region: region),
-                          DialCodeRowItem(:final entry, :final pinned, :final selectedPin) =>
-                            _row(entry, pinned, selectedPin,
+                          DialCodeRowItem(:final entry, :final pinned, :final selectedPin, :final suggestedPin) =>
+                            _row(entry, pinned, selectedPin, suggestedPin: suggestedPin,
                                 lastPin: pinned &&
                                     (i + 1 >= items.length ||
                                         items[i + 1] is! DialCodeRowItem ||
@@ -253,7 +274,7 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
           if (_query.isNotEmpty)
             Semantics(
               button: true,
-              label: 'Clear',
+              label: context.verificationText('general.countryPicker.clear'),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => setState(() {
@@ -275,7 +296,7 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
   }
 
   Widget _row(DialCodeEntry e, bool isPinned, bool selectedPin,
-      {required bool lastPin, required int count}) {
+      {bool suggestedPin = false, required bool lastPin, required int count}) {
     final copy = widget.copy;
     final row = DialCodeRow(
       iso: e.iso,
@@ -284,9 +305,13 @@ class _DialCodeSheetState extends State<_DialCodeSheet> {
       isSelected: e.iso == widget.selected,
       badge: !isPinned
           ? null
-          : selectedPin
-              ? (copy?.selected ?? 'Selected')
-              : (copy?.yourLocation ?? 'Your location'),
+          : suggestedPin
+              ? copy?.suggested
+              : selectedPin
+              ? (copy?.selected ??
+                  context.verificationText('general.countryPicker.selected'))
+              : (copy?.yourLocation ??
+                  context.verificationText('contact.phone.yourLocation')),
       onTap: () => Navigator.of(context).pop(e.iso),
     );
     // A hairline under the pinned rows only: the list below them is one list,

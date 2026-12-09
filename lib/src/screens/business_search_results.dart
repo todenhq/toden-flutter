@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../services/api_service.dart';
 import '../widgets/country_flag.dart';
 import '../widgets/ui_input.dart';
@@ -38,6 +39,7 @@ class BusinessSearchResults extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -47,20 +49,22 @@ class BusinessSearchResults extends StatelessWidget {
           children: [
             Text(
               shown.length == hits.length
-                  ? '${hits.length} results'
-                  : '${shown.length} of ${hits.length} results',
+                  ? t('business.search.resultCount',
+                      vars: {'count': hits.length})
+                  : t('business.search.resultCountFiltered',
+                      vars: {'shown': shown.length, 'count': hits.length}),
               style: text.bodyMedium.copyWith(color: colors.textSecondary),
             ),
             Row(
               children: [
-                Text('Filter',
+                Text(t('business.search.filterLabel'),
                     style:
                         text.bodyMedium.copyWith(color: colors.textSecondary)),
                 const SizedBox(width: UiSpacing.sm),
                 SizedBox(
                   width: 176,
                   child: UiInput(
-                    hint: 'Name or number',
+                    hint: t('business.search.filterPlaceholder'),
                     height: 40,
                     fontSize: 14,
                     prefix: UiIcon(UiIcons.filter,
@@ -113,8 +117,8 @@ class BusinessSearchResults extends StatelessWidget {
                                   const SizedBox(width: 6),
                                   Text(
                                     hit.registrationNumber,
-                                    style: text.bodySmall.copyWith(
-                                        color: colors.textSecondary),
+                                    style: text.bodySmall
+                                        .copyWith(color: colors.textSecondary),
                                   ),
                                 ],
                               ),
@@ -133,8 +137,8 @@ class BusinessSearchResults extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Nothing here matches "${filter.trim()}". Clear the filter to '
-              'see all ${hits.length}.',
+              t('business.search.noFilterMatch',
+                  vars: {'filter': filter.trim(), 'count': hits.length}),
               style: text.bodyMedium.copyWith(color: colors.textSecondary),
             ),
           ),
@@ -142,8 +146,7 @@ class BusinessSearchResults extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              'Showing the first ${hits.length}. Add more of the name to '
-              'narrow it down.',
+              t('business.search.truncated', vars: {'count': hits.length}),
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
           ),

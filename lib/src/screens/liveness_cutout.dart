@@ -4,6 +4,17 @@ import 'dart:ui' show Size;
 // The face window of the full-screen liveness camera: its size, from the box
 // the camera is drawn in. Pure, so the layout and its tests share one rule.
 
+/// How much larger than the screen the live camera is drawn behind the
+/// window, about the screen's centre (user decision 2026-12-07). Unmagnified,
+/// a face that fills the window sits about 27 to 32 cm from the phone, nearer
+/// than most front cameras focus, and selfies came out soft. Drawn 1.19 times
+/// larger, the same face fills the window from the distance the old rule kept
+/// it at (the face at most 0.84 of the window), so every distance rule is the
+/// old one times this (face_window.dart, selfie_review.dart). On screen only:
+/// the stills, the recording and the detector's frames are the camera's own.
+/// Mirrors the React Native SDK's LIVENESS_PREVIEW_MAGNIFY. Change both.
+const double kLivenessPreviewMagnify = 1.19;
+
 const double kLivenessCutoutMaxWidth = 280;
 const double kLivenessCutoutMinWidth = 200;
 

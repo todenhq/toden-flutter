@@ -9,7 +9,6 @@ import 'package:toden_flutter/src/providers/step_order.dart';
 import 'package:toden_flutter/src/providers/verification_provider.dart';
 import 'package:toden_flutter/src/providers/verification_state.dart'
     show ServerConfigStatus, ServerSdkConfig, VerificationState;
-import 'package:toden_flutter/src/screens/id_country_field.dart';
 import 'package:toden_flutter/src/screens/id_type_screen.dart' show kIdTypeIconSize;
 import 'package:toden_flutter/src/services/api_service.dart';
 
@@ -92,12 +91,6 @@ void main() {
     expect(IdSelectionLayout.tryParse('sideways'), isNull);
   });
 
-  test('the field opens on the workflow country, else the visitor, else the first', () {
-    expect(initialIdCountry(['NG', 'GH'], configured: 'gh', geo: 'NG'), 'GH');
-    expect(initialIdCountry(['NG', 'GH'], configured: 'KE', geo: 'gh'), 'GH');
-    expect(initialIdCountry(['NG', 'GH'], configured: null, geo: null), 'NG');
-  });
-
   testWidgets('the combined step carries the country above the IDs', (tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
@@ -116,6 +109,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Choose your ID'), findsOneWidget);
     expect(find.text('Your ID was issued in'), findsOneWidget);
+    // With nothing about the person, the row opens on the workflow's primary
+    // country, the first in its list (user decision 2026-12-08), and lists
+    // that country's IDs at once.
+    expect(find.text('Select a country'), findsNothing);
     expect(find.text('Nigeria'), findsOneWidget);
     expect(find.text('Change'), findsOneWidget);
     expect(find.text('BVN'), findsOneWidget);
@@ -126,10 +123,12 @@ void main() {
       findsWidgets,
     );
 
-    // The sheet pins the current answer, then lists the rest.
+    // The answer held was a suggestion, so it stays listed first among them
+    // (tagged once, not twice), then the rest.
     await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
-    expect(find.text('SELECTED'), findsOneWidget);
+    expect(find.text('SUGGESTED'), findsOneWidget);
+    expect(find.text('SELECTED'), findsNothing);
     expect(find.text('Search countries…'), findsOneWidget);
     await tester.tap(find.text('Ghana'));
     await tester.pumpAndSettle();

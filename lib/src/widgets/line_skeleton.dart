@@ -75,7 +75,7 @@ class _LineSkeletonState extends State<LineSkeleton>
       label: widget.label,
       child: ExcludeSemantics(
         child: Stack(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           children: [
             // An invisible line in the real style owns the height, so the
             // card does not move when the words replace the bar.
@@ -88,7 +88,7 @@ class _LineSkeletonState extends State<LineSkeleton>
             ),
             Positioned.fill(
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FractionallySizedBox(
                   widthFactor: widget.widthFactor,
                   child: FadeTransition(

@@ -172,7 +172,11 @@ class TuckedDocumentRow extends StatelessWidget {
         button: previous,
         container: true,
         onTap: onOpen,
-        label: previous ? '$title. $detail. $change' : '$next: $title. $detail',
+        label: previous
+            ? context.verificationText('business.documents.row.doneLabel',
+                vars: {'title': title, 'detail': detail, 'change': change})
+            : context.verificationText('business.documents.row.nextLabel',
+                vars: {'next': next, 'title': title, 'detail': detail}),
         excludeSemantics: true,
         child: card,
       ),

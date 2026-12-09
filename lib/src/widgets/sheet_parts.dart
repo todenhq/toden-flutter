@@ -157,7 +157,7 @@ class SheetTile extends StatelessWidget {
       height: 40,
       child: Stack(
         clipBehavior: Clip.none,
-        children: [tile, Positioned(right: -5, top: -5, child: mark)],
+        children: [tile, PositionedDirectional(end: -5, top: -5, child: mark)],
       ),
     );
   }

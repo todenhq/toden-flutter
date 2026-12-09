@@ -94,9 +94,7 @@ class _SupportingDocumentsScreenState
   /// Upload in it: the workflow wants it photographed now.
   /// A file document leaves the camera out of the sheet.
   Future<void> _pick(String key,
-      {bool camera = false,
-      bool allowCamera = true,
-      String label = ''}) async {
+      {bool camera = false, bool allowCamera = true, String label = ''}) async {
     setState(() => _errors.remove(key));
     final result = await pickDocument(context,
         slotKey: key,
@@ -115,7 +113,8 @@ class _SupportingDocumentsScreenState
   }
 
   Future<void> _upload(String key, PickedDocument file) async {
-    final sizeError = uploadSizeError(file.mimeType, file.bytes.length);
+    final sizeError = uploadSizeError(file.mimeType, file.bytes.length,
+        t: context.verificationText);
     if (sizeError != null) {
       _fail(key, sizeError);
       return;
@@ -134,7 +133,8 @@ class _SupportingDocumentsScreenState
     try {
       final notifier = ref.read(kYCNotifierProvider.notifier);
       final mediaId = await notifier.api
-          .upload(file.bytes, file.mimeType, MediaType.supportingDocument);
+          .upload(file.bytes, file.mimeType, MediaType.supportingDocument,
+              capture: file.capture);
       if (!mounted) return;
       notifier.setSupportingDocument(
         SupportingDocumentUpload(
@@ -148,18 +148,22 @@ class _SupportingDocumentsScreenState
       );
       setState(() => _uploadingKey = null);
     } on VerificationApiException catch (e) {
-      _fail(key, e.message ?? 'Upload failed. Please try again.');
+      _fail(
+          key,
+          e.message ??
+              context.verificationText('uploadDocument.error.uploadRetry'));
       widget.onError?.call(e);
     } catch (_) {
-      _fail(key, 'Upload failed. Please try again.');
+      _fail(key, context.verificationText('uploadDocument.error.uploadRetry'));
     }
   }
 
   Future<void> _sign(
       ResolvedSupportingDocument slot, SignatureDrawing drawing) async {
-    const empty = 'Please sign in the box first.';
-    const failed =
-        'Your signature could not be saved. Please check your connection and try again.';
+    final empty =
+        context.verificationText('supportingDocuments.error.signatureEmpty');
+    final failed =
+        context.verificationText('supportingDocuments.error.signatureFailed');
     final key = slot.key;
     if (!drawing.hasSignature) {
       _fail(key, empty);
@@ -248,7 +252,9 @@ class _SupportingDocumentsScreenState
     String? heldBy(ResolvedSupportingDocument s) {
       final upload = uploadFor(s.key);
       if (upload == null) return null;
-      if (upload.method == 'drawn') return 'Signed on screen';
+      if (upload.method == 'drawn') {
+        return context.verificationText('supportingDocuments.signature.saved');
+      }
       return displayFileName(upload.fileName) ??
           context.verificationText('business.documents.uploaded');
     }

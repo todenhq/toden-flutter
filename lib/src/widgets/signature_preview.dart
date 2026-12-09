@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/signature.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 import 'signature_pad_parts.dart';
 
@@ -32,7 +33,7 @@ class SignaturePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: 'Your signature',
+      label: context.verificationText('supportingDocuments.signature.preview'),
       child: Container(
         width: _kTileWidth,
         height: _kTileHeight,
@@ -117,8 +118,10 @@ class SignedSignatureRow extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final drawing = this.drawing;
+    final t = context.verificationText;
     return Container(
-      padding: const EdgeInsets.only(left: UiSpacing.md, top: 4, bottom: 4),
+      padding: const EdgeInsetsDirectional.only(
+          start: UiSpacing.md, top: 4, bottom: 4),
       // The page colour inside the card's soft surface, as the upload slot
       // (2026-12-02).
       decoration: BoxDecoration(
@@ -147,25 +150,27 @@ class SignedSignatureRow extends StatelessWidget {
           const SizedBox(width: UiSpacing.sm + 4),
           Expanded(
             child: Text(
-              'Signed on screen',
+              t('supportingDocuments.signature.saved'),
               style: text.label.copyWith(fontWeight: FontWeight.w600),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           Semantics(
-            label: 'Edit $label',
+            label: t('supportingDocuments.signature.editLabel',
+                vars: {'document': label}),
             excludeSemantics: true,
             button: true,
             child: SignatureTextAction(
-              label: 'Edit',
+              label: t('supportingDocuments.signature.redo'),
               icon: UiIcons.penLine,
               onPressed: onEdit,
             ),
           ),
           IconButton(
             onPressed: onRemove,
-            tooltip: 'Remove $label',
+            tooltip: t('supportingDocuments.signature.removeLabel',
+                vars: {'document': label}),
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             icon: UiIcon(UiIcons.x, size: 16, color: colors.textMuted),
           ),

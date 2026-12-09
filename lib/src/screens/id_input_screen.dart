@@ -11,6 +11,7 @@ import '../services/validators.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/ui_input.dart';
 import '../i18n/text_scope.dart';
+import '../i18n/translate.dart' show TextFn;
 
 // ─── ID input screen ──────────────────────────────────────────────────────────
 
@@ -52,7 +53,7 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
     setState(() {
       _idError = (result.isValid || value.trim().isEmpty)
           ? null
-          : result.errorMessage;
+          : result.errorIn(context.verificationText);
     });
   }
 
@@ -97,8 +98,8 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text   = context.myazaText;
-    final state  = ref.watch(kYCNotifierProvider);
+    final text = context.myazaText;
+    final state = ref.watch(kYCNotifierProvider);
     final idTypeCfg = state.selectedIdType;
 
     return Column(
@@ -106,10 +107,13 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
       children: [
         // ── ID number field ────────────────────────────────────────────────────
         if (idTypeCfg != null)
-          Text(idTypeCfg.inputLabel ?? idTypeCfg.label, style: text.label),
+          Text(
+              idTypeCfg.inputLabelIn(context.verificationText) ??
+                  idTypeCfg.labelIn(context.verificationText),
+              style: text.label),
         const SizedBox(height: UiSpacing.sm),
         UiInput(
-          hint: _hintFor(idTypeCfg),
+          hint: _hintFor(idTypeCfg, context.verificationText),
           controller: _idCtrl,
           keyboardType: idTypeCfg != null
               ? _keyboardType(idTypeCfg.key)
@@ -138,11 +142,12 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
 
 // ─── Hint text helper ─────────────────────────────────────────────────────────
 
-String _hintFor(IdTypeConfig? cfg) {
-  if (cfg == null) return 'Enter your ID number';
-  final label = cfg.inputLabel ?? cfg.label;
+String _hintFor(IdTypeConfig? cfg, TextFn t) {
+  if (cfg == null) return t('selectDocument.idInput.placeholderGeneric');
+  final label = cfg.inputLabelIn(t) ?? cfg.labelIn(t);
   if (cfg.digits != null) {
-    return 'Enter ${cfg.digits}-digit $label';
+    return t('selectDocument.idInput.placeholderDigits',
+        vars: {'digits': cfg.digits, 'idLabel': label});
   }
-  return 'Enter your $label';
+  return t('selectDocument.idInput.placeholder', vars: {'idLabel': label});
 }

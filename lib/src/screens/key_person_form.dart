@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../i18n/text_scope.dart';
 import '../config/key_person_stake.dart';
 import '../providers/verification_provider.dart';
 import 'package:flutter/services.dart';
@@ -80,8 +81,9 @@ class KeyPersonForm extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stakeRequired =
-        keyPeopleRequireOwnership(ref.watch(verificationConfigProvider).business) && rowNeedsStake(entry);
+    final stakeRequired = keyPeopleRequireOwnership(
+            ref.watch(verificationConfigProvider).business) &&
+        rowNeedsStake(entry);
     final colors = context.myazaColors;
     final text = context.myazaText;
 
@@ -97,6 +99,7 @@ class KeyPersonForm extends ConsumerWidget {
     // Surface the regulatory consequence as feedback: at/above the threshold
     // the server escalates this person to a beneficial owner regardless of the
     // role picked. Quiet when they already chose UBO — nothing new to say.
+    final t = context.verificationText;
     final corp = entry.isCorporate;
     final uboHint = !corp &&
         !pctInvalid &&
@@ -105,8 +108,8 @@ class KeyPersonForm extends ConsumerWidget {
         entry.role != KeyPersonRole.beneficialOwner;
 
     final roleSet = rolesOf(entry);
-    void setRoles(List<KeyPersonRole> next) => onChange(
-        entry.copyWith(roles: next, role: primaryRole(next)));
+    void setRoles(List<KeyPersonRole> next) =>
+        onChange(entry.copyWith(roles: next, role: primaryRole(next)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,30 +119,38 @@ class KeyPersonForm extends ConsumerWidget {
         // the shareholder form offers the company option.
         if (section == KeyPeopleSection.shareholders)
           KeyPersonKindToggle(
-          isCorporate: corp,
-          // Beneficial ownership is a claim about a person, so switching to a
-          // company reads the role down rather than leaving an impossible one.
-          onChanged: (v) => onChange(entry.copyWith(
-            isCorporate: v,
-            role: v && entry.role == KeyPersonRole.beneficialOwner
-                ? KeyPersonRole.shareholder
-                : entry.role,
-            registrationNumber: v ? entry.registrationNumber : '',
-            owners: v ? entry.owners : const [],
-          )),
-        ),
+            isCorporate: corp,
+            // Beneficial ownership is a claim about a person, so switching to a
+            // company reads the role down rather than leaving an impossible one.
+            onChanged: (v) => onChange(entry.copyWith(
+              isCorporate: v,
+              role: v && entry.role == KeyPersonRole.beneficialOwner
+                  ? KeyPersonRole.shareholder
+                  : entry.role,
+              registrationNumber: v ? entry.registrationNumber : '',
+              owners: v ? entry.owners : const [],
+            )),
+          ),
         if (section == KeyPeopleSection.shareholders)
           const SizedBox(height: UiSpacing.md),
 
-        Text(corp ? 'Company name' : 'Full name', style: text.label),
+        Text(
+            corp
+                ? t('keyPeople.form.name.labelCompany')
+                : t('keyPeople.form.name.labelPerson'),
+            style: text.label),
         const SizedBox(height: UiSpacing.xs),
         UiInput(
           controller: nameCtrl,
-          hint: corp ? 'e.g. Acme Holdings Ltd' : 'e.g. Bola Owner',
+          hint: corp
+              ? t('keyPeople.form.name.placeholderCompany')
+              : t('keyPeople.form.name.placeholderPerson'),
           // It's a name — start every word capitalized.
           textCapitalization: TextCapitalization.words,
           errorText: nameInvalid
-              ? 'Enter the ${corp ? 'registered company name' : "person's full name"}.'
+              ? corp
+                  ? t('keyPeople.form.name.errorCompany')
+                  : t('keyPeople.form.name.errorPerson')
               : null,
           onChanged: (v) => onChange(entry.copyWith(name: v)),
         ),
@@ -154,16 +165,16 @@ class KeyPersonForm extends ConsumerWidget {
         // has no job title.
         if (!corp) ...[
           Text.rich(TextSpan(children: [
-            TextSpan(text: 'Position or title', style: text.label),
+            TextSpan(text: t('keyPeople.form.title.label'), style: text.label),
             TextSpan(
-              text: ' (optional)',
+              text: ' ${t('keyPeople.form.optional')}',
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
           ])),
           const SizedBox(height: UiSpacing.xs),
           UiInput(
             controller: titleCtrl,
-            hint: 'e.g. CFO, Board Member',
+            hint: t('keyPeople.form.title.placeholder'),
             textCapitalization: TextCapitalization.words,
             onChanged: (v) => onChange(entry.copyWith(title: v)),
           ),
@@ -171,18 +182,22 @@ class KeyPersonForm extends ConsumerWidget {
         ],
 
         Text.rich(TextSpan(children: [
-          TextSpan(text: 'Ownership %', style: text.label),
+          TextSpan(
+              text: t('keyPeople.form.ownership.label'), style: text.label),
           stakeRequired
-              ? TextSpan(text: ' *', style: text.label.copyWith(color: UiColors.error))
+              ? TextSpan(
+                  text: ' *', style: text.label.copyWith(color: UiColors.error))
               : TextSpan(
-                  text: ' (optional)',
+                  text: ' ${t('keyPeople.form.optional')}',
                   style: text.bodySmall.copyWith(color: colors.textSecondary),
                 ),
         ])),
         const SizedBox(height: UiSpacing.xs),
         UiInput(
           controller: pctCtrl,
-          hint: entry.role.isOwnerRole ? 'e.g. 60' : '—',
+          hint: entry.role.isOwnerRole
+              ? t('keyPeople.form.ownership.placeholder')
+              : '—',
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
@@ -191,22 +206,18 @@ class KeyPersonForm extends ConsumerWidget {
             '%',
             style: text.bodySmall.copyWith(color: colors.textSecondary),
           ),
-          errorText:
-              pctInvalid ? 'Enter a value between 0 and 100.' : combinedPctError,
+          errorText: pctInvalid
+              ? t('keyPeople.form.ownership.errorRange')
+              : combinedPctError,
           helperText: uboHint
-              ? 'At ${_fmtPct(uboThreshold)}% or more, this person counts as a beneficial owner.'
+              ? t('keyPeople.form.ownership.uboHint',
+                  vars: {'threshold': _fmtPct(uboThreshold)})
               : corp && !pctInvalid && pct.isNotEmpty
                   ? (corporateKyb
-                      ? 'A company is never a beneficial owner. This one will '
-                          'need its own KYB verification: it receives a link to '
-                          'a business application of its own, where the people '
-                          'who own it are identified.'
-                      : 'A company is never a beneficial owner. We check it '
-                          'against sanctions lists, and the people who own it '
-                          'are reviewed separately.')
+                      ? t('keyPeople.form.corporate.kyb')
+                      : t('keyPeople.form.corporate.screening'))
                   : stakeRequired && pct.isEmpty
-                      ? 'Required. The percentage decides who is a beneficial '
-                          'owner and must verify their identity.'
+                      ? t('keyPeople.form.ownership.required')
                       : null,
           onChanged: (v) => onChange(entry.copyWith(ownershipPct: v)),
         ),
@@ -229,16 +240,18 @@ class KeyPersonForm extends ConsumerWidget {
 
         if (corp) ...[
           Text.rich(TextSpan(children: [
-            TextSpan(text: 'Registration number', style: text.label),
             TextSpan(
-              text: ' (optional)',
+                text: t('keyPeople.form.registrationNumber.label'),
+                style: text.label),
+            TextSpan(
+              text: ' ${t('keyPeople.form.optional')}',
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
           ])),
           const SizedBox(height: UiSpacing.xs),
           UiInput(
             controller: registrationCtrl,
-            hint: 'e.g. RC123456',
+            hint: t('keyPeople.form.registrationNumber.placeholder'),
             textCapitalization: TextCapitalization.characters,
             onChanged: (v) => onChange(entry.copyWith(registrationNumber: v)),
           ),
@@ -246,9 +259,10 @@ class KeyPersonForm extends ConsumerWidget {
         ],
 
         Text.rich(TextSpan(children: [
-          TextSpan(text: 'Country', style: text.label),
+          TextSpan(text: t('keyPeople.form.country.label'), style: text.label),
           TextSpan(
-            text: corp ? ' (where it is registered)' : ' (where their ID was issued)',
+            text:
+                ' ${corp ? t('keyPeople.form.country.hintCompany') : t('keyPeople.form.country.hintPerson')}',
             style: text.bodySmall.copyWith(color: colors.textSecondary),
           ),
         ])),
@@ -273,7 +287,7 @@ class KeyPersonForm extends ConsumerWidget {
         ],
 
         Text.rich(TextSpan(children: [
-          TextSpan(text: 'Email', style: text.label),
+          TextSpan(text: t('keyPeople.form.email.label'), style: text.label),
           if (needsEmail)
             TextSpan(
               text: ' *',
@@ -281,20 +295,19 @@ class KeyPersonForm extends ConsumerWidget {
             )
           else
             TextSpan(
-              text: corp
-                  ? ' (optional)'
-                  : ' (optional, used to send their verification link)',
+              text:
+                  ' ${corp ? t('keyPeople.form.optional') : t('keyPeople.form.email.optionalPerson')}',
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
         ])),
         const SizedBox(height: UiSpacing.xs),
         UiInput(
           controller: emailCtrl,
-          hint: 'name@company.com',
+          hint: t('keyPeople.form.email.placeholder'),
           keyboardType: TextInputType.emailAddress,
-          errorText: emailInvalid ? 'Enter a valid email address.' : null,
+          errorText: emailInvalid ? t('keyPeople.form.email.invalid') : null,
           helperText: needsEmail && email.isEmpty
-              ? 'Required: this is how they receive their own verification link.'
+              ? t('keyPeople.form.email.requiredHint')
               : null,
           onChanged: (v) => onChange(entry.copyWith(email: v)),
         ),

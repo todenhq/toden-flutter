@@ -189,7 +189,7 @@ void main() {
     ));
     await tester.pump();
 
-    final back = tester.getRect(findUiIcon(UiIcons.arrowLeft));
+    final back = tester.getRect(findUiIcon(UiIcons.moveLeft));
     expect(back.top, greaterThanOrEqualTo(statusBar),
         reason: 'back button overlaps the status bar');
   });

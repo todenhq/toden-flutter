@@ -75,7 +75,8 @@ class BusinessDocumentUploadCard extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: !uploading,
-      label: '$headline: $title',
+      label: t('business.documents.drop.label',
+          vars: {'action': headline, 'title': title}),
       excludeSemantics: true,
       child: InkWell(
         onTap: uploading ? null : onChoose,
@@ -110,8 +111,8 @@ class BusinessDocumentUploadCard extends StatelessWidget {
                   child: uploading
                       ? SizedBox.square(
                           dimension: 20,
-                          child: UiSpinner(
-                              strokeWidth: 2, color: colors.primary))
+                          child:
+                              UiSpinner(strokeWidth: 2, color: colors.primary))
                       : UiIcon(UiIcons.imageUp,
                           size: 20, color: colors.primary),
                 ),
@@ -120,9 +121,10 @@ class BusinessDocumentUploadCard extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: text.label.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: UiSpacing.xs),
-                Text(kUploadHint,
+                Text(context.verificationText(kUploadHintKey),
                     textAlign: TextAlign.center,
-                    style: text.bodySmall.copyWith(color: colors.textSecondary)),
+                    style:
+                        text.bodySmall.copyWith(color: colors.textSecondary)),
               ],
             ),
           ),
@@ -150,6 +152,7 @@ class BusinessDocumentUploadCard extends StatelessWidget {
             bytes: previewBytes,
             path: doc.previewPath,
             isPdf: isPdf || doc.isPdf,
+            label: title,
           ),
           const SizedBox(width: UiSpacing.sm + 4),
           Expanded(
@@ -158,7 +161,9 @@ class BusinessDocumentUploadCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(displayFileName(doc.fileName) ?? title,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: text.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.label),
                 const SizedBox(height: 2),
                 BusinessDocumentUploadedStatus(size: size),
               ],

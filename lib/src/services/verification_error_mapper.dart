@@ -1,4 +1,5 @@
 import '../config/verification_config.dart';
+import '../i18n/translate.dart';
 import '../config/business_document_groups.dart';
 import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
@@ -16,85 +17,85 @@ import 'api_service.dart';
 enum ErrorContext { upload, verify }
 
 /// Server error tokens with a dedicated user-facing message, keyed by the
-/// response body's `error`. Mostly the business (KYB) submission path. Checked
-/// **before** the generic status branches so e.g. a 500 `pricing_not_configured`
-/// doesn't read as a transient server blip, and a 422 doesn't fall through to a
-/// bare `unknown`. Mirrors the web SDK's `CODED_ERRORS` (lib/errors.ts).
-const Map<String, ({String code, String message})> _codedErrors = {
+/// response body's `error`: the code, and the key of the message
+/// (i18n/defaults_services.dart). Mostly the business (KYB) submission path.
+/// Checked **before** the generic status branches so e.g. a 500
+/// `pricing_not_configured` doesn't read as a transient server blip, and a 422
+/// doesn't fall through to a bare `unknown`. Mirrors the web SDK's
+/// `CODED_ERRORS` (lib/errors.ts), key for key.
+///
+/// The business-application sections DO have screens now, so
+/// `missing_company_info` and `key_people_required` are recoverable: the
+/// applicant goes back and fills in what's missing. Reaching them means the
+/// client-side gate let something through (e.g. the workflow was republished
+/// mid-flow with a newly required slot). `missing_documents` is mapped below,
+/// since it names what is missing. `entity_type_mismatch` is a reference naming
+/// a record of the other type (a business flow naming a person, or the
+/// reverse): a configuration problem, not a retry.
+const Map<String, ({String code, String key})> _codedErrors = {
   'workflow_not_found': (
     code: 'invalid_workflow',
-    message:
-        'This verification workflow is unavailable. It may have been unpublished — please try again later.',
+    key: 'general.error.workflowNotFound'
   ),
   'workflow_subject_mismatch': (
     code: 'invalid_workflow',
-    message:
-        'This workflow cannot accept a business submission. Contact the organization that sent you here.',
+    key: 'general.error.workflowSubjectMismatch'
   ),
-  // The reference names a record of the other type (a business flow naming a
-  // person, or the reverse): a configuration problem, not a retry.
   'entity_type_mismatch': (
     code: 'invalid_workflow',
-    message:
-        'This verification is set up for a different kind of record. Contact the organisation that sent it.',
+    key: 'general.error.entityTypeMismatch'
   ),
   'business_verifications_disabled': (
     code: 'feature_disabled',
-    message:
-        'Business verification is not enabled for this organization. Contact your administrator to request access.',
+    key: 'general.error.businessVerificationsDisabled',
   ),
   'country_mismatch': (
     code: 'invalid_workflow',
-    message:
-        "The submitted country doesn't match this workflow's configuration. Please try again.",
+    key: 'general.error.countryMismatch'
   ),
   'product_unsupported': (
     code: 'invalid_workflow',
-    message:
-        'The selected verification product is not offered by this workflow. Please try again.',
+    key: 'general.error.productUnsupported'
   ),
   'registration_name_required': (
     code: 'unknown',
-    message: 'Please enter the registered business name to continue.',
+    key: 'general.error.registrationNameRequired'
   ),
   'only_test_ids_allowed': (
     code: 'unknown',
-    message:
-        'Sandbox mode accepts only published test registration numbers (e.g. RC0000001 or RC0000002).',
+    key: 'general.error.onlyTestIdsAllowed'
   ),
   'pricing_not_configured': (
     code: 'unknown',
-    message:
-        'Verification pricing has not been configured for this organization. Please contact support.',
+    key: 'general.error.pricingNotConfigured'
   ),
-  // The business-application sections DO have screens now, so these are
-  // recoverable: the applicant goes back and fills in what's missing. Reaching
-  // them means the client-side gate let something through (e.g. the workflow
-  // was republished mid-flow with a newly required slot). `missing_documents`
-  // is mapped below, since it names what is missing.
   'missing_company_info': (
     code: 'unknown',
-    message:
-        'Some required company details are missing. Please go back and complete them.',
+    key: 'general.error.missingCompanyInfo'
   ),
   'key_people_required': (
     code: 'unknown',
-    message:
-        'Please go back and list the required directors/owners to continue.',
+    key: 'general.error.keyPeopleRequired'
   ),
 };
 
-VerificationError mapToVerificationError(Object error, {required ErrorContext context}) {
+/// Maps [error] to a typed [VerificationError] whose message is in the flow's
+/// language ([t]); a message the server wrote passes through as it came.
+VerificationError mapToVerificationError(
+  Object error, {
+  required ErrorContext context,
+  TextFn t = defaultText,
+}) {
   final uploadCtx = context == ErrorContext.upload;
 
   if (error is VerificationApiException) {
     if (error.error == 'missing_documents') {
       return VerificationError(
-          code: 'unknown', message: missingDocumentsMessage(error.details));
+          code: 'unknown', message: missingDocumentsMessage(error.details, t));
     }
     final coded = _codedErrors[error.error];
     if (coded != null) {
-      return VerificationError(code: coded.code, message: coded.message);
+      return VerificationError(code: coded.code, message: t(coded.key));
     }
 
     switch (error.error) {
@@ -104,7 +105,7 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
       case kSessionCancelledCode:
         return VerificationError(
           code: kSessionCancelledCode,
-          message: sessionCancelledText(error.message),
+          message: sessionCancelledText(error.message, t: t),
         );
       // The server declined this session (a used-up contact code on a step
       // that declines on its last attempt). Terminal like a cancellation
@@ -112,7 +113,7 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
       case kSessionDeclinedCode:
         return VerificationError(
           code: kSessionDeclinedCode,
-          message: sessionDeclinedFor(error)!.message,
+          message: sessionDeclinedFor(error, t: t)!.message,
           details: error.details,
         );
       // The workflow refuses a repeat: already verified, or still being
@@ -123,38 +124,34 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
         final refusal = repeatRefusalFrom(error)!;
         return VerificationError(
           code: refusal.code,
-          message: repeatRefusalText(refusal),
+          message: repeatRefusalText(refusal, t: t),
           details: error.details,
           verificationId: refusal.verificationId,
         );
       case 'insufficient_credits':
         return VerificationError(
           code: 'insufficient_credits',
-          message:
-              'Organization credits exhausted. Contact your administrator.',
+          message: t('general.error.insufficientCredits'),
           details: error.details,
         );
       case 'invalid_api_key':
         return VerificationError(
           code: 'invalid_api_key',
-          message: error.message ?? 'Invalid or revoked API key.',
+          message: error.message ?? t('general.error.invalidApiKey'),
         );
       case 'id_type_not_allowed':
-        return const VerificationError(
+        return VerificationError(
           code: 'feature_disabled',
-          message:
-              "This ID type isn't enabled for your organization. Contact your administrator to request access.",
+          message: t('general.error.idTypeNotAllowed'),
         );
       case 'feature_disabled':
         return VerificationError(
           code: 'feature_disabled',
           message: switch (error.details?['feature']) {
             'document_verification' =>
-              'Document verification is currently disabled for your organization.',
-            'gov_db_check' =>
-              'Government database verification is currently disabled for your organization.',
-            _ => error.message ??
-                'This verification feature is currently disabled for your organization.',
+              t('general.error.documentVerificationDisabled'),
+            'gov_db_check' => t('general.error.govDbCheckDisabled'),
+            _ => error.message ?? t('general.error.featureDisabled'),
           },
           details: error.details,
         );
@@ -165,19 +162,19 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
       case 'invalid_state':
         return VerificationError(
           code: 'invalid_state',
-          message: error.message ?? 'Something is missing. Please try again.',
+          message: error.message ?? t('general.error.invalidState'),
         );
       case 'upload_failed':
         return VerificationError(
           code: 'upload_failed',
-          message: error.message ?? 'A file failed to upload. Please try again.',
+          message: error.message ?? t('general.error.uploadFailed'),
         );
       case 'timeout':
       case 'network_error':
       case 'connection_error':
-        return const VerificationError(
+        return VerificationError(
           code: 'network_error',
-          message: 'Connection failed. Please try again.',
+          message: t('general.error.network'),
         );
     }
 
@@ -189,7 +186,7 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
     if (error.statusCode == 0) {
       return VerificationError(
         code: uploadCtx ? 'upload_failed' : 'network_error',
-        message: error.message ?? "Couldn't reach the server. Check your connection and try again.",
+        message: error.message ?? t('general.error.unreachable'),
       );
     }
 
@@ -197,18 +194,18 @@ VerificationError mapToVerificationError(Object error, {required ErrorContext co
     if (error.statusCode >= 500) {
       return VerificationError(
         code: uploadCtx ? 'upload_failed' : 'network_error',
-        message: 'A server error occurred. Please try again in a moment.',
+        message: t('general.error.server'),
       );
     }
 
     return VerificationError(
       code: uploadCtx ? 'upload_failed' : 'unknown',
-      message: error.message ?? 'Something went wrong. Please try again.',
+      message: error.message ?? t('general.error.unknown'),
     );
   }
 
   return VerificationError(
     code: uploadCtx ? 'upload_failed' : 'unknown',
-    message: 'Something went wrong. Please try again.',
+    message: t('general.error.unknown'),
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/id_types.dart';
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import '../../widgets/country_flag.dart';
 import '../../widgets/ui_input.dart';
 
@@ -114,12 +115,13 @@ class AddressCountryRow extends StatelessWidget {
     if (code == null || code.isEmpty) return const SizedBox.shrink();
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // The SAME label treatment UiInput gives its own fields, so the
         // tile's box lines up with the input beside it.
-        Text('Country', style: text.label),
+        Text(t('address.details.country'), style: text.label),
         const SizedBox(height: UiSpacing.xs),
         Container(
           height: 48,
@@ -135,7 +137,7 @@ class AddressCountryRow extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  countryDisplayName(code),
+                  countryDisplayName(code, language: context.flowLanguage),
                   style: text.label.copyWith(fontWeight: FontWeight.w600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -145,14 +147,15 @@ class AddressCountryRow extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text('From your verification',
+        Text(t('address.details.country.hint'),
             style: text.bodySmall.copyWith(color: colors.textSecondary)),
       ],
     );
   }
 }
 
-/// The country's display name — the SDK's own catalogue label, the same one
-/// every picker in the flow uses, with the ISO code standing in for a country
-/// it has no name for.
-String countryDisplayName(String code) => countryLabel(code.toUpperCase());
+/// The country's display name in [language] (the flow's language code) — the
+/// SDK's own catalogue label, the same one every picker in the flow uses, with
+/// the ISO code standing in for a country it has no name for.
+String countryDisplayName(String code, {String language = 'en'}) =>
+    countryLabel(code.toUpperCase(), language: language);

@@ -1,0 +1,153 @@
+{
+  "base": "en",
+  "cases": [
+    {
+      "requested": null,
+      "device": [],
+      "expected": "en"
+    },
+    {
+      "requested": "fr",
+      "device": [
+        "de-DE"
+      ],
+      "expected": "fr"
+    },
+    {
+      "requested": "FR",
+      "device": [],
+      "expected": "fr"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "de-DE",
+        "en-GB"
+      ],
+      "expected": "de"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "xx-YY",
+        "es-MX"
+      ],
+      "expected": "es"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "xx-YY"
+      ],
+      "expected": "en"
+    },
+    {
+      "requested": "auto",
+      "device": [],
+      "expected": "en"
+    },
+    {
+      "requested": "pt-BR",
+      "device": [],
+      "expected": "pt-BR"
+    },
+    {
+      "requested": "pt_br",
+      "device": [],
+      "expected": "pt-BR"
+    },
+    {
+      "requested": "pt-PT",
+      "device": [],
+      "expected": "pt"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "pt-BR"
+      ],
+      "expected": "pt-BR"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "zh-Hans-CN"
+      ],
+      "expected": "zh-CN"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "zh-Hant-HK"
+      ],
+      "expected": "zh-TW"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "zh-TW"
+      ],
+      "expected": "zh-TW"
+    },
+    {
+      "requested": "zh",
+      "device": [],
+      "expected": "zh"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "zh-HK"
+      ],
+      "expected": "zh-TW"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "nb-NO"
+      ],
+      "expected": "no"
+    },
+    {
+      "requested": "iw",
+      "device": [],
+      "expected": "he"
+    },
+    {
+      "requested": "auto",
+      "device": [
+        "sr-Latn-RS"
+      ],
+      "expected": "sr"
+    },
+    {
+      "requested": "en-US",
+      "device": [],
+      "expected": "en"
+    },
+    {
+      "requested": "cnr",
+      "device": [],
+      "expected": "cnr"
+    },
+    {
+      "requested": "xx",
+      "device": [
+        "fr-CA"
+      ],
+      "expected": "fr"
+    },
+    {
+      "requested": "xx",
+      "device": [],
+      "expected": "en"
+    },
+    {
+      "requested": "",
+      "device": [
+        "ar-EG"
+      ],
+      "expected": "en"
+    }
+  ]
+}

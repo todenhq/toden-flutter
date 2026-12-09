@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../i18n/text_scope.dart';
 import '../config/key_person_stake.dart';
 import '../providers/verification_provider.dart';
 
 import '../config/business.dart';
 import '../config/business_application.dart';
-import '../config/document_people.dart';
-import '../config/id_types.dart' show countryLabel;
 import '../config/theme.dart';
 import '../widgets/country_flag.dart';
 import '../widgets/icons/icons.dart';
@@ -52,35 +51,43 @@ class KeyPersonCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Owners must give a stake unless the workflow turns that off.
-    final stakeRequired = keyPeopleRequireOwnership(ref.watch(verificationConfigProvider).business);
+    final stakeRequired = keyPeopleRequireOwnership(
+        ref.watch(verificationConfigProvider).business);
     final colors = context.myazaColors;
     final text = context.myazaText;
     final radius = BorderRadius.circular(UiRadius.sm);
 
-    final name = entry.name.trim().isEmpty ? 'Unnamed person' : entry.name.trim();
-    final country =
-        entry.country.trim().isEmpty ? null : entry.country.trim().toUpperCase();
+    final t = context.verificationText;
+    final name = entry.name.trim().isEmpty
+        ? t('keyPeople.card.unnamedPerson')
+        : entry.name.trim();
+    final country = entry.country.trim().isEmpty
+        ? null
+        : entry.country.trim().toUpperCase();
     final pct = entry.ownershipPct.trim();
     // A row persisted by the old inline UI (or interrupted mid-edit) may be
     // incomplete — the card says so instead of silently blocking Continue. A
     // missing REQUIRED email gets named specifically: "incomplete" on a row
     // whose name, role and country are all filled reads as a bug.
-    final incomplete = !entry.isValidWith(emailRequiredFor, stakeRequired: stakeRequired);
+    final incomplete =
+        !entry.isValidWith(emailRequiredFor, stakeRequired: stakeRequired);
     final named = entry.name.trim().length >= 2;
     final problem = named && rowMissingStake(entry, stakeRequired)
-        ? 'Ownership % required, tap to add'
-        : rowNeedsEmail(entry, emailRequiredFor) && entry.email.trim().isEmpty && named
-            ? 'Email required, tap to add'
-            : 'Incomplete, tap to finish';
+        ? t('keyPeople.card.ownershipRequired')
+        : rowNeedsEmail(entry, emailRequiredFor) &&
+                entry.email.trim().isEmpty &&
+                named
+            ? t('keyPeople.card.emailRequired')
+            : t('keyPeople.card.incomplete');
 
     final meta = [
-      roleLabel ?? entry.role.label,
-      if (pct.isNotEmpty) '$pct% ownership',
+      roleLabel ?? entry.role.labelIn(t),
+      if (pct.isNotEmpty) t('keyPeople.card.ownership', vars: {'pct': pct}),
     ].join(' · ');
     // The flag alone doesn't say WHICH country — spell it out, alongside the
     // email their invite goes to.
     final detail = [
-      if (country != null) countryLabel(country),
+      if (country != null) context.countryName(country),
       if (entry.email.trim().isNotEmpty) entry.email.trim(),
     ].join(' · ');
 
@@ -89,8 +96,7 @@ class KeyPersonCard extends ConsumerWidget {
       decoration: BoxDecoration(
         color: colors.background,
         borderRadius: radius,
-        border: Border.all(
-            color: incomplete ? UiColors.error : colors.border),
+        border: Border.all(color: incomplete ? UiColors.error : colors.border),
       ),
       child: Material(
         color: Colors.transparent,
@@ -125,9 +131,9 @@ class KeyPersonCard extends ConsumerWidget {
                         ),
                       ),
                       if (country != null)
-                        Positioned(
+                        PositionedDirectional(
                           bottom: -2,
-                          right: -4,
+                          end: -4,
                           child: Container(
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
@@ -135,8 +141,7 @@ class KeyPersonCard extends ConsumerWidget {
                                   color: colors.background, width: 2),
                             ),
                             child: ClipOval(
-                              child:
-                                  UiCountryFlag(country: country, size: 16),
+                              child: UiCountryFlag(country: country, size: 16),
                             ),
                           ),
                         ),
@@ -165,8 +170,8 @@ class KeyPersonCard extends ConsumerWidget {
                         Text(problem,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: text.bodySmall
-                                .copyWith(color: UiColors.error)),
+                            style:
+                                text.bodySmall.copyWith(color: UiColors.error)),
                       ] else if (detail.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(detail,
@@ -182,7 +187,7 @@ class KeyPersonCard extends ConsumerWidget {
                               size: 14, color: UiColors.warning),
                           const SizedBox(width: 4),
                           Expanded(
-                            child: Text(kDocumentRemovedCardNote,
+                            child: Text(t('keyPeople.card.documentRemoved'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: text.bodySmall.copyWith(
@@ -195,20 +200,20 @@ class KeyPersonCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: UiSpacing.sm),
-                UiIcon(UiIcons.pencil,
-                    size: 16, color: colors.textSecondary),
+                UiIcon(UiIcons.pencil, size: 16, color: colors.textSecondary),
                 if (onRemove != null)
                   Padding(
-                    padding: const EdgeInsets.only(left: UiSpacing.xs),
+                    padding:
+                        const EdgeInsetsDirectional.only(start: UiSpacing.xs),
                     child: IconButton(
                       onPressed: onRemove,
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'Remove from this section',
+                      tooltip: t('keyPeople.card.remove'),
                       constraints:
                           const BoxConstraints(minWidth: 36, minHeight: 36),
                       padding: EdgeInsets.zero,
-                      icon: UiIcon(UiIcons.x,
-                          size: 16, color: colors.textMuted),
+                      icon:
+                          UiIcon(UiIcons.x, size: 16, color: colors.textMuted),
                     ),
                   ),
               ],

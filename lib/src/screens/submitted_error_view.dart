@@ -6,7 +6,7 @@ import '../config/verification_config.dart';
 import '../config/repeat_refusal.dart';
 import '../config/session_cancelled.dart';
 import '../config/session_declined.dart';
-import '../i18n/translate.dart' show defaultTextFn;
+import '../i18n/text_scope.dart';
 import '../widgets/ui_alert.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/icons/icons.dart';
@@ -23,7 +23,8 @@ class ErrorView extends StatelessWidget {
   /// incomplete, and closing would throw it away.
   final VoidCallback? onGoBack;
 
-  const ErrorView({super.key,
+  const ErrorView({
+    super.key,
     required this.error,
     required this.onClose,
     this.onRetry,
@@ -34,22 +35,23 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
 
     final title = switch (error.code) {
-      'insufficient_credits' => 'Credits Exhausted',
-      'invalid_api_key' => 'Authentication Failed',
-      'feature_disabled' => 'Verification Unavailable',
-      'invalid_workflow' => 'Verification Unavailable',
-      'upload_failed' => 'Upload Failed',
-      'network_error' => 'Connection Failed',
-      'invalid_state' => 'Submission Incomplete',
+      'insufficient_credits' => t('result.error.title.creditsExhausted'),
+      'invalid_api_key' => t('result.error.title.authenticationFailed'),
+      'feature_disabled' => t('result.error.title.unavailable'),
+      'invalid_workflow' => t('result.error.title.unavailable'),
+      'upload_failed' => t('uploadDocument.review.uploadFailed'),
+      'network_error' => t('result.error.title.connectionFailed'),
+      'invalid_state' => t('result.error.title.incomplete'),
       // Normally the dedicated cancelled screen takes over first; this keeps
       // any path that still lands here from reading as a failed submission.
-      kSessionCancelledCode => kSessionCancelledTitle,
-      kSessionDeclinedCode => defaultTextFn(kSessionEndedTitleKey),
-      kAlreadyVerifiedCode => defaultTextFn(kAlreadyVerifiedTitleKey),
-      kVerificationPendingCode => defaultTextFn(kVerificationPendingTitleKey),
-      _ => 'Submission Failed',
+      kSessionCancelledCode => t('general.sessionCancelled.title'),
+      kSessionDeclinedCode => t(kSessionEndedTitleKey),
+      kAlreadyVerifiedCode => t(kAlreadyVerifiedTitleKey),
+      kVerificationPendingCode => t(kVerificationPendingTitleKey),
+      _ => t('result.error.title'),
     };
 
     return Column(
@@ -85,7 +87,7 @@ class ErrorView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: UiSpacing.md),
               child: UiAlert(
                 variant: UiAlertVariant.error,
-                title: 'What happened',
+                title: t('result.error.whatHappened'),
                 message: error.message,
               ),
             ).animate(delay: 320.ms).fadeIn(duration: 350.ms),
@@ -96,7 +98,7 @@ class ErrorView extends StatelessWidget {
             if (onRetry != null) ...[
               Expanded(
                 child: UiButton.outline(
-                  label: 'Try Again',
+                  label: t('result.error.tryAgainButton'),
                   onPressed: onRetry,
                   leadingIcon: const UiIcon(UiIcons.refreshCw),
                 ),
@@ -105,19 +107,20 @@ class ErrorView extends StatelessWidget {
             ],
             if (onGoBack != null) ...[
               Expanded(
-                child: UiButton.outline(label: 'Close', onPressed: onClose),
+                child: UiButton.outline(
+                    label: t('common.close'), onPressed: onClose),
               ),
               const SizedBox(width: UiSpacing.md),
               Expanded(
                 child: UiButton(
-                  label: 'Go back',
+                  label: t('result.error.goBackButton'),
                   onPressed: onGoBack,
                   leadingIcon: const UiIcon(UiIcons.arrowLeft),
                 ),
               ),
             ] else
               Expanded(
-                child: UiButton(label: 'Close', onPressed: onClose),
+                child: UiButton(label: t('common.close'), onPressed: onClose),
               ),
           ],
         )

@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import '../services/api_service.dart' show VerificationApiException;
 import 'repeat_refusal.dart' show isRepeatRefusalError;
 import 'session_declined.dart' show isSessionDeclinedError;
@@ -36,16 +37,20 @@ bool isSessionCancelledError(Object? error) =>
 
 /// The words to show for a cancellation: the server's own message when it sent
 /// one, otherwise the SDK's sentence.
-String sessionCancelledText(String? serverMessage) {
+String sessionCancelledText(String? serverMessage, {TextFn t = defaultText}) {
   final trimmed = serverMessage?.trim();
-  return (trimmed == null || trimmed.isEmpty) ? kSessionCancelledMessage : trimmed;
+  return (trimmed == null || trimmed.isEmpty)
+      ? t('general.sessionCancelled.description')
+      : trimmed;
 }
 
 /// The message for a cancelled-session refusal, or null when [error] is
 /// anything else.
-String? sessionCancelledMessageFor(Object? error) => isSessionCancelledError(error)
-    ? sessionCancelledText((error as VerificationApiException).message)
-    : null;
+String? sessionCancelledMessageFor(Object? error, {TextFn t = defaultText}) =>
+    isSessionCancelledError(error)
+        ? sessionCancelledText((error as VerificationApiException).message,
+            t: t)
+        : null;
 
 /// Whether a failed `/session/start` must STOP the flow.
 ///

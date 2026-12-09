@@ -1,3 +1,5 @@
+import '../i18n/language_pack.dart' show regionsIn;
+import '../i18n/translate.dart';
 import 'country_names.g.dart';
 
 // ─── Country names ───────────────────────────────────────────────────────────
@@ -7,9 +9,14 @@ import 'country_names.g.dart';
 // where the org is granted access). The full ISO name table lives in the
 // generated `country_names.g.dart` (kCountryNames + kRegionByCode).
 
-/// Human label for an ISO-2 country code, falling back to the upper-cased code.
-String countryLabel(String code) =>
-    kCountryNames[code.toUpperCase()] ?? code.toUpperCase();
+/// Human label for an ISO-2 country code in [language] (a supported flow
+/// language code), falling back to the English name, then the upper-cased
+/// code.
+String countryLabel(String code, {String language = 'en'}) {
+  final iso = code.toUpperCase();
+  final translated = language == 'en' ? null : regionsIn(language)?[iso];
+  return translated ?? kCountryNames[iso] ?? iso;
+}
 
 // ─── Scan sides ───────────────────────────────────────────────────────────────
 
@@ -49,6 +56,12 @@ class IdTypeConfig {
   /// What the user actually types when it differs from the ID's name — e.g.
   /// Tax ID lookups are keyed off the person's NIN, so the input asks for a NIN.
   final String? inputLabel;
+
+  /// The text keys of [label] and [inputLabel] when they are this SDK's own
+  /// names for the document (a curated entry), so they read in the flow's
+  /// language. Null for a name the server sent, which is shown as it is.
+  final String? labelKey;
+  final String? inputLabelKey;
   final bool requiresDocumentCapture;
   final ScanSides? scanSides;
   final int? digits;
@@ -64,13 +77,62 @@ class IdTypeConfig {
     required this.key,
     required this.label,
     this.inputLabel,
+    this.labelKey,
+    this.inputLabelKey,
     required this.requiresDocumentCapture,
     this.scanSides,
     this.digits,
     this.pattern,
     this.supportsNfc = false,
   });
+
+  /// The document's name in the flow's language.
+  String labelIn(TextFn t) {
+    if (labelKey != null) return t(labelKey!);
+    // An ID named by its acronym alone ("NIN", "BVN"): English keeps the
+    // acronym; another language shows the full name translated, acronym kept.
+    final full = kShortDocumentNames[label.trim()];
+    if (full != null) {
+      final translated = t(kServerDocumentNameKeys[full]!);
+      return translated == full ? label : translated;
+    }
+    // A name sent by Core reads through its key when it is one the SDK knows.
+    final known = kServerDocumentNameKeys[label.trim()];
+    return known == null ? label : t(known);
+  }
+
+  /// What the person types, in the flow's language (null when it is the
+  /// document's own name).
+  String? inputLabelIn(TextFn t) => inputLabel == null
+      ? null
+      : inputLabelKey == null
+          ? inputLabel
+          : t(inputLabelKey!);
 }
+
+/// IDs the SDK names by acronym alone, to their full name (a key below).
+const Map<String, String> kShortDocumentNames = {
+  'BVN': 'Bank Verification Number (BVN)',
+  'NIN': 'National Identification Number (NIN)',
+};
+
+/// The full names Core's ID catalogue sends (kyc-core
+/// lib/documents/catalog-curated.ts), by their English wording, to the key
+/// that translates them. Any other name from Core shows as it came.
+const Map<String, String> kServerDocumentNameKeys = {
+  'Bank Verification Number (BVN)': 'document.name.bankVerificationNumber',
+  'National Identification Number (NIN)':
+      'document.name.nationalIdentificationNumber',
+  'Tax Identification Number (Tax ID)': 'document.name.taxIdentificationNumber',
+  'Voter ID (EPIC)': 'document.name.voterIdEpic',
+  'PAN (Permanent Account Number)': 'document.name.permanentAccountNumber',
+  // Both spellings: Core sent the US one before 2026-12-09, and the name made
+  // up from the `drivers-license` key has no apostrophe.
+  "Driver's Licence": 'document.name.driversLicense',
+  "Driver's License": 'document.name.driversLicense',
+  'Drivers Licence': 'document.name.driversLicense',
+  'Drivers License': 'document.name.driversLicense',
+};
 
 // ─── Curated definitions (keyed by ISO-2 country) ─────────────────────────────
 
@@ -85,12 +147,14 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'bvn-premium',
       label: 'BVN Premium',
+      labelKey: 'document.name.bvnPremium',
       requiresDocumentCapture: false,
       digits: 11,
     ),
     IdTypeConfig(
       key: 'tax-id',
       label: 'Tax ID',
+      labelKey: 'document.name.taxId',
       inputLabel: 'NIN',
       requiresDocumentCapture: false,
       digits: 11,
@@ -112,37 +176,45 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'phone-number',
       label: 'Phone Number',
+      labelKey: 'document.name.phoneNumber',
       inputLabel: 'Phone number',
+      inputLabelKey: 'document.input.phoneNumber',
       requiresDocumentCapture: false,
     ),
     IdTypeConfig(
       key: 'nin-phone',
       label: 'NIN (phone number)',
+      labelKey: 'document.name.ninPhoneNumber',
       inputLabel: 'Phone number',
+      inputLabelKey: 'document.input.phoneNumber',
       requiresDocumentCapture: false,
     ),
     IdTypeConfig(
       key: 'nin-slip',
       label: 'NIN (Slip)',
+      labelKey: 'document.name.ninSlip',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontOnly,
     ),
     IdTypeConfig(
       key: 'passport',
       label: 'International Passport',
+      labelKey: 'document.name.internationalPassport',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontOnly,
       supportsNfc: true,
     ),
     IdTypeConfig(
       key: 'drivers-license',
-      label: "Driver's License",
+      label: "Driver's Licence",
+      labelKey: 'document.name.driversLicense',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
     IdTypeConfig(
       key: 'pvc',
       label: "Voter's Card",
+      labelKey: 'document.name.votersCard',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
@@ -151,6 +223,7 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'ghana-card',
       label: 'Ghana Card',
+      labelKey: 'document.name.ghanaCard',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
       supportsNfc: true,
@@ -158,12 +231,14 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'voters',
       label: "Voter's Card",
+      labelKey: 'document.name.votersCard',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
     IdTypeConfig(
       key: 'drivers-license',
-      label: "Driver's License",
+      label: "Driver's Licence",
+      labelKey: 'document.name.driversLicense',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
@@ -176,6 +251,7 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'passport',
       label: 'Passport',
+      labelKey: 'document.name.passport',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontOnly,
       supportsNfc: true,
@@ -185,12 +261,14 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'national-id',
       label: 'National ID',
+      labelKey: 'document.name.nationalId',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
     IdTypeConfig(
       key: 'passport',
       label: 'Passport',
+      labelKey: 'document.name.passport',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontOnly,
       supportsNfc: true,
@@ -200,6 +278,7 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'national-id',
       label: 'National ID',
+      labelKey: 'document.name.nationalId',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),
@@ -215,6 +294,7 @@ const Map<String, List<IdTypeConfig>> kCuratedIdTypes = {
     IdTypeConfig(
       key: 'residence-card',
       label: 'Residence Card',
+      labelKey: 'document.name.residenceCard',
       requiresDocumentCapture: true,
       scanSides: ScanSides.frontAndBack,
     ),

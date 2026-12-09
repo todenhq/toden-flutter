@@ -50,6 +50,9 @@ const Map<VerificationStep, String> kStepWireNames = {
 const Map<String, Set<String>> kJourneyEventDetails = {
   'camera_denied': {},
   'camera_unavailable': {'in_use', 'not_found', 'other'},
+  // The camera shows no colour (an infrared or night-vision feed), found
+  // before the liveness or a document capture (liveness/camera_colour.dart).
+  'camera_no_colour': {},
   'microphone_denied': {},
   'upload_failed': {'document', 'selfie', 'video', 'supporting_document', 'proof_of_address', 'other'},
   'network_error': {'offline', 'timeout', 'other'},
@@ -91,6 +94,7 @@ final Map<String, RegExp> _kChoiceShapes = {
 const Set<String> _kSaveAtOnce = {
   'camera_denied',
   'camera_unavailable',
+  'camera_no_colour',
   'upload_failed',
   'network_error',
   'flow_closed',

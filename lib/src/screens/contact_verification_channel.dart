@@ -4,6 +4,7 @@ import '../config/theme.dart';
 import '../widgets/whatsapp_icon.dart';
 import '../widgets/icons/icons.dart';
 import '../i18n/text_scope.dart';
+import '../i18n/translate.dart' show TextFn;
 
 // ─── Contact verification — delivery-channel choice ───────────────────────────
 //
@@ -22,9 +23,21 @@ const Map<String, String> kChannelLabels = {
   'whatsapp': 'WhatsApp',
 };
 
+/// The text key of each channel's name, for anything that shows it.
+const Map<String, String> kChannelLabelKeys = {
+  'sms': 'contact.channel.sms',
+  'whatsapp': 'contact.channel.whatsapp',
+};
+
+/// A channel's name in the flow's language.
+String channelLabel(String channel, TextFn t) {
+  final key = kChannelLabelKeys[channel];
+  return key == null ? channel : t(key);
+}
+
 const Map<String, String> _kChannelHints = {
-  'sms': 'Text message',
-  'whatsapp': 'Needs WhatsApp',
+  'sms': 'contact.channel.smsHint',
+  'whatsapp': 'contact.channel.whatsappHint',
 };
 
 /// WhatsApp needs its own brand mark; SMS reads fine as a generic glyph.
@@ -65,9 +78,11 @@ class ContactChannelChoice extends StatelessWidget {
               for (final channel in offered) ...[
                 Expanded(
                   child: _ChannelTile(
-                    label: kChannelLabels[channel] ?? channel,
+                    label: channelLabel(channel, context.verificationText),
                     channel: channel,
-                    hint: _kChannelHints[channel] ?? '',
+                    hint: _kChannelHints[channel] == null
+                        ? ''
+                        : context.verificationText(_kChannelHints[channel]!),
                     isSelected: picked == channel,
                     onTap: enabled ? () => onPick(channel) : null,
                   ),

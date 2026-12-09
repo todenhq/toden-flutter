@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../config/body_font.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'sandbox_banner.dart';
 import 'step_window.dart';
 import 'verification_progress_bar.dart';
@@ -11,6 +12,7 @@ import '../config/trust_attribution.dart';
 import 'powered_by.dart';
 import 'step_header.dart';
 import 'icons/icons.dart';
+import 'language_picker.dart';
 
 // ─── Bottom sheet container ───────────────────────────────────────────────────
 //
@@ -67,6 +69,10 @@ class VerificationBottomSheet extends StatelessWidget {
 
   /// Called when the user taps the theme-toggle button.
   final VoidCallback? onToggleTheme;
+
+  /// Shows the language picker (widgets/language_picker.dart) beside the
+  /// theme toggle: the config's `languageSelector`.
+  final bool languageSelector;
 
   /// Org logo network URL (resolved from `appearance.logo`, including the
   /// `'default'` server-config case). Rendered in the persistent brand bar.
@@ -145,6 +151,7 @@ class VerificationBottomSheet extends StatelessWidget {
     this.isDark = false,
     this.headerSurface,
     this.onToggleTheme,
+    this.languageSelector = false,
     this.logoUrl,
     this.logoAsset,
     this.companyName,
@@ -262,38 +269,66 @@ class VerificationBottomSheet extends StatelessWidget {
                                   )
                                 : const SizedBox.shrink(),
                           ),
-                          if (onToggleTheme != null) ...[
-                            _ThemeToggleButton(
-                              isDark: isDark,
-                              onToggle: onToggleTheme!,
-                            ),
-                            if (canDismiss)
-                              const SizedBox(width: UiSpacing.xs),
-                          ],
-                          // Hide the close button entirely when the sheet can't be
-                          // dismissed (terminal step or disableClose) — rather than
-                          // showing a greyed, dead button.
-                          if (canDismiss)
-                            _CloseButton(
-                              isDark: isDark,
-                              // Explicit close: force-pop past the step-back
-                              // PopScope (canPop is false on mid-flow steps, so
-                              // maybePop would be swallowed there).
-                              // Mid-flow it asks "Leave verification?" first.
-                              // The pop tells the host, in the didPop
-                              // branch above: telling it here as well made
-                              // every close twice.
-                              onTap: () async {
-                                final ask = confirmLeave;
-                                if (ask != null && !await ask(context)) return;
-                                if (!context.mounted) return;
-                                final nav = Navigator.of(context);
-                                if (nav.canPop()) {
-                                  nav.pop();
-                                } else {
-                                  onClose?.call();
-                                }
-                              },
+                          // The header's controls share one soft capsule, as
+                          // on the other SDKs; nothing when none is shown.
+                          if (languageSelector || onToggleTheme != null || canDismiss)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                // A tint of the text colour: the secondary
+                                // background matches the sheet in dark mode.
+                                color: context.myazaColors.textDark
+                                    .withValues(alpha: 0.07),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: context.myazaColors.border,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (languageSelector) ...[
+                                      const LanguageHeaderButton(),
+                                      if (onToggleTheme != null || canDismiss)
+                                        const SizedBox(width: 2),
+                                    ],
+                                    if (onToggleTheme != null) ...[
+                                      _ThemeToggleButton(
+                                        isDark: isDark,
+                                        onToggle: onToggleTheme!,
+                                      ),
+                                      if (canDismiss)
+                                        const SizedBox(width: 2),
+                                    ],
+                                    // Hide the close button entirely when the sheet can't be
+                                    // dismissed (terminal step or disableClose) — rather than
+                                    // showing a greyed, dead button.
+                                    if (canDismiss)
+                                      _CloseButton(
+                                        isDark: isDark,
+                                        // Explicit close: force-pop past the step-back
+                                        // PopScope (canPop is false on mid-flow steps, so
+                                        // maybePop would be swallowed there).
+                                        // Mid-flow it asks "Leave verification?" first.
+                                        // The pop tells the host, in the didPop
+                                        // branch above: telling it here as well made
+                                        // every close twice.
+                                        onTap: () async {
+                                          final ask = confirmLeave;
+                                          if (ask != null && !await ask(context)) return;
+                                          if (!context.mounted) return;
+                                          final nav = Navigator.of(context);
+                                          if (nav.canPop()) {
+                                            nav.pop();
+                                          } else {
+                                            onClose?.call();
+                                          }
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
                         ],
                       ),
@@ -551,8 +586,10 @@ class _StepIndicator extends StatelessWidget {
     // flow that is.
     return Semantics(
       container: true,
-      label: 'Step $step of $stepCount',
-      value: '$step of $stepCount',
+      label: context.verificationText('general.progress.step',
+          vars: {'step': step, 'count': stepCount}),
+      value: context.verificationText('general.progress.value',
+          vars: {'step': step, 'count': stepCount}),
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: UiSpacing.md),
@@ -682,9 +719,9 @@ class _StepDot extends StatelessWidget {
           // ring is WHITE — the same colour as the number inside the circle —
           // because the badge sits on the circle, not on the page.
           if (isCompleted)
-            Positioned(
+            PositionedDirectional(
               top: -3,
-              right: -2,
+              end: -2,
               child: Container(
                 width: badgeSize,
                 height: badgeSize,
@@ -878,15 +915,15 @@ class _CloseButton extends StatelessWidget {
     return Semantics(
       key: kFlowCloseKey,
       button: true,
-      label: 'Close',
+      label: context.verificationText('common.close'),
       onTap: onTap,
       excludeSemantics: true,
       child: _PressScale(
         onTap: onTap,
         // Borderless ghost icon with a generous, transparent tap target.
         child: SizedBox(
-          width: 40,
-          height: 40,
+          width: 36,
+          height: 32,
           child: Center(
             child: UiIcon(
               UiIcons.x,
@@ -919,8 +956,8 @@ class _ThemeToggleButton extends StatelessWidget {
     return _PressScale(
       onTap: onToggle,
       child: SizedBox(
-        width: 40,
-        height: 40,
+        width: 36,
+        height: 32,
         child: Center(
           child: UiIcon(
             isDark ? UiIcons.sun : UiIcons.moon,

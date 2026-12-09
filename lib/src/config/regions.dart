@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import 'country_names.g.dart';
 import 'id_types.dart' show countryLabel;
 
@@ -18,6 +19,23 @@ const List<String> kRegionOrder = [
   'Other',
 ];
 
+/// The text key for each region's header (the web SDK's keys).
+const Map<String, String> kRegionTextKeys = {
+  'Africa': 'selectDocument.region.africa',
+  'Europe': 'selectDocument.region.europe',
+  'Americas': 'selectDocument.region.americas',
+  'Middle East': 'selectDocument.region.middleEast',
+  'Asia & Pacific': 'selectDocument.region.asiaPacific',
+  'Other': 'selectDocument.region.other',
+};
+
+/// A region's header in the flow's language. [region] is one of
+/// [kRegionOrder], the English name that groups the countries.
+String regionLabel(String region, TextFn t) {
+  final key = kRegionTextKeys[region];
+  return key == null ? region : t(key);
+}
+
 /// One country in the picker: its ISO-2 code + display name.
 class CountryOption {
   final String code;
@@ -32,13 +50,18 @@ class RegionGroup {
   const RegionGroup(this.region, this.countries);
 }
 
-/// Groups [codes] by region (Africa first, "Other" last), names A→Z within.
-List<RegionGroup> groupCountriesByRegion(List<String> codes) {
+/// Groups [codes] by region (Africa first, "Other" last), names A→Z within,
+/// each name in [language] (a flow language code; English by default).
+List<RegionGroup> groupCountriesByRegion(
+  List<String> codes, {
+  String language = 'en',
+}) {
   final buckets = <String, List<CountryOption>>{};
   for (final raw in codes) {
     final code = raw.toUpperCase();
     final region = kRegionByCode[code] ?? 'Other';
-    (buckets[region] ??= []).add(CountryOption(code, countryLabel(code)));
+    (buckets[region] ??= [])
+        .add(CountryOption(code, countryLabel(code, language: language)));
   }
   final groups = <RegionGroup>[];
   for (final region in kRegionOrder) {
@@ -77,6 +100,9 @@ List<RegionGroup> groupCountriesByRegion(List<String> codes) {
   if (hit == null) return (pinned: null, rest: List.of(visible));
   return (
     pinned: hit,
-    rest: [for (final item in visible) if (item != hit) item],
+    rest: [
+      for (final item in visible)
+        if (item != hit) item
+    ],
   );
 }

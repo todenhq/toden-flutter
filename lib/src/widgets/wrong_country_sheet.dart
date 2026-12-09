@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../config/document_capture_check.dart';
 import '../config/id_types.dart' show countryLabel;
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
+import '../i18n/translate.dart' show TextFn, defaultText;
 import 'country_flag.dart';
 import 'icons/icons.dart';
 import 'themed_sheet.dart';
@@ -50,11 +52,20 @@ class WrongCountryFacts {
     required this.canChangeCountry,
   });
 
-  String get pickedName => countryLabel(picked);
-  String? get detectedName => detected == null ? null : countryLabel(detected!);
+  /// The countries' names in [language] (a flow language code).
+  String pickedName([String language = 'en']) =>
+      countryLabel(picked, language: language);
+  String? detectedName([String language = 'en']) =>
+      detected == null ? null : countryLabel(detected!, language: language);
   bool get switchOffered => canSwitch && detected != null;
 
-  String get title => wrongCountryTitle(doc: doc, picked: pickedName, detected: detectedName);
+  /// The title, in the language of [t].
+  String title(String language, [TextFn t = defaultText]) => wrongCountryTitle(
+        doc: doc,
+        picked: pickedName(language),
+        detected: detectedName(language),
+        t: t,
+      );
 }
 
 /// Opens the sheet; null when it is put away without an answer.
@@ -75,8 +86,11 @@ class WrongCountrySheet extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     final detected = facts.detected;
+    final t = context.verificationText;
+    final language = context.flowLanguage;
     void choose(WrongCountryAction action) => Navigator.of(context).pop(action);
-    final otherDocumentLabel = captureOtherDocumentLabel(uploadOnly: facts.uploadOnly);
+    final otherDocumentLabel =
+        captureOtherDocumentLabel(uploadOnly: facts.uploadOnly, t: t);
     // The country the other document must be from rides on its button.
     final pickedMark = UiFlagMark(country: facts.picked, size: 24);
     final otherDocument = UiButton.outline(
@@ -95,7 +109,7 @@ class WrongCountrySheet extends StatelessWidget {
           // The chip intro's opening (2026-12-02): the document's flag in a
           // soft ring, then the title and its line, left-aligned.
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Container(
               width: 64 + 24,
               height: 64 + 24,
@@ -113,7 +127,7 @@ class WrongCountrySheet extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              facts.title,
+              facts.title(language, t),
               style: text.heading2.copyWith(color: colors.textDark),
             ),
           ),
@@ -121,10 +135,11 @@ class WrongCountrySheet extends StatelessWidget {
           Text(
             wrongCountryBody(
               doc: facts.doc,
-              picked: facts.pickedName,
-              detected: facts.detectedName,
+              picked: facts.pickedName(language),
+              detected: facts.detectedName(language),
               canSwitch: facts.switchOffered,
               canChangeCountry: facts.canChangeCountry,
+              t: t,
             ),
             style: text.bodyMedium.copyWith(color: colors.textSecondary),
           ),
@@ -136,7 +151,7 @@ class WrongCountrySheet extends StatelessWidget {
           if (facts.switchOffered) ...[
             UiButton(
               key: const Key('wrong-country-switch'),
-              label: captureSwitchCountryLabel(facts.detectedName!),
+              label: captureSwitchCountryLabel(facts.detectedName(language)!, t: t),
               onPressed: () => choose(WrongCountryAction.switchCountry),
               leadingIcon: UiFlagMark(country: detected, size: 24),
             ),
@@ -154,7 +169,7 @@ class WrongCountrySheet extends StatelessWidget {
             const SizedBox(height: UiSpacing.sm),
             UiButton.ghost(
               key: const Key('wrong-country-choose-country'),
-              label: kCaptureCheckChooseCountry,
+              label: t('uploadDocument.check.chooseCountry'),
               onPressed: () => choose(WrongCountryAction.chooseCountry),
             ),
           ],
@@ -189,7 +204,13 @@ class _Comparison extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _Side(country: picked, caption: kCaptureCheckYouChose, flag: _flag)),
+          Expanded(
+            child: _Side(
+              country: picked,
+              caption: context.verificationText('uploadDocument.check.youChose'),
+              flag: _flag,
+            ),
+          ),
           Container(
             width: _swap,
             height: _swap,
@@ -203,7 +224,13 @@ class _Comparison extends StatelessWidget {
             alignment: Alignment.center,
             child: ExcludeSemantics(child: UiIcon(UiIcons.swapHorizontal, size: 16, color: colors.textSecondary)),
           ),
-          Expanded(child: _Side(country: detected, caption: captureYourDocumentCaption(doc), flag: _flag)),
+          Expanded(
+            child: _Side(
+              country: detected,
+              caption: captureYourDocumentCaption(doc, t: context.verificationText),
+              flag: _flag,
+            ),
+          ),
         ],
       ),
     );
@@ -230,7 +257,7 @@ class _Side extends StatelessWidget {
           Text(caption, textAlign: TextAlign.center, style: text.bodySmall.copyWith(color: colors.textMuted)),
           const SizedBox(height: 2),
           Text(
-            countryLabel(country),
+            context.countryName(country),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -281,7 +308,7 @@ class WrongCountryReminder extends StatelessWidget {
       container: true,
       liveRegion: true,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 4, 12),
         decoration: BoxDecoration(
           color: colors.background,
           borderRadius: BorderRadius.circular(14),
@@ -293,7 +320,7 @@ class WrongCountryReminder extends StatelessWidget {
             const SizedBox(width: UiSpacing.sm + 4),
             Expanded(
               child: Text(
-                facts.title,
+                facts.title(context.flowLanguage, context.verificationText),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: text.label.copyWith(color: colors.textDark, fontWeight: FontWeight.w600),
@@ -301,7 +328,7 @@ class WrongCountryReminder extends StatelessWidget {
             ),
             UiButton.ghost(
               key: const Key('wrong-country-see-options'),
-              label: kCaptureCheckSeeOptions,
+              label: context.verificationText('uploadDocument.check.seeOptions'),
               fullWidth: false,
               onPressed: onSeeOptions,
             ),

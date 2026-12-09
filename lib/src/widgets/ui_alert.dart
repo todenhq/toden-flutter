@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 // ─── Variant ──────────────────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ class UiAlert extends StatelessWidget {
               const SizedBox(width: UiSpacing.sm),
               Semantics(
                 button: true,
-                label: 'Dismiss',
+                label: context.verificationText('general.alert.dismiss'),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onDismiss,

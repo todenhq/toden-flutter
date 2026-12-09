@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../widgets/country_flag.dart';
 import '../widgets/icons/icons.dart';
 
@@ -30,10 +31,11 @@ class BusinessPickedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Business', style: text.label),
+        Text(t('business.details.pickedLabel'), style: text.label),
         const SizedBox(height: UiSpacing.sm),
         Container(
           padding: const EdgeInsets.all(12),
@@ -64,7 +66,7 @@ class BusinessPickedCard extends StatelessWidget {
                   children: [
                     Text(
                       name.trim().isEmpty
-                          ? 'We will confirm the name with the register'
+                          ? t('business.details.pickedNamePending')
                           : name.trim(),
                       style: text.label,
                       maxLines: 1,
@@ -95,11 +97,10 @@ class BusinessPickedCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      UiIcon(UiIcons.pencil,
-                          size: 14, color: colors.textDark),
+                      UiIcon(UiIcons.pencil, size: 14, color: colors.textDark),
                       const SizedBox(width: 6),
                       Text(
-                        'Change',
+                        t('business.details.change'),
                         style: text.bodyMedium.copyWith(
                           fontWeight: FontWeight.w500,
                           color: colors.textDark,

@@ -1,0 +1,320 @@
+{
+  "note": "Shared by web (lib/id-country-suggestions.test.ts), RN (__tests__/idCountrySuggestions.test.ts) and Flutter (id_country_suggestions_test.dart). The countries suggested for the ID on a multi-country flow, in the order shown. A drift in any mirror fails here. `preselect`: the country the ID row opens on (user decisions 2026-12-08: the app's country, else a phone number's, else the workflow's primary country; never the IP or device region alone).",
+  "suggestions": [
+    {
+      "name": "a Nigerian number on a South African connection suggests both, the number first",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "KE"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "NG"
+        ],
+        "geoCountry": "ZA",
+        "localeRegions": [
+          "US"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "NG",
+        "ZA"
+      ]
+    },
+    {
+      "name": "the app's country comes first, then the workflow's primary, then the rest",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "GH"
+        ],
+        "appCountry": "gh",
+        "phoneCountries": [],
+        "geoCountry": "ZA",
+        "localeRegions": [
+          "NG"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "GH",
+        "NG",
+        "ZA"
+      ]
+    },
+    {
+      "name": "signals that agree are suggested once",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "ZA"
+        ],
+        "geoCountry": "ZA",
+        "localeRegions": [
+          "ZA"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "ZA",
+        "NG"
+      ]
+    },
+    {
+      "name": "a country the flow does not offer is never suggested",
+      "input": {
+        "offered": [
+          "NG",
+          "GH"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "US"
+        ],
+        "geoCountry": "ZA",
+        "localeRegions": [
+          "GB",
+          "GH"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "NG",
+        "GH"
+      ]
+    },
+    {
+      "name": "at most three",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "GH",
+          "KE"
+        ],
+        "appCountry": "KE",
+        "phoneCountries": [
+          "NG"
+        ],
+        "geoCountry": "ZA",
+        "localeRegions": [
+          "GH"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "KE",
+        "NG",
+        "ZA"
+      ]
+    },
+    {
+      "name": "with no other signal, the workflow's primary",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "geoCountry": null,
+        "localeRegions": [],
+        "primaryCountry": "ZA"
+      },
+      "expect": [
+        "ZA"
+      ]
+    },
+    {
+      "name": "the workflow's primary comes before the IP country",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "geoCountry": "ZA",
+        "localeRegions": [],
+        "primaryCountry": "NG"
+      },
+      "expect": [
+        "NG",
+        "ZA"
+      ]
+    },
+    {
+      "name": "nothing to go on suggests nothing",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "geoCountry": "XX1",
+        "localeRegions": [
+          null
+        ],
+        "primaryCountry": null
+      },
+      "expect": []
+    }
+  ],
+  "phones": [
+    {
+      "phone": "+2348031234567",
+      "expect": "NG"
+    },
+    {
+      "phone": "+27821234567",
+      "expect": "ZA"
+    },
+    {
+      "phone": "+254712345678",
+      "expect": "KE"
+    },
+    {
+      "phone": "08031234567",
+      "expect": null
+    },
+    {
+      "phone": "",
+      "expect": null
+    },
+    {
+      "phone": null,
+      "expect": null
+    }
+  ],
+  "preselect": [
+    {
+      "name": "a Nigerian number preselects Nigeria on a South African connection",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "KE"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "NG"
+        ],
+        "primaryCountry": null
+      },
+      "expect": "NG"
+    },
+    {
+      "name": "the app's country wins over the phone's",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "GH"
+        ],
+        "appCountry": "gh",
+        "phoneCountries": [
+          "NG"
+        ],
+        "primaryCountry": null
+      },
+      "expect": "GH"
+    },
+    {
+      "name": "the IP alone preselects nothing when the workflow names no primary",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "primaryCountry": null
+      },
+      "expect": null
+    },
+    {
+      "name": "a phone from a country the flow does not offer preselects nothing",
+      "input": {
+        "offered": [
+          "NG",
+          "GH"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "US",
+          null
+        ],
+        "primaryCountry": null
+      },
+      "expect": null
+    },
+    {
+      "name": "the second phone counts when the first names nothing offered",
+      "input": {
+        "offered": [
+          "NG",
+          "GH"
+        ],
+        "appCountry": "FR",
+        "phoneCountries": [
+          null,
+          "GH"
+        ],
+        "primaryCountry": null
+      },
+      "expect": "GH"
+    },
+    {
+      "name": "the workflow's primary fills the row when nothing about the person does",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "GH"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "primaryCountry": "NG"
+      },
+      "expect": "NG"
+    },
+    {
+      "name": "the person's phone wins over the workflow's primary",
+      "input": {
+        "offered": [
+          "NG",
+          "ZA",
+          "GH"
+        ],
+        "appCountry": null,
+        "phoneCountries": [
+          "ZA"
+        ],
+        "primaryCountry": "NG"
+      },
+      "expect": "ZA"
+    },
+    {
+      "name": "a primary the flow no longer offers preselects nothing",
+      "input": {
+        "offered": [
+          "ZA",
+          "GH"
+        ],
+        "appCountry": null,
+        "phoneCountries": [],
+        "primaryCountry": "NG"
+      },
+      "expect": null
+    }
+  ]
+}

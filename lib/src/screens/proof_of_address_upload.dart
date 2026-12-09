@@ -15,7 +15,7 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
     final shot = await openPhotoCamera(
       context,
       title: context.verificationText('proofOfAddress.title'),
-      instruction: PhotoCopy.fitDocument,
+      instruction: context.verificationText(PhotoCopyKeys.fitDocument),
       allowUpload: _cfg.capture != PoaCapture.camera,
     );
     if (!mounted) return;
@@ -25,7 +25,8 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
       case PhotoCameraExit.upload:
         await _pickFile();
       case PhotoCameraExit.photo:
-        await _pickFrom(() => readPoaImage(shot.photo!));
+        await _pickFrom(
+            () => readPoaImage(shot.photo!), UploadCapture.camera);
     }
   }
 
@@ -40,24 +41,31 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
       title: context.verificationText('proofOfAddress.action.file'),
     );
     if (source == null || !mounted) return;
-    await _pickFrom(() => source == MediaSource.files
-        ? pickPoaFile()
-        : pickPoaImage(ImageSource.gallery));
+    await _pickFrom(
+        () => source == MediaSource.files
+            ? pickPoaFile()
+            : pickPoaImage(ImageSource.gallery),
+        UploadCapture.upload);
   }
 
-  Future<void> _pickFrom(Future<PoaPick?> Function() pick) async {
+  /// [capture]: the SDK's camera took it, or the person picked the file.
+  Future<void> _pickFrom(
+      Future<PoaPick?> Function() pick, UploadCapture capture) async {
     _rebuild(() => _error = null);
     try {
       final picked = await pick();
       if (picked == null || !mounted) return; // cancelled
-      await _upload(picked.bytes, picked.mime, picked.name);
+      await _upload(picked.bytes, picked.mime, picked.name, capture);
     } on PoaPickException catch (e) {
-      _failUpload(e.message);
+      if (!mounted) return;
+      _failUpload(context.verificationText(e.textKey));
     }
   }
 
-  Future<void> _upload(Uint8List bytes, String mime, String name) async {
-    final sizeError = uploadSizeError(mime, bytes.length);
+  Future<void> _upload(
+      Uint8List bytes, String mime, String name, UploadCapture capture) async {
+    final sizeError =
+        uploadSizeError(mime, bytes.length, t: context.verificationText);
     if (sizeError != null) {
       _failUpload(sizeError);
       return;
@@ -72,17 +80,19 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
     });
     try {
       final api = ref.read(kYCNotifierProvider.notifier).api;
-      final mediaId = await api.upload(bytes, mime, MediaType.proofOfAddress);
+      final mediaId = await api.upload(bytes, mime, MediaType.proofOfAddress,
+          capture: capture);
       if (!mounted) return;
       ref
           .read(kYCNotifierProvider.notifier)
           .setProofOfAddress(mediaId, _type.key);
       _rebuild(() => _uploading = false);
     } on VerificationApiException catch (e) {
-      _failUpload(e.message ?? 'Upload failed. Please try again.');
+      _failUpload(e.message ??
+          context.verificationText('uploadDocument.error.uploadRetry'));
       widget.onError?.call(e);
     } catch (e) {
-      _failUpload('Upload failed. Please try again.');
+      _failUpload(context.verificationText('uploadDocument.error.uploadRetry'));
     }
   }
 

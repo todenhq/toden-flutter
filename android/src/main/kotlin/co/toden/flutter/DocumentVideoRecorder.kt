@@ -32,7 +32,9 @@ class DocumentVideoRecorder(private val context: Context) {
   private var wantsAudio = false
   private var firstFrameNs = 0L
   @Volatile private var recording = false
-  private var videoPath: String? = null
+  /** The clip being recorded. Read on the analysis and encoder threads: each
+   *  frame carries the path it was taken for, and is encoded only into it. */
+  @Volatile private var videoPath: String? = null
   private var lastFrameAtMs = 0L
 
   /// Frames actually handed to the encoder for THIS clip — the number that
@@ -79,7 +81,12 @@ class DocumentVideoRecorder(private val context: Context) {
     // counting frames would then drift the picture away from the sound.
     val frameNs = System.nanoTime()
 
+    // The clip this frame belongs to, and its encoder thread, read together
+    // before the slow conversion below. Reading the thread after it could
+    // hand this frame to the NEXT clip's thread: a side change stops one clip
+    // and starts the next while a frame is being converted.
     val path = videoPath ?: return
+    val handler = encoderHandler ?: return
     val w = proxy.width
     val h = proxy.height
     val i420 = try {
@@ -90,7 +97,16 @@ class DocumentVideoRecorder(private val context: Context) {
     }
 
     framesOffered++
-    encoderHandler?.post {
+    handler.post {
+      // A frame of a clip that has since stopped is never encoded. Checking
+      // `recording` alone was not enough: by the time a late frame of the
+      // front's clip ran, the back's clip had started, so `recording` was true
+      // again, and with no encoder yet the late frame opened one on the
+      // FRONT's path. MediaMuxer truncates its file when it is constructed, so
+      // the front's finished clip was emptied, the back's frames were written
+      // over it, and the back's own file was never made: the front uploaded
+      // the back's footage, or nothing, and the back had no recording.
+      if (!recording || path != videoPath) return@post
       var enc = encoder
       if (enc == null) {
         // A frame already in flight when stop() ran must NEVER create a new
@@ -99,9 +115,8 @@ class DocumentVideoRecorder(private val context: Context) {
         // finalised and zeroes it — after stop() measured it as good, which is
         // why the logs showed a healthy 1.9 MB clip and the upload found 0
         // bytes. offer() checks `recording` before posting, but the check and
-        // the post are not atomic; this is the same check on the far side of
-        // the queue, where it is authoritative.
-        if (!recording) return@post
+        // the post are not atomic; the check at the top of this block is the
+        // same one on the far side of the queue, where it is authoritative.
         val audio = if (wantsAudio) Mp4AudioTrack.createOrNull(context) else null
         try {
           enc = Mp4FrameEncoder(w, h, path, rotationDegrees, audio?.format)

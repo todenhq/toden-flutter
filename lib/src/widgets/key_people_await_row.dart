@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../config/theme.dart';
+import '../i18n/translate.dart';
 
 // One person on the KYB success screen's list: who they are, where their check
 // stands, and — while it is still open — the link that gets them there.
@@ -47,22 +48,26 @@ class AwaitRow {
 
 /// The role as a person reads it. An unrecognised one still says something
 /// rather than rendering a raw key.
-String roleLabel(String role) => switch (role) {
-      'beneficial_owner' => 'Beneficial owner (UBO)',
-      'director' => 'Director',
-      'signatory' => 'Signatory',
-      'shareholder' => 'Shareholder',
-      'authorized_representative' => 'Authorised representative',
-      _ => 'Key person',
-    };
+String roleLabel(String role, [TextFn t = defaultText]) => t(switch (role) {
+      'beneficial_owner' => 'keyPeople.role.beneficialOwner',
+      'director' => 'keyPeople.role.director',
+      'signatory' => 'keyPeople.role.signatory',
+      'shareholder' => 'keyPeople.role.shareholder',
+      'authorized_representative' => 'keyPeople.role.authorizedRepresentative',
+      _ => 'keyPeople.await.roleFallback',
+    });
 
-String pillLabel(String status, bool isCorporate) => switch (status) {
-      'verified' => 'VERIFIED',
-      'submitted' => 'SUBMITTED',
-      'failed' => 'CHECK FAILED',
-      'not_needed' => 'NOT NEEDED',
-      _ => isCorporate ? 'KYB PENDING' : 'KYC PENDING',
-    };
+/// The status pill's words, in capitals.
+String pillLabel(String status, bool isCorporate, [TextFn t = defaultText]) =>
+    t(switch (status) {
+      'verified' => 'keyPeople.await.status.verified',
+      'submitted' => 'keyPeople.await.status.submitted',
+      'failed' => 'keyPeople.await.status.failed',
+      'not_needed' => 'keyPeople.await.status.notNeeded',
+      _ => isCorporate
+          ? 'keyPeople.await.status.kybPending'
+          : 'keyPeople.await.status.kycPending',
+    }).toUpperCase();
 
 Color pillBg(String status, UiColorScheme colors) => switch (status) {
       'verified' || 'submitted' => colors.successBg,

@@ -191,4 +191,56 @@ void main() {
       expect(File('${cache.path}/toden_voices/v1/lyra/en/x.y.mp3').existsSync(), isFalse);
     });
   });
+
+  // kyc-core docs/VOICE_GUIDANCE.md, "Other languages" (2026-12-07).
+  group('a voice in another language', () {
+    final manifest = VoiceManifest.fromJson(const {
+      'version': 'v',
+      'voices': {
+        'elise': {'languages': ['en'], 'gender': 'female', 'country': 'US'},
+        'lucie': {'languages': ['fr'], 'gender': 'female', 'country': 'FR'},
+        'bakumba': {'languages': ['fr'], 'gender': 'male', 'country': 'SN'},
+        'keli': {'languages': ['fr'], 'gender': 'female', 'country': 'CI'},
+        'vitoria': {'languages': ['pt-BR'], 'gender': 'female', 'country': 'BR'},
+      },
+      'neighbours': {
+        'TG': ['CI', 'SN'],
+      },
+      'fallbackCountry': 'US',
+      'fallbackCountries': {'fr': 'FR', 'pt-BR': 'BR'},
+      'phrases': {
+        'en': {'a': 'A'},
+        'fr': {'a': 'A'},
+        'pt-BR': {'a': 'A'},
+      },
+    });
+    VoiceApplicant person(String country, {String choice = 'any'}) =>
+        VoiceApplicant(choice: choice, country: country, seed: 'p');
+
+    test('keys a language by the region where the manifest has it, else its primary subtag', () {
+      expect(clipLanguageOf(manifest, 'pt-BR'), 'pt-BR');
+      expect(clipLanguageOf(manifest, 'pt_br'), 'pt-BR');
+      expect(clipLanguageOf(manifest, 'fr-CA'), 'fr');
+      expect(clipLanguageOf(manifest, 'en-US'), 'en');
+      expect(clipLanguageOf(manifest, 'pt'), isNull);
+    });
+
+    test('reads each language\'s own fallback country', () {
+      expect(manifest.fallbackCountries, {'fr': 'FR', 'pt-BR': 'BR'});
+      expect(manifest.phraseKeysByText('vitoria', 'pt_BR'), {'a': 'a'});
+    });
+
+    test('gives a Senegalese ID a Senegalese voice in French, and a Togolese one a neighbour that speaks French', () {
+      expect(pickVoice(manifest, language: 'fr', applicant: person('SN')), 'bakumba');
+      expect(pickVoice(manifest, language: 'fr', applicant: person('TG', choice: 'female')), 'keli');
+      expect(pickVoice(manifest, language: 'fr', applicant: person('TG', choice: 'male')), 'bakumba');
+    });
+
+    test("falls back to the language's own country, never to an American voice that cannot speak it", () {
+      expect(pickVoice(manifest, language: 'fr', applicant: person('BE')), 'lucie');
+      expect(pickVoice(manifest, language: 'fr', applicant: person('NG')), 'lucie');
+      expect(pickVoice(manifest, language: 'en', applicant: person('BE')), 'elise');
+      expect(pickVoice(manifest, language: 'pt-BR', applicant: person('PT')), 'vitoria');
+    });
+  });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../i18n/text_scope.dart';
 
 import '../config/theme.dart';
 import '../providers/verification_provider.dart';
@@ -17,8 +18,8 @@ import '../widgets/dashed_border.dart';
 // travelled, which is what actually happened.
 
 const _outcomes = [
-  (key: 'verified', label: 'Verified'),
-  (key: 'not_found', label: 'Not found'),
+  (key: 'verified', label: 'business.sandbox.verified'),
+  (key: 'not_found', label: 'business.sandbox.notFound'),
 ];
 
 class BusinessSandboxToggle extends ConsumerWidget {
@@ -40,7 +41,8 @@ class BusinessSandboxToggle extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Test result', style: text.label),
+            Text(context.verificationText('business.sandbox.label'),
+                style: text.label),
             const SizedBox(height: UiSpacing.sm),
             Container(
               decoration: BoxDecoration(
@@ -58,10 +60,10 @@ class BusinessSandboxToggle extends ConsumerWidget {
                   final half = constraints.maxWidth / 2;
                   return Stack(
                     children: [
-                      AnimatedPositioned(
+                      AnimatedPositionedDirectional(
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOut,
-                        left: outcome == 'verified' ? 0 : half,
+                        start: outcome == 'verified' ? 0 : half,
                         top: 0,
                         bottom: 0,
                         width: half,
@@ -87,7 +89,7 @@ class BusinessSandboxToggle extends ConsumerWidget {
                                     // Above the indicator, or the label slides
                                     // out from under it.
                                     child: Text(
-                                      o.label,
+                                      context.verificationText(o.label),
                                       style: text.bodyMedium.copyWith(
                                         color: outcome == o.key
                                             ? colors.background
@@ -107,7 +109,7 @@ class BusinessSandboxToggle extends ConsumerWidget {
             ),
             const SizedBox(height: UiSpacing.sm),
             Text(
-              'Returned instead of calling the register.',
+              context.verificationText('business.sandbox.hint'),
               style: text.bodySmall.copyWith(color: colors.textSecondary),
             ),
           ],

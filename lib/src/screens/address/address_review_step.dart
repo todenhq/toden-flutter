@@ -55,7 +55,10 @@ class _AddressReviewStepState extends ConsumerState<AddressReviewStep>
   Future<void> _loadStreetViewThumb() async {
     final frame = flow.address?.streetView;
     if (frame == null) return;
-    final bytes = await ref.read(kYCNotifierProvider.notifier).api.addressStreetViewPreview(
+    final bytes = await ref
+        .read(kYCNotifierProvider.notifier)
+        .api
+        .addressStreetViewPreview(
           panoId: frame.panoId,
           heading: frame.heading,
           pitch: frame.pitch,
@@ -85,62 +88,62 @@ class _AddressReviewStepState extends ConsumerState<AddressReviewStep>
     // A plain column: the sheet's own scroll view carries this step, as it
     // does on RN, and a second scrollable inside it fought the first.
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AddressReviewCard(
-            address: flow.address,
-            pin: pin,
-            isBusiness: flow.isBusiness,
-            photoPreviewPath: flow.state.addressPhotoPreview,
-            onEdit: _edit,
-            vendorsStubbed: flow.vendorsStubbed,
-            labelling: flow.labelling,
-            streetViewThumb: _streetViewThumb,
-            mapsFrameUrl: ref.watch(
-              kYCNotifierProvider.select((s) => s.serverConfig.mapsFrameUrl),
-            ),
-            staticMapUrl: pin == null
-                ? null
-                : ref
-                    .read(kYCNotifierProvider.notifier)
-                    .api
-                    .staticMapUrl(lat: pin.lat, lng: pin.lng),
-            imageHeaders:
-                ref.read(kYCNotifierProvider.notifier).api.imageHeaders,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AddressReviewCard(
+          address: flow.address,
+          pin: pin,
+          isBusiness: flow.isBusiness,
+          photoPreviewPath: flow.state.addressPhotoPreview,
+          onEdit: _edit,
+          vendorsStubbed: flow.vendorsStubbed,
+          labelling: flow.labelling,
+          streetViewThumb: _streetViewThumb,
+          mapsFrameUrl: ref.watch(
+            kYCNotifierProvider.select((s) => s.serverConfig.mapsFrameUrl),
           ),
-          buildError(context),
-          if (missing.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: UiSpacing.sm),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: UiSpacing.xs,
-                children: [
-                  Text(missingFieldsNudge(missing),
-                      style: text.bodySmall.copyWith(color: UiColors.error)),
-                  GestureDetector(
-                    onTap: _edit,
-                    child: Text('Edit details',
-                        style: text.bodySmall.copyWith(
-                          color: context.myazaColors.primary,
-                          fontWeight: FontWeight.w600,
-                        )),
-                  ),
-                ],
-              ),
+          staticMapUrl: pin == null
+              ? null
+              : ref
+                  .read(kYCNotifierProvider.notifier)
+                  .api
+                  .staticMapUrl(lat: pin.lat, lng: pin.lng),
+          imageHeaders: ref.read(kYCNotifierProvider.notifier).api.imageHeaders,
+        ),
+        buildError(context),
+        if (missing.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: UiSpacing.sm),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: UiSpacing.xs,
+              children: [
+                Text(missingFieldsNudge(missing, t: context.verificationText),
+                    style: text.bodySmall.copyWith(color: UiColors.error)),
+                GestureDetector(
+                  onTap: _edit,
+                  child:
+                      Text(context.verificationText('address.pin.editDetails'),
+                          style: text.bodySmall.copyWith(
+                            color: context.myazaColors.primary,
+                            fontWeight: FontWeight.w600,
+                          )),
+                ),
+              ],
             ),
-          const SizedBox(height: UiSpacing.lg),
-          const AddressSandboxTabs(),
-          const SizedBox(height: UiSpacing.md),
-          UiButton(
-            label: context.verificationText('address.review.confirm'),
-            isLoading: flow.confirming,
-            onPressed: pin == null || flow.confirming || missing.isNotEmpty
-                ? null
-                : _confirm,
           ),
-          buildSkip(context),
-        ],
+        const SizedBox(height: UiSpacing.lg),
+        const AddressSandboxTabs(),
+        const SizedBox(height: UiSpacing.md),
+        UiButton(
+          label: context.verificationText('address.review.confirm'),
+          isLoading: flow.confirming,
+          onPressed: pin == null || flow.confirming || missing.isNotEmpty
+              ? null
+              : _confirm,
+        ),
+        buildSkip(context),
+      ],
     ).animate().fadeIn(duration: 250.ms);
   }
 }

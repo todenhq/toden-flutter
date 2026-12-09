@@ -161,7 +161,11 @@ class _OtpInputState extends State<OtpInput> {
     // the row centres (the same cap in all three SDKs).
     final maxRowWidth =
         widget.length * kOtpBoxMaxWidth + (widget.length - 1) * UiSpacing.xs;
-    return Stack(
+    // A code is typed left to right in every language: the boxes keep that
+    // order in a right-to-left flow.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Stack(
       children: [
         Center(
           child: ConstrainedBox(
@@ -226,6 +230,7 @@ class _OtpInputState extends State<OtpInput> {
           ),
         ),
       ],
+    ),
     );
   }
 }

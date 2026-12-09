@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/signature.dart';
+import '../i18n/text_scope.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/signature_pad.dart';
 import '../widgets/signature_pad_parts.dart';
@@ -43,22 +44,26 @@ class _SupportingDocumentSignatureState
   @override
   Widget build(BuildContext context) {
     final ready = _drawing?.hasSignature ?? false;
+    final t = context.verificationText;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         SignaturePad(
-          label: 'Sign here: ${widget.label}',
-          hint: 'Sign here with your index finger',
-          clearLabel: 'Clear',
+          label: t('supportingDocuments.signature.padLabel',
+              vars: {'document': widget.label}),
+          hint: t('supportingDocuments.signature.hint'),
+          clearLabel: t('supportingDocuments.signature.clear'),
           enabled: !widget.saving,
           initial: widget.initial,
           onChanged: (drawing) => setState(() => _drawing = drawing),
         ),
         const SizedBox(height: 8),
         UiButton(
-          label: widget.saving ? 'Saving…' : 'Use this signature',
+          label: widget.saving
+              ? t('supportingDocuments.signature.saving')
+              : t('supportingDocuments.signature.save'),
           isLoading: widget.saving,
           onPressed:
               ready && !widget.saving ? () => widget.onSave(_drawing!) : null,
@@ -66,7 +71,7 @@ class _SupportingDocumentSignatureState
         if (widget.onUploadInstead != null) ...[
           const SizedBox(height: 8),
           SignatureTextAction(
-            label: 'Upload a photo of your signature instead',
+            label: t('supportingDocuments.signature.uploadInstead'),
             fullWidth: true,
             onPressed: widget.saving ? null : widget.onUploadInstead,
           ),

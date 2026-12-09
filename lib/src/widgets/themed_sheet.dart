@@ -66,10 +66,18 @@ double myazaSheetRadius(BuildContext context) {
 /// drag surface: it is the one part of the panel that never scrolls, so a
 /// downward swipe on it reaches the sheet instead of the list.
 class _UiSheetHeader extends StatelessWidget {
-  const _UiSheetHeader({this.title, this.description, this.classic = false});
+  const _UiSheetHeader({
+    this.title,
+    this.description,
+    this.classic = false,
+    this.closeLabel,
+  });
 
   final String? title;
   final String? description;
+
+  /// The close button's accessible name, when not the plain "Close".
+  final String? closeLabel;
 
   /// The header as it was before the 2026-12-02 redesign: the select and the
   /// country picker keep their own style (user).
@@ -108,10 +116,10 @@ class _UiSheetHeader extends StatelessWidget {
           children: [
             handle,
             Align(
-              alignment: Alignment.topRight,
+              alignment: AlignmentDirectional.topEnd,
               child: Padding(
                 padding: EdgeInsets.only(top: (inset - 12).clamp(2.0, 12.0)),
-                child: const UiSheetCloseButton(),
+                child: UiSheetCloseButton(label: closeLabel),
               ),
             ),
           ],
@@ -128,7 +136,7 @@ class _UiSheetHeader extends StatelessWidget {
         children: [
           Center(child: handle),
           Padding(
-            padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 6, 6, UiSpacing.md),
+            padding: const EdgeInsetsDirectional.fromSTEB(UiSpacing.lg, 6, 6, UiSpacing.md),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -154,7 +162,7 @@ class _UiSheetHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                const UiSheetCloseButton(),
+                UiSheetCloseButton(label: closeLabel),
               ],
             ),
           ),
@@ -170,7 +178,7 @@ class _UiSheetHeader extends StatelessWidget {
       children: [
         Center(child: handle),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 6, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 6, 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -196,7 +204,7 @@ class _UiSheetHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const UiSheetCloseButton(),
+              UiSheetCloseButton(label: closeLabel),
             ],
           ),
         ),
@@ -208,14 +216,17 @@ class _UiSheetHeader extends StatelessWidget {
 /// The sheet's close: a 32px round muted button with the X, inside a 44pt
 /// touch target. The select sheet's, on every sheet.
 class UiSheetCloseButton extends StatelessWidget {
-  const UiSheetCloseButton({super.key});
+  const UiSheetCloseButton({super.key, this.label});
+
+  /// The accessible name; "Close" when null.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     return IconButton(
       onPressed: () => Navigator.of(context).maybePop(),
-      tooltip: 'Close',
+      tooltip: label ?? context.verificationText('common.close'),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       icon: Container(
@@ -246,6 +257,10 @@ Future<T?> showUiSheet<T>(
   /// Keep the header as it was before the 2026-12-02 redesign: the select
   /// and the country picker keep their own style (user).
   bool classicHeader = false,
+
+  /// What a screen reader calls the header's close button, when it should
+  /// say more than "Close" (the language picker's "Close language picker").
+  String? closeLabel,
 }) {
   final theme = Theme.of(context);
   final colors = context.myazaColors;
@@ -313,6 +328,7 @@ Future<T?> showUiSheet<T>(
                           title: title,
                           description: description,
                           classic: classicHeader,
+                          closeLabel: closeLabel,
                         ),
                         Flexible(child: Builder(builder: builder)),
                       ],
@@ -353,7 +369,7 @@ Future<DateTime?> showUiDatePicker(
   return showUiSheet<DateTime>(
     context,
     isScrollControlled: true,
-    title: title ?? 'Pick a date',
+    title: title ?? context.verificationText('general.datePicker.title'),
     builder: (sheetContext) => Theme(
       data: Theme.of(sheetContext).copyWith(
         colorScheme: base.copyWith(

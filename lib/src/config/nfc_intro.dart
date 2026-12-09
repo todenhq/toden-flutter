@@ -4,6 +4,8 @@
 // they are ready. The same wording lives in the web SDK (lib/nfc-intro.ts) and
 // React Native (lib/nfcIntro.ts); keep the three in step.
 
+import '../i18n/translate.dart';
+
 enum NfcIntroPlatform { ios, android, other }
 
 /// Passports keep the chip in a cover; cards keep it inside the card.
@@ -45,57 +47,56 @@ class NfcIntroCopy {
 }
 
 /// Where the phone's reader is: the top edge on an iPhone, mid-back on Android.
-String _restCaption(NfcIntroPlatform platform) => switch (platform) {
-      NfcIntroPlatform.ios => 'Rest the top of your iPhone on it.',
-      NfcIntroPlatform.android =>
-        'Rest the middle of the back of your phone on it.',
-      NfcIntroPlatform.other => 'Rest the back of your phone on it.',
-    };
+String _restCaption(NfcIntroPlatform platform, TextFn t) =>
+    t(switch (platform) {
+      NfcIntroPlatform.ios => 'nfc.intro.restIphone',
+      NfcIntroPlatform.android => 'nfc.intro.restAndroid',
+      NfcIntroPlatform.other => 'nfc.intro.restPhone',
+    });
 
 /// The intro for this document and phone. The photo page leads either way:
 /// done, with a check, when document capture already read the code that
 /// unlocks the chip (the usual case), or still to do when it did not
-/// ([needsCode]), so the camera opening next is no surprise.
+/// ([needsCode]), so the camera opening next is no surprise. In the flow's
+/// language ([t]; English by default). The passport and card wordings are
+/// whole sentences each, so a language can word them its own way.
 NfcIntroCopy nfcIntroCopy({
   required bool passport,
   required NfcIntroPlatform platform,
   required bool needsCode,
+  TextFn t = defaultText,
 }) {
-  final doc = passport ? 'passport' : 'card';
   return NfcIntroCopy(
-    title: 'Your $doc has a chip',
-    description:
-        'Your phone can read it to confirm your $doc is genuine. Here is how.',
+    title: t(passport ? 'nfc.intro.title.passport' : 'nfc.intro.title.card'),
+    description: t(passport
+        ? 'nfc.intro.description.passport'
+        : 'nfc.intro.description.card'),
     rows: [
       if (needsCode)
-        const NfcIntroRow(NfcIntroIcon.camera, 'Scan the photo page',
-            'Its printed code unlocks the chip.')
+        NfcIntroRow(NfcIntroIcon.camera, t('nfc.intro.scanPhotoPage'),
+            t('nfc.intro.codeUnlocksChip'))
       else
-        const NfcIntroRow(NfcIntroIcon.camera, 'Photo page scanned',
-            'Its printed code unlocks the chip.',
+        NfcIntroRow(NfcIntroIcon.camera, t('nfc.intro.photoPageScanned'),
+            t('nfc.intro.codeUnlocksChip'),
             done: true),
       if (passport)
-        const NfcIntroRow(NfcIntroIcon.passport, 'Close your passport',
-            'Lay it on a flat surface.')
+        NfcIntroRow(NfcIntroIcon.passport, t('nfc.intro.closePassport'),
+            t('nfc.intro.layFlat'))
       else
-        const NfcIntroRow(NfcIntroIcon.card, 'Lay your card flat',
-            'On a table or another flat surface.'),
+        NfcIntroRow(NfcIntroIcon.card, t('nfc.intro.layCardFlat'),
+            t('nfc.intro.flatSurface')),
       NfcIntroRow(
         NfcIntroIcon.phone,
-        passport
-            ? 'Place your phone on the front cover'
-            : 'Place your phone on the card',
-        _restCaption(platform),
+        t(passport ? 'nfc.intro.placeOnCover' : 'nfc.intro.placeOnCard'),
+        _restCaption(platform, t),
       ),
       NfcIntroRow(
         NfcIntroIcon.hold,
-        'Hold still for a few seconds',
-        passport
-            ? 'If nothing happens, try the back cover.'
-            : 'Keep both still until the read finishes.',
+        t('nfc.intro.holdStill'),
+        t(passport ? 'nfc.intro.tryBackCover' : 'nfc.intro.keepStill'),
       ),
     ],
-    beforeLead: 'Before you start',
-    beforeTap: 'Take off a thick phone case',
+    beforeLead: t('nfc.intro.beforeLead'),
+    beforeTap: t('nfc.intro.beforeTap'),
   );
 }

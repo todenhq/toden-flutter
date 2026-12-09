@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,12 +6,16 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:video_compress/video_compress.dart';
 
 import '../config/capture_config.dart';
+import 'video_upload_plan.dart';
+
+export 'video_upload_plan.dart' show PreparedVideo;
 
 /// Post-capture compression for videos and still images.
 ///
 /// Compression strategy (see [CaptureConfig] for the knobs):
-///   * **Video** — aggressive. Re-encoded with [CaptureConfig.videoQuality]
-///     ([VideoQuality.LowQuality]); a ~13 MB clip drops to well under 2 MB.
+///   * **Video** — sent as it is when already under
+///     [CaptureConfig.videoTargetBytes], else re-encoded with
+///     [CaptureConfig.videoPresets] in turn (video_upload_plan.dart).
 ///   * **Selfie still** — moderate. JPEG quality 80 within 1080×1080.
 ///   * **Document still** — conservative (OCR-critical). JPEG quality 90, never
 ///     scaled below 1080 px, so small text (ID numbers, dates) stays readable.
@@ -32,58 +37,109 @@ void _logSize(String label, int beforeBytes, int afterBytes) {
 
 // ─── Video ──────────────────────────────────────────────────────────────────
 
-/// Compresses the recorded video file at [inputPath] for upload and returns the
-/// compressed bytes. Falls back to the original file's bytes when compression
-/// is unavailable or returns null. [label] is used only for debug logging.
 /// The largest file Core's upload takes (kyc-core routes/sdk/upload.ts): a
 /// larger one is refused outright, so retrying it cannot help.
 const int kMaxUploadBytes = 25 * 1024 * 1024;
 
-/// A video made ready to upload: its bytes, and whether they were shrunk
-/// (false: the encoder failed or gave nothing smaller, and these are the
-/// original's).
-typedef PreparedVideo = ({Uint8List bytes, bool shrunk});
+/// An encoder result smaller than this is no recording to Core (its
+/// MIN_RECORDING_BYTES).
+const int kMinVideoBytes = 10000;
 
-/// [compressVideoToBytes], saying whether the result was actually shrunk. On
-/// iPhone (2026-11-18) head-directions videos never arrived: if the encoder
-/// fell back, a full-size original over [kMaxUploadBytes] was refused, and the
-/// claim could not say which step failed.
-Future<PreparedVideo> prepareVideo(String inputPath, {String label = 'video'}) async {
-  final original = await File(inputPath).length();
-  final bytes = await compressVideoToBytes(inputPath, label: label);
-  return (bytes: bytes, shrunk: bytes.isNotEmpty && bytes.length < original);
+/// The bytes to upload for the recording at [inputPath]: the clip as it is
+/// when already small, else the first encode under the target, else the
+/// smallest file that fits [kMaxUploadBytes] (video_upload_plan.dart). Empty
+/// bytes when the recording is empty; null when nothing that fits could be
+/// made. [label] is used only for debug logging.
+///
+/// It used to fall back to the original on any encoder failure whatever its
+/// size, and the original of an iPhone clip is over Core's limit; and a clip
+/// whose file was still being written could be read as empty.
+Future<PreparedVideo?> prepareVideo(String inputPath, {String label = 'video'}) async {
+  final prepared = await prepareVideoForUpload<VideoQuality>(
+    inputPath,
+    ops: const _PluginVideoOps(),
+    limits: const VideoShrinkLimits(
+      targetBytes: CaptureConfig.videoTargetBytes,
+      maxBytes: kMaxUploadBytes,
+      minBytes: kMinVideoBytes,
+      presets: CaptureConfig.videoPresets,
+      budget: CaptureConfig.videoShrinkBudget,
+    ),
+  );
+  if (kDebugMode) {
+    final original = await _lengthOrZero(inputPath);
+    if (prepared == null) {
+      debugPrint('[Verification] $label: nothing under the upload limit (${original ~/ 1024} KB)');
+    } else {
+      _logSize(label, original, prepared.bytes.length);
+    }
+  }
+  return prepared;
 }
 
-Future<Uint8List> compressVideoToBytes(String inputPath, {String label = 'video'}) async {
-  final originalBytes = await File(inputPath).readAsBytes();
-  // An empty source is never worth compressing OR uploading. A clip whose
-  // encoder never wrote a frame leaves a 0-byte MP4, and every fallback below
-  // returns the original bytes — so without this the empty file is faithfully
-  // carried all the way to the server.
-  if (originalBytes.isEmpty) {
-    _logSize('$label (empty — not uploaded)', 0, 0);
-    return originalBytes;
-  }
+/// Every video_compress call in the SDK goes through this: the plugin takes
+/// one encode at a time and throws for a second.
+final SerialQueue _encodeQueue = SerialQueue();
+
+/// How long a timed-out encode is given to stop before the next one starts.
+const Duration _cancelSettle = Duration(seconds: 3);
+
+Future<int> _lengthOrZero(String path) async {
   try {
-    final info = await VideoCompress.compressVideo(
-      inputPath,
-      quality: CaptureConfig.videoQuality,
-      deleteOrigin: false,
-    );
-    final outPath = info?.file?.path ?? info?.path;
-    if (outPath == null) {
-      _logSize('$label (compress returned null — using original)',
-          originalBytes.length, originalBytes.length);
-      return originalBytes;
-    }
-    final compressed = await File(outPath).readAsBytes();
-    if (compressed.isEmpty) return originalBytes;
-    _logSize(label, originalBytes.length, compressed.length);
-    // Guard against the rare case where re-encoding produced a larger file.
-    return compressed.length < originalBytes.length ? compressed : originalBytes;
+    final file = File(path);
+    return await file.exists() ? await file.length() : 0;
   } catch (_) {
-    // Best-effort: a failed compression must not block the upload.
-    return originalBytes;
+    return 0;
+  }
+}
+
+class _PluginVideoOps implements VideoShrinkOps<VideoQuality> {
+  const _PluginVideoOps();
+
+  @override
+  Future<int> lengthOf(String path) => _lengthOrZero(path);
+
+  @override
+  Future<Uint8List> read(String path) => File(path).readAsBytes();
+
+  @override
+  Future<void> pause(Duration duration) => Future<void>.delayed(duration);
+
+  @override
+  Future<Uint8List?> compress(String path, VideoQuality preset, Duration timeout) {
+    return _encodeQueue.run(() async {
+      final work = VideoCompress.compressVideo(
+        path,
+        quality: preset,
+        deleteOrigin: false,
+      );
+      try {
+        final info = await work.timeout(timeout);
+        // A cancelled encode answers with the INPUT's details (iOS).
+        if (info == null || info.isCancel == true) return null;
+        final outPath = info.path;
+        if (outPath == null || outPath == path) return null;
+        final out = File(outPath);
+        if (!await out.exists()) return null;
+        final bytes = await out.readAsBytes();
+        // Read, so the next encode may reuse the name: on Android the plugin
+        // names its output by the second and the input, and a second encode
+        // of one clip in the same second writes over the first.
+        unawaited(out.delete().then((_) {}, onError: (Object _) {}));
+        return bytes;
+      } on TimeoutException {
+        await VideoCompress.cancelCompression();
+        // The plugin stays busy until the native side answers.
+        await work.then((_) {}, onError: (Object _) {}).timeout(
+              _cancelSettle,
+              onTimeout: () {},
+            );
+        return null;
+      } catch (_) {
+        // A failed encode, or the plugin refusing a second one (StateError).
+        return null;
+      }
+    });
   }
 }
 

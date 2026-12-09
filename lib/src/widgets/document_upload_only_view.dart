@@ -66,7 +66,7 @@ class DocumentUploadOnlyView extends StatelessWidget {
                 if (error != null) ...[
                   UiAlert(
                     variant: UiAlertVariant.error,
-                    title: "Couldn't use that photo",
+                    title: context.verificationText('uploadDocument.upload.errorTitle'),
                     message: error!,
                     onDismiss: onDismissError,
                   ),

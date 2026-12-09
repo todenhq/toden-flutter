@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../config/id_types.dart' show IdTypeConfig;
 import '../config/immersive_layout.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
+import '../i18n/translate.dart' show TextFn, defaultText;
 import 'country_flag.dart';
 import 'immersive_glass.dart';
 
@@ -23,12 +25,16 @@ import 'immersive_glass.dart';
 /// ID type rather than trimmed from the string, so it holds for every country's
 /// passport whatever its catalogue label says.
 /// Without an ID type, [fallback] (the step's own label) is used as it is.
-String shortDocumentLabel(IdTypeConfig? idType, [String fallback = '']) =>
+String shortDocumentLabel(
+  IdTypeConfig? idType, [
+  String fallback = '',
+  TextFn t = defaultText,
+]) =>
     idType == null
         ? fallback
         : idType.key == 'passport'
-            ? 'Passport'
-            : idType.label;
+            ? t('uploadDocument.pill.passport')
+            : idType.labelIn(t);
 
 /// Flag + document name on the full-screen camera's glass, so the person can
 /// see WHICH document is expected, and for a document with a back, which side
@@ -57,12 +63,17 @@ class DocumentInfoPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final code = country;
     final back = isBack;
-    final sideWord = back == null ? null : (back ? 'Back' : 'Front');
+    final t = context.verificationText;
+    final sideWord = back == null
+        ? null
+        : t(back ? 'uploadDocument.review.back' : 'uploadDocument.review.front');
     return Semantics(
       header: true,
       label: back == null
           ? label
-          : '$label, ${back ? 'back of the document' : 'front of the document'}',
+          : t(back
+              ? 'uploadDocument.pill.backLabel'
+              : 'uploadDocument.pill.frontLabel', vars: {'document': label}),
       excludeSemantics: true,
       child: Container(
         height: kImmersiveTopBarHeight,

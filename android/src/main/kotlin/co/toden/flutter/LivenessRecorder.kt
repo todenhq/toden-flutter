@@ -70,7 +70,8 @@ class LivenessRecorder(
   private var encoderHandler: Handler? = null
   @Volatile private var encoder: Mp4FrameEncoder? = null
   @Volatile private var recording = false
-  private var videoPath: String? = null
+  /** The clip being recorded; each frame is encoded only into the clip it was taken for. */
+  @Volatile private var videoPath: String? = null
   // The sound on the clip, when the workflow asked and the microphone answered.
   @Volatile private var wantsAudio = false
   private var audioTrack: Mp4AudioTrack? = null
@@ -154,18 +155,22 @@ class LivenessRecorder(
     // 1) Feed the encoder (if recording) on its own thread. The encoder is
     //    created lazily here, on the first frame, so its dimensions match the
     //    real frame size (the sensor delivers landscape WxH, e.g. 1280x720).
-    if (recording) {
+    // The clip and its encoder thread are read together, before the slow
+    // conversion: read after it, a frame could reach the next clip's thread
+    // with the last clip's path (DocumentVideoRecorder.offer has the story).
+    val path = videoPath
+    val handler = encoderHandler
+    if (recording && path != null && handler != null) {
       try {
         val dest = ByteArray(Yuv.i420Size(w, h))
         Yuv.toI420(proxy, dest)
-        val path = videoPath
         val frameNs = System.nanoTime()
-        encoderHandler?.post {
+        handler.post {
+          // A frame of a clip that has since stopped is never encoded: it
+          // would open a new encoder whose muxer truncates the finished clip.
+          if (!recording || path != videoPath) return@post
           var enc = encoder
-          if (enc == null && path != null) {
-            // A frame still in flight when stopRecording() ran must never open
-            // a new encoder: its muxer would truncate the finished clip.
-            if (!recording) return@post
+          if (enc == null) {
             val audio = if (wantsAudio) Mp4AudioTrack.createOrNull(context) else null
             try {
               // Rotation is baked in via the muxer orientation hint.
@@ -251,9 +256,10 @@ class LivenessRecorder(
     recording = true
   }
 
-  /** Stops recording and returns the MP4 path (or null). Blocks briefly. */
+  /** Stops recording and returns the MP4 path, or null when nothing was
+   *  recorded. Blocks briefly. */
   fun stopRecording(): String? {
-    if (!recording) return videoPath
+    if (!recording) return recordedClip(videoPath)
     recording = false
     val handler = encoderHandler
     val thread = encoderThread
@@ -270,7 +276,19 @@ class LivenessRecorder(
     thread?.quitSafely()
     encoderThread = null
     encoderHandler = null
-    return videoPath
+    return recordedClip(videoPath)
+  }
+
+  /** [path] when it holds a clip. One that never received a frame (the
+   *  encoder starts on the first one) is missing or 0 bytes: that is "no
+   *  clip", reported as such, rather than a path to an empty file that is read
+   *  and dropped later as a failed compression. As DocumentVideoRecorder.stop. */
+  private fun recordedClip(path: String?): String? {
+    if (path == null) return null
+    val file = File(path)
+    if (file.exists() && file.length() > 0L) return path
+    Log.i(tag, "no liveness clip recorded at $path")
+    return null
   }
 
   /**

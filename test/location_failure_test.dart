@@ -56,7 +56,7 @@ void main() {
 
   test('the pin actions use the classified message', () {
     final actions = _read('screens/address/address_pin_actions.dart');
-    expect(actions, contains('locationFailureMessage(currentFixFailure())'));
+    expect(actions, contains('locationFailureMessage(currentFixFailure(), flowText)'));
     expect(actions, isNot(contains('kAddressLocateFailed')));
   });
 }

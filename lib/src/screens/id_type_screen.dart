@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
+import '../i18n/text_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/country_id_types.dart';
@@ -54,14 +55,17 @@ class IdTypeScreen extends ConsumerWidget {
       // offered, even from the local list used when the server config fails.
       // Document Intelligence off drops document-scanned IDs here too: an ID
       // offered and then skipped produced a submission with no document.
-      ServerConfigStatus.error => withoutNinBesideSlip(
-              country,
-              curatedIdTypesForCountry(country)
-                  .where((c) => allowed(c.key) && !isRetiredIdType(country, c.key))
-                  .toList(),
-              (t) => t.key)
-          .where((t) => config.enableDocumentCapture || !t.requiresDocumentCapture)
-          .toList(),
+      ServerConfigStatus.error =>
+        withoutNinBesideSlip(
+                country,
+                curatedIdTypesForCountry(country)
+                    .where((c) =>
+                        allowed(c.key) && !isRetiredIdType(country, c.key))
+                    .toList(),
+                (t) => t.key)
+            .where((t) =>
+                config.enableDocumentCapture || !t.requiresDocumentCapture)
+            .toList(),
       ServerConfigStatus.loading => const <IdTypeConfig>[],
     };
 
@@ -89,7 +93,10 @@ class IdTypeScreen extends ConsumerWidget {
       final back = notifier.arrivedBackOnIdList;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Re-read: a rebuild before this frame may already have moved on.
-        if (ref.read(kYCNotifierProvider).currentStep != VerificationStep.idType) return;
+        if (ref.read(kYCNotifierProvider).currentStep !=
+            VerificationStep.idType) {
+          return;
+        }
         if (back) {
           notifier.previousStep();
           return;
@@ -106,13 +113,18 @@ class IdTypeScreen extends ConsumerWidget {
     // The combined layout picks the country here, above the IDs, rather than
     // on a step of its own (config/id_selection_layout.dart).
     final countryHere = countryOnIdTypeStep(config, state);
+    final countryOptions = [
+      for (final c in countrySelectOptions(config, state)) c.toUpperCase(),
+    ];
+    final suggestions = countryHere
+        ? idCountrySuggestionsFor(config, state, countryOptions)
+        : const <String>[];
     final countryField = countryHere
         ? Padding(
             padding: const EdgeInsets.only(bottom: UiSpacing.md),
             child: IdCountryField(
-              options: [
-                for (final c in countrySelectOptions(config, state)) c.toUpperCase(),
-              ],
+              options: countryOptions,
+              suggestions: suggestions,
             ),
           )
         : null;
@@ -130,6 +142,22 @@ class IdTypeScreen extends ConsumerWidget {
       );
     }
 
+    // Nothing is picked for the person (id_country_field.dart): until they
+    // choose, a line says to go by the ID, not where they live, where the IDs
+    // will be.
+    if (countryHere && state.selectedCountry == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          countryField!,
+          Text(
+            context.verificationText('selectDocument.country.suggestedHint'),
+            style: text.bodySmall.copyWith(color: colors.textSecondary),
+          ),
+        ],
+      );
+    }
+
     if (serverConfig.status == ServerConfigStatus.ready && visible.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,10 +170,11 @@ class IdTypeScreen extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: colors.errorBg,
                 borderRadius: BorderRadius.circular(UiRadius.md),
-                border: Border.all(color: UiColors.error.withValues(alpha: 0.3)),
+                border:
+                    Border.all(color: UiColors.error.withValues(alpha: 0.3)),
               ),
               child: Text(
-                'No ID types are enabled for your organization. Contact your administrator to request access.',
+                context.verificationText('selectDocument.idType.empty'),
                 style: text.bodyMedium.copyWith(color: UiColors.error),
               ),
             ),
@@ -179,7 +208,8 @@ class IdTypeScreen extends ConsumerWidget {
                 HapticFeedback.lightImpact();
                 logChoice('idType');
                 recordIdTypeChoice(plan?.index ?? 0, country, idTypeConfig.key,
-                    currentIdType: ref.read(kYCNotifierProvider).selectedIdType?.key);
+                    currentIdType:
+                        ref.read(kYCNotifierProvider).selectedIdType?.key);
                 notifier.setIdType(idTypeConfig);
                 notifier.nextStep();
               },
@@ -258,12 +288,14 @@ class _IdTypeCard extends StatelessWidget {
                 children: [
                   // The glyph alone at its size, in the brand's colour: the
                   // card is the frame.
-                  UiIcon(_iconFor(config.key), size: kIdTypeIconSize, color: colors.primary),
+                  UiIcon(_iconFor(config.key),
+                      size: kIdTypeIconSize, color: colors.primary),
                   const SizedBox(width: UiSpacing.md),
                   // Tapping a row ADVANCES immediately (no Continue button),
                   // and like the web card it carries no chevron or radio.
                   Expanded(
-                    child: Text(config.label, style: text.heading3.copyWith(color: colors.textDark)),
+                    child: Text(config.labelIn(context.verificationText),
+                        style: text.heading3.copyWith(color: colors.textDark)),
                   ),
                 ],
               ),

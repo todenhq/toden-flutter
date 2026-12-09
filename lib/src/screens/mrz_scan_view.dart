@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../providers/camera_provider.dart';
 import '../services/model_readiness.dart';
 import '../services/mrz_extract.dart';
@@ -142,13 +143,12 @@ class _MrzScanViewState extends ConsumerState<MrzScanView> {
       case ModelReadyState.unavailable:
         return _message(
           text,
-          'The text reader could not be set up on this device, so the printed '
-          'code cannot be read. You can still continue without the chip.',
+          context.verificationText('nfc.mrz.readerUnavailable'),
         );
       case ModelReadyState.preparing:
         return _message(
           text,
-          'Getting the text reader ready. This only happens once.',
+          context.verificationText('nfc.mrz.readerPreparing'),
           busy: true,
         );
       case ModelReadyState.ready:
@@ -162,7 +162,8 @@ class _MrzScanViewState extends ConsumerState<MrzScanView> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: UiSpacing.xl),
         child: Text(
-          camera.error ?? 'Camera unavailable.',
+          camera.errorIn(context.verificationText) ??
+              context.verificationText('nfc.mrz.cameraUnavailable'),
           style: text.bodyMedium.copyWith(color: UiColors.error),
           textAlign: TextAlign.center,
         ),
@@ -172,7 +173,8 @@ class _MrzScanViewState extends ConsumerState<MrzScanView> {
     if (!camera.isReady || controller == null) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: UiSpacing.xl),
-        child: Center(child: SizedBox.square(dimension: 24, child: UiSpinner())),
+        child:
+            Center(child: SizedBox.square(dimension: 24, child: UiSpinner())),
       );
     }
 
@@ -186,7 +188,8 @@ class _MrzScanViewState extends ConsumerState<MrzScanView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (busy) ...[
-            const Center(child: SizedBox.square(dimension: 24, child: UiSpinner())),
+            const Center(
+                child: SizedBox.square(dimension: 24, child: UiSpinner())),
             const SizedBox(height: UiSpacing.md),
           ],
           Text(message, style: text.bodyMedium, textAlign: TextAlign.center),

@@ -19,12 +19,15 @@ sealed class DialCodeItem {
 }
 
 /// A country row; [pinned] marks a row lifted above the list: the visitor's
-/// own ("Your location"), or the current answer when [selectedPin] ("Selected").
+/// own ("Your location"), the current answer when [selectedPin] ("Selected"),
+/// or a likely country when [suggestedPin] ("Suggested").
 final class DialCodeRowItem extends DialCodeItem {
   final DialCodeEntry entry;
   final bool pinned;
   final bool selectedPin;
-  const DialCodeRowItem(this.entry, {this.pinned = false, this.selectedPin = false});
+  final bool suggestedPin;
+  const DialCodeRowItem(this.entry,
+      {this.pinned = false, this.selectedPin = false, this.suggestedPin = false});
 }
 
 /// A region label above the rows that follow it.
@@ -41,13 +44,25 @@ final class DialCodeHeaderItem extends DialCodeItem {
 /// lifts the current answer above the visitor's own as well, tagged
 /// "Selected", so neither is a hunt through two hundred rows. Mirrors the
 /// web SDK's CountrySummarySelect pins.
+///
+/// [suggested], the ID's likely countries (config/id_country_suggestions.dart;
+/// user decision 2026-12-08), come first of all, in their order, each tagged
+/// "Suggested"; none is listed twice.
 List<DialCodeItem> buildDialCodeItems(
   List<DialCodeEntry> visible,
   String? geoCountry, {
   required bool grouped,
   String? pinSelected,
+  String language = 'en',
+  List<String> suggested = const [],
 }) {
-  final chosen = pinGeoRow(visible, pinSelected, (e) => e.iso);
+  final byCode = {for (final e in visible) e.iso.toUpperCase(): e};
+  final firsts = <DialCodeEntry>[
+    for (final code in suggested.map((c) => c.toUpperCase()).toSet())
+      if (byCode[code] != null) byCode[code]!,
+  ];
+  final chosen = pinGeoRow(
+      [for (final e in visible) if (!firsts.contains(e)) e], pinSelected, (e) => e.iso);
   final current = chosen.pinned;
   final geoCode = geoCountry?.trim().toUpperCase();
   final split = pinGeoRow(
@@ -57,6 +72,7 @@ List<DialCodeItem> buildDialCodeItems(
   );
   final geo = split.pinned;
   final items = <DialCodeItem>[
+    for (final e in firsts) DialCodeRowItem(e, pinned: true, suggestedPin: true),
     if (current != null) DialCodeRowItem(current, pinned: true, selectedPin: true),
     if (geo != null) DialCodeRowItem(geo, pinned: true),
   ];
@@ -65,7 +81,10 @@ List<DialCodeItem> buildDialCodeItems(
     return items;
   }
   final byIso = {for (final e in split.rest) e.iso.toUpperCase(): e};
-  final groups = groupCountriesByRegion([for (final e in split.rest) e.iso]);
+  final groups = groupCountriesByRegion(
+    [for (final e in split.rest) e.iso],
+    language: language,
+  );
   for (final group in groups) {
     items.add(DialCodeHeaderItem(group.region));
     for (final c in group.countries) {
@@ -75,3 +94,4 @@ List<DialCodeItem> buildDialCodeItems(
   }
   return items;
 }
+

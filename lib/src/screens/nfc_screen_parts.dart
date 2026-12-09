@@ -46,8 +46,13 @@ class NfcSuccessPanel extends StatefulWidget {
   /// Scan again: offered only on an incomplete read.
   final VoidCallback? onRetry;
 
+  /// The chosen ID as it reads mid-sentence ("passport"): "These details come
+  /// from your passport’s secure chip" (2026-12-08).
+  final String documentWord;
+
   const NfcSuccessPanel({
     super.key,
+    this.documentWord = 'document',
     this.scan,
     this.dg1Base64,
     this.dg2Base64,
@@ -101,14 +106,17 @@ class _NfcSuccessPanelState extends State<NfcSuccessPanel> {
           const SizedBox(height: UiSpacing.lg),
           Semantics(
             header: true,
-            child: Text('Chip read', style: text.heading1, textAlign: TextAlign.center),
+            child: Text(context.verificationText('nfc.screen.read.title'),
+                style: text.heading1, textAlign: TextAlign.center),
           ),
           const SizedBox(height: UiSpacing.sm),
           // The name is not repeated here: the card below shows it.
           Text(
             holder != null
-                ? 'These details come from your document\u2019s secure chip.'
-                : 'The secure chip in your document was read.',
+                ? context.verificationText('nfc.screen.read.detailsFromChip',
+                    vars: {'document': widget.documentWord})
+                : context.verificationText('nfc.screen.read.chipRead',
+                    vars: {'document': widget.documentWord}),
             style: text.bodyMedium.copyWith(color: colors.textSecondary),
             textAlign: TextAlign.center,
           ),
@@ -126,7 +134,9 @@ class _NfcSuccessPanelState extends State<NfcSuccessPanel> {
             const SizedBox(height: UiSpacing.xl),
             NfcScannedSummary(
               scan: holder,
-              source: chip != null ? NfcDetailsSource.chip : NfcDetailsSource.camera,
+              source: chip != null
+                  ? NfcDetailsSource.chip
+                  : NfcDetailsSource.camera,
             ),
           ],
           const SizedBox(height: UiSpacing.xl),
@@ -136,7 +146,9 @@ class _NfcSuccessPanelState extends State<NfcSuccessPanel> {
           ),
           if (widget.missingSod && widget.onRetry != null) ...[
             const SizedBox(height: UiSpacing.sm),
-            UiButton.ghost(label: 'Scan again', onPressed: widget.onRetry),
+            UiButton.ghost(
+                label: context.verificationText('nfc.screen.read.scanAgain'),
+                onPressed: widget.onRetry),
           ],
         ],
       ),
@@ -182,15 +194,18 @@ class _ChipPortrait extends StatelessWidget {
             height: outer,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: UiColors.success.withValues(alpha: 0x66 / 255), width: 2),
+              border: Border.all(
+                  color: UiColors.success.withValues(alpha: 0x66 / 255),
+                  width: 2),
             ),
           ),
           if (photo != null)
             Semantics(
               image: true,
-              label: 'Photo from the document\u2019s chip',
+              label: context.verificationText('nfc.screen.read.photoLabel'),
               child: ClipOval(
-                child: Image.memory(photo, fit: BoxFit.cover, width: inner, height: inner),
+                child: Image.memory(photo,
+                    fit: BoxFit.cover, width: inner, height: inner),
               ),
             )
           else
@@ -205,8 +220,8 @@ class _ChipPortrait extends StatelessWidget {
               child: UiIcon(UiIcons.nfc, size: 48, color: colors.primary),
             ),
           // Punched out of the portrait rather than floating over it.
-          Positioned(
-            right: 2,
+          PositionedDirectional(
+            end: 2,
             bottom: 2,
             child: Container(
               width: _badgeSize,
@@ -246,12 +261,12 @@ class _MissingSodNotice extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const UiIcon(UiIcons.triangleAlert, size: 18, color: UiColors.warning),
+            const UiIcon(UiIcons.triangleAlert,
+                size: 18, color: UiColors.warning),
             const SizedBox(width: UiSpacing.sm),
             Expanded(
               child: Text(
-                'The document\u2019s security file could not be read, so the chip '
-                'data cannot be fully verified. You can scan again or continue.',
+                context.verificationText('nfc.screen.read.missingSecurity'),
                 style: text.bodySmall.copyWith(color: colors.textDark),
               ),
             ),

@@ -188,7 +188,7 @@ class _AddressPinStepState extends ConsumerState<AddressPinStep>
           if (_missingNudge && missing.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: UiSpacing.sm),
-              child: Text(missingFieldsNudge(missing),
+              child: Text(missingFieldsNudge(missing, t: context.verificationText),
                   style: context.myazaText.bodySmall.copyWith(color: UiColors.error)),
             ),
         ],

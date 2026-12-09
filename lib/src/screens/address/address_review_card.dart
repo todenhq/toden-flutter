@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../config/address_collection.dart';
 import '../../config/address_flow.dart';
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
 import '../../utils/map_tiles.dart';
 import 'address_review_band.dart';
 import 'address_review_map.dart';
@@ -85,7 +86,7 @@ class AddressReviewCard extends StatelessWidget {
                 // The whole map is the way back to the pin step.
                 Semantics(
                   button: true,
-                  label: 'Edit the pinned location',
+                  label: context.verificationText('address.review.editPin'),
                   child: GestureDetector(
                     onTap: onEdit,
                     child: ClipRRect(
@@ -117,14 +118,16 @@ class AddressReviewCard extends StatelessWidget {
           // not covered by it. Both thumbnails share one bottom edge, 40 below
           // the map, exactly as the web card's -bottom-10 does.
           if (pin != null && hangs)
-            Positioned(
-              right: 16,
+            PositionedDirectional(
+              end: 16,
               top: kReviewMapHeight + kReviewOverhang - kReviewHeroSize,
-              child: hasHero ? ReviewEntranceThumb(path: hero) : ReviewEntranceThumb(bytes: frame),
+              child: hasHero
+                  ? ReviewEntranceThumb(path: hero)
+                  : ReviewEntranceThumb(bytes: frame),
             ),
           if (pin != null && showFrameBeside)
-            Positioned(
-              right: 144,
+            PositionedDirectional(
+              end: 144,
               top: kReviewMapHeight + kReviewOverhang - kReviewSecondSize,
               child: ReviewEntranceThumb(bytes: frame, size: kReviewSecondSize),
             ),

@@ -37,7 +37,7 @@ class BusinessFieldLabel extends StatelessWidget {
         )
       else
         TextSpan(
-          text: ' (optional)',
+          text: ' ${context.verificationText('business.optional')}',
           style: text.bodySmall.copyWith(color: colors.textSecondary),
         ),
     ]));
@@ -65,7 +65,8 @@ class BusinessContactEmailField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        BusinessFieldLabel(label: context.verificationText('business.contactEmail.label')),
+        BusinessFieldLabel(
+            label: context.verificationText('business.contactEmail.label')),
         const SizedBox(height: 2),
         Text(
           context.verificationText('business.contactEmail.hint'),
@@ -74,9 +75,11 @@ class BusinessContactEmailField extends StatelessWidget {
         const SizedBox(height: UiSpacing.xs),
         UiInput(
           controller: controller,
-          hint: 'admin@company.com',
+          hint: context.verificationText('business.contactEmail.placeholder'),
           keyboardType: TextInputType.emailAddress,
-          errorText: valid ? null : 'Enter a valid email address.',
+          errorText: valid
+              ? null
+              : context.verificationText('business.error.invalidEmail'),
           onChanged: onChanged,
         ),
       ],

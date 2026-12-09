@@ -55,23 +55,25 @@ List<KeyPeopleSectionDef> keyPeopleSectionList(
   if (inScope(const [KeyPersonRole.beneficialOwner])) {
     out.add(KeyPeopleSectionDef(
       key: KeyPeopleSection.ubos,
-      title: 'Beneficial owners',
-      description: 'Individuals who own $t% or more of the company.',
+      title: text('keyPeople.section.ubos.title'),
+      description:
+          text('keyPeople.section.ubos.description', vars: {'threshold': t}),
       addLabel: text('keyPeople.section.ubos.add'),
     ));
   }
   if (inScope(const [KeyPersonRole.shareholder])) {
     out.add(KeyPeopleSectionDef(
       key: KeyPeopleSection.shareholders,
-      title: 'Shareholders',
-      description: 'People or companies holding under $t%.',
+      title: text('keyPeople.section.shareholders.title'),
+      description: text('keyPeople.section.shareholders.description',
+          vars: {'threshold': t}),
       addLabel: text('keyPeople.section.shareholders.add'),
     ));
   }
   if (inScope(const [KeyPersonRole.director, KeyPersonRole.signatory])) {
     out.add(KeyPeopleSectionDef(
       key: KeyPeopleSection.representatives,
-      title: 'Directors & representatives',
+      title: text('keyPeople.section.representatives.title'),
       description: text('keyPeople.section.representatives.description'),
       addLabel: text('keyPeople.section.representatives.add'),
     ));

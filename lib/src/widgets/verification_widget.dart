@@ -28,6 +28,9 @@ import 'verification_flow_scope.dart';
 import 'flow_close.dart';
 import 'flow_step_meta.dart';
 import '../i18n/text_scope.dart';
+import '../i18n/flow_language_rebuild.dart';
+import '../i18n/language_pack.dart' show preloadFlowLanguage;
+import 'language_pack_gate.dart';
 
 export 'verification_flow_scope.dart' show verificationFlowOverrides;
 import '../screens/applicant_role_screen.dart';
@@ -123,6 +126,10 @@ class Verification {
       effectiveConfig = result.config;
       preloaded = result.serverConfig;
       workflow = result.mount;
+    } else {
+      // A props-only flow: its language pack first, so the first screen is
+      // not English (the workflow path waits for it while it resolves).
+      await preloadFlowLanguage(effectiveConfig);
     }
     if (!context.mounted) return;
 
@@ -253,13 +260,16 @@ class VerificationWidget extends StatelessWidget {
       );
     }
 
-    return ProviderScope(
-      overrides: Verification._overridesFor(config, null),
-      child: _VerificationFlowWidget(
-        onSubmit: onSubmit,
-        onError: onError,
-        onClose: onClose,
-        onResult: onResult,
+    return LanguagePackGate(
+      config: config,
+      child: ProviderScope(
+        overrides: Verification._overridesFor(config, null),
+        child: _VerificationFlowWidget(
+          onSubmit: onSubmit,
+          onError: onError,
+          onClose: onClose,
+          onResult: onResult,
+        ),
       ),
     );
   }
@@ -328,10 +338,18 @@ class _EmbeddedWorkflowGateState extends State<_EmbeddedWorkflowGate> {
               (_) => widget.onError?.call(verificationErr),
             );
           }
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(UiSpacing.xl),
-              child: Text(verificationErr.message, textAlign: TextAlign.center),
+          // Shown before the flow mounts: its language and direction come
+          // from the config in hand.
+          return inFlowDirection(
+            widget.config,
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(UiSpacing.xl),
+                child: Text(
+                  workflowGateMessage(verificationErr, textFnFor(widget.config)),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
           );
         }
@@ -349,6 +367,11 @@ class _EmbeddedWorkflowGateState extends State<_EmbeddedWorkflowGate> {
     );
   }
 }
+
+/// The configuration-error screen's sentence when the server sent none, in
+/// English for onError; the screen reads it by key.
+const String _kConfigErrorFallback =
+    'Unable to start verification. Please try again.';
 
 // ─── Internal flow widget ─────────────────────────────────────────────────────
 
@@ -431,6 +454,7 @@ class _VerificationFlowWidgetState
         baseUrl: ref.read(kYCNotifierProvider.notifier).api.baseUrl,
         country: config.country,
         userId: config.userId,
+        flowLanguage: flowLanguageOf(config),
       );
     } catch (_) {
       // No usable server yet: the liveness step tries again.
@@ -522,6 +546,7 @@ class _VerificationFlowWidgetState
       selfieComplete: step == VerificationStep.liveness &&
           ref.watch(livenessNotifierProvider.select((s) => s.phase)) ==
               LivenessPhase.complete,
+      selfieHandingOver: step == VerificationStep.liveness && ref.watch(selfieHandingOverProvider),
     );
 
     // ── Resolve theme ──────────────────────────────────────────────────────
@@ -637,9 +662,18 @@ class _VerificationFlowWidgetState
     final configError = unsupportedScope
         ? kUnsupportedScopeMessage
         : serverConfig.status == ServerConfigStatus.error && serverConfig.fatal
-            ? (serverConfig.error ??
-                'Unable to start verification. Please try again.')
+            ? (serverConfig.error ?? _kConfigErrorFallback)
             : null;
+    // The same error as the person reads it: the SDK's own sentences in the
+    // flow's language (onError hears the English above), the server's as it
+    // sent them.
+    final configErrorShown = configError == null
+        ? null
+        : unsupportedScope
+            ? textFnFor(config)('general.configError.unsupportedScope')
+            : serverConfig.error == null
+                ? textFnFor(config)('general.configError.description')
+                : configError;
     if (configError != null && !_configErrorReported) {
       _configErrorReported = true;
       final verificationError = VerificationError(
@@ -708,7 +742,7 @@ class _VerificationFlowWidgetState
           .addPostFrameCallback((_) => _reportError(verificationError));
     }
     final blockingMessage =
-        configError ?? cancelledMessage ?? declined?.message;
+        configErrorShown ?? cancelledMessage ?? declined?.message;
 
     // ── "Leave verification?" (config/leave_confirm.dart) ─────────────────
     // Mid-flow, every way of closing asks first: the header X, the drag down,
@@ -742,8 +776,8 @@ class _VerificationFlowWidgetState
         : blockingMessage != null
         ? _ConfigErrorScreen(
             title: cancelledMessage != null
-                ? kSessionCancelledTitle
-                : declined?.title ?? 'Unable to start verification',
+                ? t('general.sessionCancelled.title')
+                : declined?.title ?? t('general.configError.title'),
             icon: cancelledMessage != null || declined != null
                 ? UiIcons.circleX
                 : UiIcons.circleAlert,
@@ -818,6 +852,7 @@ class _VerificationFlowWidgetState
         // while the bright screen holds the flow light: it could not act.
         onToggleTheme:
             config.showThemeToggle && !brightScreen ? onToggleTheme : null,
+        languageSelector: config.languageSelector == true,
         progressStyle: config.progressStyle,
         // Hide the brand bar on a fatal config error — show a clean, chrome-free
         // error screen (just the theme/fullscreen controls), like the web SDK.
@@ -992,7 +1027,13 @@ class _VerificationFlowWidgetState
       ));
     }
 
-    return BrightScreenBoost(
+    // The whole flow reads in its language's direction: right to left for
+    // Arabic, Hebrew and Persian. Routes and sheets it opens take the
+    // same direction through inFlowScope.
+    // A language picked in the header rebuilds every screen in it.
+    return FlowLanguageRebuild(
+        language: flowLanguageOf(config),
+        child: inFlowDirection(config, BrightScreenBoost(
       active: brightScreen,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(end: brightScreen ? 1 : 0),
@@ -1010,7 +1051,7 @@ class _VerificationFlowWidgetState
           return shell(lit.scheme, lit.isDark, lit.headerSurface);
         },
       ),
-    );
+    )));
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -1261,7 +1302,9 @@ class _ConfigErrorScreen extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: UiSpacing.lg),
-            UiButton(label: 'Close', onPressed: onClose),
+            UiButton(
+                label: context.verificationText('common.close'),
+                onPressed: onClose),
           ],
         ),
       ).animate().fadeIn(duration: still ? Duration.zero : 250.ms),

@@ -512,4 +512,21 @@ void main() {
       expect(fades.every((o) => o.opacity == 1), isTrue);
     });
   });
+
+  group('a blurry document (2026-12-08)', () {
+    // The verification fails a document too blurry to read, so it is taken
+    // again before submitting, with no way past it.
+    test('asks for a retake after a cut-off document, and never lets it through', () {
+      final problems = captureCheckProblems([
+        const DocumentCaptureCheckResult(side: 'front', complete: false, sharp: false),
+      ]);
+      expect(problems.map((p) => p.kind), [CaptureProblemKind.notComplete, CaptureProblemKind.blurry]);
+      expect(canContinueAnyway([const CaptureProblem('front', CaptureProblemKind.blurry)]), isFalse);
+    });
+
+    test('reads the answer, and says nothing when the focus was not measured', () {
+      expect(DocumentCaptureCheckResult.fromJson({'side': 'front', 'sharp': false}).sharp, isFalse);
+      expect(captureCheckProblems([DocumentCaptureCheckResult.fromJson({'side': 'front'})]), isEmpty);
+    });
+  });
 }

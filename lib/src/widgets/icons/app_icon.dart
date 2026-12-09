@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+import 'icons.dart' show UiIcons;
+
 /// One icon from the Hugeicons Stroke Rounded set.
 ///
 /// The set ships icons as SVG path data rather than as [IconData], so this is
@@ -32,6 +34,7 @@ class UiIcon extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
+    this.matchTextDirection,
   });
 
   final UiIconData? icon;
@@ -41,6 +44,11 @@ class UiIcon extends StatelessWidget {
   /// Announced by screen readers. Icons are decorative unless they carry
   /// meaning no nearby text repeats, in which case they need this.
   final String? semanticLabel;
+
+  /// Whether the drawing flips in a right-to-left flow, as [Icon]'s does. Null
+  /// asks the icon itself: the arrows and chevrons that point the way through
+  /// the flow (back, next, open) flip; everything else keeps its shape.
+  final bool? matchTextDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +78,11 @@ class UiIcon extends StatelessWidget {
       ),
     );
 
-    final sized = SizedBox.square(dimension: resolved, child: glyph);
+    final mirror = (matchTextDirection ?? UiIcons.pointsAlongReading(data)) &&
+        Directionality.maybeOf(context) == TextDirection.rtl;
+    final Widget drawn =
+        mirror ? Transform.flip(flipX: true, child: glyph) : glyph;
+    final sized = SizedBox.square(dimension: resolved, child: drawn);
     final label = semanticLabel;
     if (label == null) return sized;
     return Semantics(label: label, child: sized);

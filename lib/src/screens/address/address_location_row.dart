@@ -59,8 +59,7 @@ class CurrentLocationRow extends StatelessWidget {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: UiSpinner(
-                            strokeWidth: 2, color: colors.primary),
+                        child: UiSpinner(strokeWidth: 2, color: colors.primary),
                       )
                     : UiIcon(
                         hasHint ? UiIcons.mapPin : UiIcons.locateFixed,
@@ -73,7 +72,9 @@ class CurrentLocationRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.verificationText('address.currentLocation.title'),
+                    Text(
+                        context
+                            .verificationText('address.currentLocation.title'),
                         style:
                             text.label.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
@@ -81,8 +82,10 @@ class CurrentLocationRow extends StatelessWidget {
                       hasHint
                           ? resolved
                           : (locating
-                              ? 'Finding your location…'
-                              : context.verificationText('address.currentLocation.hint')),
+                              ? context.verificationText(
+                                  'address.currentLocation.finding')
+                              : context.verificationText(
+                                  'address.currentLocation.hint')),
                       style:
                           text.bodySmall.copyWith(color: colors.textSecondary),
                       maxLines: 1,
@@ -123,7 +126,7 @@ class LocateOnMapButton extends StatelessWidget {
     final text = context.myazaText;
     return Semantics(
       button: true,
-      label: 'Move the pin to my current location',
+      label: context.verificationText('address.currentLocation.moveLabel'),
       child: Material(
         color: colors.background,
         borderRadius: BorderRadius.circular(UiRadius.full),
@@ -134,7 +137,7 @@ class LocateOnMapButton extends StatelessWidget {
           // Web's `h-10 pl-3 pr-3.5 gap-2 shadow-md`, the numbers RN draws.
           child: Container(
             height: 40,
-            padding: const EdgeInsets.only(left: 12, right: 14),
+            padding: const EdgeInsetsDirectional.only(start: 12, end: 14),
             decoration: BoxDecoration(
               border: Border.all(color: colors.border),
               borderRadius: BorderRadius.circular(UiRadius.full),
@@ -146,15 +149,16 @@ class LocateOnMapButton extends StatelessWidget {
                   SizedBox(
                     width: 14,
                     height: 14,
-                    child: UiSpinner(
-                        strokeWidth: 2, color: colors.textSecondary),
+                    child:
+                        UiSpinner(strokeWidth: 2, color: colors.textSecondary),
                   )
                 else
-                  UiIcon(UiIcons.locateFixed,
-                      size: 16, color: colors.primary),
+                  UiIcon(UiIcons.locateFixed, size: 16, color: colors.primary),
                 const SizedBox(width: UiSpacing.sm),
                 Text(
-                  locating ? 'Finding you…' : context.verificationText('address.locate.button'),
+                  locating
+                      ? context.verificationText('address.locate.finding')
+                      : context.verificationText('address.locate.button'),
                   style: text.bodySmall.copyWith(
                       fontWeight: FontWeight.w600, color: colors.textDark),
                 ),

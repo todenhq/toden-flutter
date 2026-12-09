@@ -11,13 +11,15 @@ import '../providers/poa_step.dart';
 import '../config/poa_subtypes.dart' show poaKindDays;
 import '../providers/verification_state.dart';
 import '../providers/step_order.dart';
-import '../screens/contact_verification_channel.dart' show kChannelLabels;
+import '../screens/contact_verification_channel.dart' show channelLabel;
 import '../config/address_flow.dart' show kAddressFlowOrder;
 import 'document_info_pill.dart' show shortDocumentLabel;
+import 'ready_primer_content.dart' show inSentence;
 
 // The sheet header's title and description for each step, split from
-// verification_widget.dart (200-line rule). The customisable ones are catalogue
-// texts; the rest (a filled-in value, a count) keep this SDK's wording.
+// verification_widget.dart (200-line rule). Every line is a text: the
+// customisable ones from the workflow's catalogue, the rest (a filled-in
+// value, a count) this SDK's fixed texts.
 
 class StepMeta {
   final String title;
@@ -32,9 +34,11 @@ StepMeta _base(VerificationStep step, TextFn t, bool business, VerificationConfi
       VerificationStep.consent || VerificationStep.submitted => const StepMeta(''),
       VerificationStep.idType => StepMeta(t('selectDocument.idType.title'),
           t('selectDocument.idType.description')),
-      VerificationStep.documentCapture => const StepMeta('Capture Document'),
+      VerificationStep.documentCapture =>
+        StepMeta(t('uploadDocument.stepTitle')),
       VerificationStep.idInput => StepMeta(
-          'Enter your ID number', t('selectDocument.idInput.description')),
+          t('selectDocument.idInput.titleGeneric'),
+          t('selectDocument.idInput.description')),
       VerificationStep.liveness =>
         StepMeta(t('presence.title'), t('presence.camera.description')),
       // A scoped business workflow confirms the company's contact details.
@@ -43,8 +47,9 @@ StepMeta _base(VerificationStep step, TextFn t, bool business, VerificationConfi
           t(businessKey('contact.email.intro', scopedBusiness))),
       VerificationStep.contactPhone => StepMeta(
           t(businessKey('contact.phone.title', scopedBusiness)),
-          "We'll send a one-time code to confirm this number belongs to "
-          "${scopedBusiness ? 'your business' : 'you'}."),
+          t(scopedBusiness
+              ? 'contact.phone.introNoChannel.business'
+              : 'contact.phone.introNoChannel')),
       VerificationStep.countrySelect => StepMeta(t('selectDocument.country.title'),
           t('selectDocument.country.description')),
       VerificationStep.nfc => StepMeta(t('nfc.title'), t('nfc.description')),
@@ -94,6 +99,7 @@ StepMeta flowStepMeta(
   required VerificationState state,
   required TextFn t,
   required bool selfieComplete,
+  bool selfieHandingOver = false,
 }) {
   final isBusiness = config.subjectType == 'business';
   // A scoped business workflow words its screens for the company.
@@ -109,9 +115,15 @@ StepMeta flowStepMeta(
   if (step == VerificationStep.addressEntrance && state.addressEntranceFraming) {
     meta = StepMeta(meta.title, t('address.entrance.description.framing'));
   }
+  // The chip step names the document it reads: "Scan Passport Chip" (2026-12-08).
+  if (step == VerificationStep.nfc) meta = _nfcMeta(state, t);
   // The ID input step names the ID it wants.
   if (step == VerificationStep.idInput && state.selectedIdType != null) {
-    meta = StepMeta('Enter your ${state.selectedIdType!.label}', meta.description);
+    meta = StepMeta(
+      t('selectDocument.idInput.title',
+          vars: {'idLabel': state.selectedIdType!.labelIn(t)}),
+      meta.description,
+    );
   }
   // The line follows the COUNTS, resolved the way the screen resolves its
   // slots, or the header could name a number the body does not show.
@@ -153,7 +165,7 @@ StepMeta flowStepMeta(
     );
   }
   if (step == VerificationStep.contactEmail || step == VerificationStep.contactPhone) {
-    meta = _contactMeta(step, meta, config, state, scopedBusiness);
+    meta = _contactMeta(step, meta, config, state, scopedBusiness, t);
   }
   if (step == VerificationStep.documentCapture) {
     meta = _documentMeta(config, state, t);
@@ -161,6 +173,9 @@ StepMeta flowStepMeta(
   if (step == VerificationStep.liveness && selfieComplete) {
     meta = StepMeta(t('presence.review.title'), t('presence.review.description'));
   }
+  // The hand-over's loading screen carries its own title, as the submitted
+  // step's does, so the two match and nothing jumps (2026-12-08).
+  if (step == VerificationStep.liveness && selfieHandingOver) meta = const StepMeta('');
   return meta;
 }
 
@@ -168,12 +183,13 @@ StepMeta flowStepMeta(
 /// instruction once a code is out, naming the channel the user picked. Only
 /// state raised by THIS step counts: both contact steps are the same screen.
 StepMeta _contactMeta(VerificationStep step, StepMeta meta, VerificationConfig config,
-    VerificationState state, bool scopedBusiness) {
+    VerificationState state, bool scopedBusiness, TextFn t) {
   final isPhone = step == VerificationStep.contactPhone;
   final live = state.contactChannel == (isPhone ? 'phone' : 'email');
-  final by = isPhone && live && state.contactVia.isNotEmpty
-      ? ' by ${kChannelLabels[state.contactVia] ?? state.contactVia}'
-      : '';
+  // The channel the code goes by, named only once one is picked.
+  final channel = isPhone && live && state.contactVia.isNotEmpty
+      ? channelLabel(state.contactVia, t)
+      : null;
   if (live && state.contactDestination.isNotEmpty) {
     final length = (isPhone
             ? config.phoneVerification?.codeLength
@@ -183,16 +199,41 @@ StepMeta _contactMeta(VerificationStep step, StepMeta meta, VerificationConfig c
             ? config.phoneVerification?.alphanumericCode
             : config.emailVerification?.alphanumericCode) ??
         false;
-    final unit = alphanumeric ? 'character' : 'digit';
-    return StepMeta(meta.title,
-        'Enter the $length-$unit code we sent to ${state.contactDestination}$by.');
+    final key = !isPhone
+        ? 'contact.email.codeSent'
+        : channel == null
+            ? 'contact.phone.codeSentNoChannel'
+            : 'contact.phone.codeSent';
+    return StepMeta(
+      meta.title,
+      t(alphanumeric ? '${key}Alphanumeric' : key, vars: {
+        'codeLength': length,
+        'destination': state.contactDestination,
+        'channel': channel,
+      }),
+    );
   }
   if (isPhone) {
-    return StepMeta(meta.title,
-        "We'll send a one-time code$by to confirm this number belongs to "
-        "${scopedBusiness ? 'your business' : 'you'}.");
+    return StepMeta(
+      meta.title,
+      channel == null
+          ? t(scopedBusiness
+              ? 'contact.phone.introNoChannel.business'
+              : 'contact.phone.introNoChannel')
+          : t(scopedBusiness ? 'contact.phone.intro.business' : 'contact.phone.intro',
+              vars: {'channel': channel}),
+    );
   }
   return meta;
+}
+
+/// The chip step's title and line, naming the chosen document.
+StepMeta _nfcMeta(VerificationState state, TextFn t) {
+  final name = shortDocumentLabel(state.selectedIdType, t('uploadDocument.documentFallback'), t);
+  return StepMeta(
+    t('nfc.title', vars: {'document': name}),
+    t('nfc.description', vars: {'document': inSentence(name)}),
+  );
 }
 
 /// Each phase of the document step is its own catalogue text, chosen the way
@@ -200,7 +241,10 @@ StepMeta _contactMeta(VerificationStep step, StepMeta meta, VerificationConfig c
 /// the back, the review), so a workflow can reword each whole.
 StepMeta _documentMeta(VerificationConfig config, VerificationState state, TextFn t) {
   // What the step calls it: "Passport", not "International Passport".
-  final doc = {'document': shortDocumentLabel(state.selectedIdType, 'Document')};
+  final doc = {
+    'document': shortDocumentLabel(
+        state.selectedIdType, t('uploadDocument.documentFallback'), t),
+  };
   final twoSided = state.selectedIdType?.scanSides == ScanSides.frontAndBack;
   final up = documentCaptureMethodsFor(config).uploadOnly;
   // The loading screen carries its own title.

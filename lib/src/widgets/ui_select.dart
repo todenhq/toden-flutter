@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
 
@@ -48,7 +49,8 @@ class UiSelect<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   /// Shown when nothing is selected yet.
-  final String hint;
+  /// The placeholder; null reads "Select an option" in the flow's language.
+  final String? hint;
 
   /// Sheet header; falls back to [hint].
   final String? sheetTitle;
@@ -69,7 +71,7 @@ class UiSelect<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
-    this.hint = 'Select an option',
+    this.hint,
     this.sheetTitle,
     this.enabled = true,
     this.compact = false,
@@ -83,8 +85,12 @@ class UiSelect<T> extends StatelessWidget {
     return null;
   }
 
+  String _hint(BuildContext context) =>
+      hint ?? context.verificationText('general.select.placeholder');
+
   Future<void> _open(BuildContext context) async {
     if (!enabled || options.isEmpty) return;
+    final hint = _hint(context);
     final picked = await showUiSheet<T>(
       context,
       isScrollControlled: true,
@@ -108,6 +114,7 @@ class UiSelect<T> extends StatelessWidget {
     final text = context.myazaText;
     final selected = _selected;
     final label = selected?.label;
+    final hint = _hint(context);
 
     final field = Container(
       // One fixed height, the inputs' (the web select is h-12 too), so the
@@ -249,7 +256,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                         cursorColor: colors.primary,
                         onChanged: (value) => setState(() => _query = value),
                         decoration: InputDecoration.collapsed(
-                          hintText: 'Search',
+                          hintText: context.verificationText('general.select.search'),
                           hintStyle: text.input.copyWith(color: colors.textMuted),
                         ),
                       ),
@@ -257,7 +264,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                     if (_query.isNotEmpty)
                       Semantics(
                         button: true,
-                        label: 'Clear search',
+                        label: context.verificationText('general.select.clearSearch'),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => setState(() {
@@ -280,7 +287,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
               Padding(
                 padding: const EdgeInsets.all(UiSpacing.md),
                 child: Text(
-                  'No matches',
+                  context.verificationText('general.select.noMatches'),
                   textAlign: TextAlign.center,
                   style: text.bodySmall.copyWith(color: colors.textMuted),
                 ),

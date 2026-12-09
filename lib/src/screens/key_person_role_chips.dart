@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/business.dart';
+import '../i18n/text_scope.dart';
 import '../config/theme.dart';
 
 // The representative form's role chips: real CLASSIFICATIONS, not job titles.
@@ -13,9 +14,10 @@ import '../config/theme.dart';
 // they are being edited in. Mirrors the RN SDK's KeyPersonRoleChips and the
 // web SDK's.
 
+// The label is a text key, read through the flow's texts.
 const List<({KeyPersonRole role, String label})> _repRoles = [
-  (role: KeyPersonRole.director, label: 'Director'),
-  (role: KeyPersonRole.signatory, label: 'Signatory'),
+  (role: KeyPersonRole.director, label: 'keyPeople.role.director'),
+  (role: KeyPersonRole.signatory, label: 'keyPeople.role.signatory'),
 ];
 
 class KeyPersonRoleChips extends StatelessWidget {
@@ -31,15 +33,16 @@ class KeyPersonRoleChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = context.myazaText;
+    final t = context.verificationText;
     final repCount = roles
-        .where((r) =>
-            r == KeyPersonRole.director || r == KeyPersonRole.signatory)
+        .where(
+            (r) => r == KeyPersonRole.director || r == KeyPersonRole.signatory)
         .length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Role', style: text.label),
+        Text(t('keyPeople.form.role.label'), style: text.label),
         const SizedBox(height: UiSpacing.sm),
         Wrap(
           spacing: 8,
@@ -47,7 +50,7 @@ class KeyPersonRoleChips extends StatelessWidget {
           children: [
             for (final entry in _repRoles)
               _Chip(
-                label: entry.label,
+                label: t(entry.label),
                 active: roles.contains(entry.role),
                 // Removing the last one would take them out of this section
                 // entirely, which is what the card's X is for.

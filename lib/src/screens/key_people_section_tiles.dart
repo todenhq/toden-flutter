@@ -11,7 +11,8 @@ import '../widgets/icons/icons.dart';
 /// A person already on the list, offered one tap to also wear this section's
 /// hat. Retyping them would be a second person as far as the register cares.
 class KeyPeopleQuickAddChip extends StatelessWidget {
-  const KeyPeopleQuickAddChip({super.key, required this.entry, required this.onTap});
+  const KeyPeopleQuickAddChip(
+      {super.key, required this.entry, required this.onTap});
 
   final KeyPersonEntry entry;
   final VoidCallback onTap;
@@ -27,7 +28,7 @@ class KeyPeopleQuickAddChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(UiRadius.full),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
           decoration: BoxDecoration(
             border: Border.all(color: colors.border),
             borderRadius: BorderRadius.circular(UiRadius.full),

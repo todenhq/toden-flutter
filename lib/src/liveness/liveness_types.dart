@@ -56,13 +56,13 @@ LivenessChallenge? directionFromName(Object? name) {
 // ─── Liveness phase state machine ─────────────────────────────────────────────
 
 enum LivenessPhase {
-  loading,         // Initializing camera + ML Kit
-  positioning,     // "Position your face in the circle"
-  challenge,       // Active gesture challenge
+  loading, // Initializing camera + ML Kit
+  positioning, // "Position your face in the circle"
+  challenge, // Active gesture challenge
   challengePassed, // Brief green flash
-  capturing,       // Auto-capturing selfie
-  complete,        // All done, selfie stored
-  failed,          // Timeout or face lost
+  capturing, // Auto-capturing selfie
+  complete, // All done, selfie stored
+  failed, // Timeout or face lost
 }
 
 // ─── Challenge config ─────────────────────────────────────────────────────────
@@ -162,10 +162,48 @@ const Map<String, String> kPresenceInstructionKeys = {
   'Look straight at the camera': 'presence.position.lookStraight',
   'Move closer': 'presence.position.moveCloser',
   'Hold still': 'presence.position.holdStill',
+  // The rest of the lines the notifier and the guidance set (spoken_prompts.dart,
+  // flash_outcome.dart, sharpest_still.dart, providers/liveness_provider.dart).
+  // Not customisable: their defaults are in i18n/defaults_liveness.dart, and
+  // another language reads their translation.
+  'Move further away': 'presence.position.moveAway',
+  'Centre your face': 'presence.position.centerFace',
+  'Make sure only your face is visible': 'presence.position.multipleFaces',
+  'Move to a brighter area': 'presence.lighting.tooDark',
+  'Too bright. Reduce the glare': 'presence.lighting.tooBright',
+  'Move away from bright light and hold still': 'presence.lighting.flashRetry',
+  'Hold still. The screen will flash briefly': 'presence.challenge.flash',
+  'Good.': 'presence.challenge.passed',
+  'Hold still, taking that again': 'presence.capture.retake',
+  "Time's up. Please try again.": 'presence.failed.timeout',
+  "Let's start over. Please stay in frame.": 'presence.failed.startOver',
+  "We couldn't confirm the check. Let's try again.":
+      'presence.failed.flashUnconfirmed',
 };
 
-/// [raw] as the workflow words it, when it is one of the keyed instructions.
+/// Lines the notifier sets that no Toden voice clip says (the map above holds
+/// clip texts only), keyed the same way.
+const Map<String, String> _kUnvoicedInstructionKeys = {
+  'Hold still…': 'presence.capture.holdStill',
+  // The tick's announcement once the selfie is taken (liveness_screen.dart).
+  'Selfie taken': 'presence.capture.taken',
+  // The camera shows no colour (liveness/camera_colour.dart).
+  kNoColourLine: 'general.camera.noColour',
+};
+
+/// What the screen says, and the voice speaks, while the camera shows no
+/// colour (liveness/camera_colour.dart). Its key is `general.camera.noColour`.
+const String kNoColourLine =
+    'Your camera is showing a black and white picture. Turn on a light, or switch to another camera.';
+
+/// [raw] as the workflow words it, or in the flow's language, when it is one
+/// of the keyed instructions. A consumer's own challenge text reads as written.
 String presenceInstruction(String raw, TextFn t) {
-  final key = kPresenceInstructionKeys[raw];
+  final key = kPresenceInstructionKeys[raw] ?? _kUnvoicedInstructionKeys[raw];
   return key == null ? raw : t(key);
+}
+
+/// [presenceInstruction], read from the English line: `'Hold still'.shownWith(t)`.
+extension PresenceLine on String {
+  String shownWith(TextFn t) => presenceInstruction(this, t);
 }

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'upload_capture.dart';
+
 // Each document side's still and its recording, kept as ONE pair.
 //
 // The server compares each still with the recording of the same side to catch
@@ -20,6 +22,7 @@ class DocumentSideUpload {
     required this.side,
     required this.still,
     required this.recording,
+    this.source,
   });
 
   /// 'front' or 'back'.
@@ -28,6 +31,9 @@ class DocumentSideUpload {
 
   /// This capture's own recording, or null when it has none.
   final String? recording;
+
+  /// How the still was taken, sent with its upload; null when not known.
+  final UploadCapture? source;
 }
 
 /// Uploads each side's still, then its own recording.

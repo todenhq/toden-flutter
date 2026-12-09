@@ -210,6 +210,12 @@ class ServerSdkConfig {
   /// step). Null when the server sent none: both off.
   final AddressBookSwitches? addressBook;
 
+  /// Whether the platform runs the camera colour check on this organisation:
+  /// false only when the server served `cameraColourCheck: false`. Carried
+  /// from the workflow resolution into the flow's
+  /// liveness/camera_colour_switch.dart, which the camera screens read.
+  final bool cameraColourCheck;
+
   const ServerSdkConfig({
     required this.status,
     this.idTypes = const [],
@@ -224,6 +230,7 @@ class ServerSdkConfig {
     this.mapsFrameUrl,
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
+    this.cameraColourCheck = true,
   });
 
   static const ServerSdkConfig loading =
@@ -347,6 +354,14 @@ class VerificationState {
   /// keeps the ID and reopens the review, with nothing to scan again. Any
   /// other pick drops it. In memory only.
   final DocumentCountryHint? documentCountryHint;
+
+  /// The holder's nationality (ISO alpha-2) where the document names one
+  /// other than its own country (a residence card), from the server's capture
+  /// check. The liveness voice speaks that accent rather than the issuer's
+  /// (kyc-core docs/VOICE_GUIDANCE.md, "Who speaks", 2026-12-08). Personal
+  /// data: in memory only, never logged, saved with the progress or sent
+  /// anywhere; it goes with the document (a new country, a new ID, a reset).
+  final String? holderNationality;
   final UserData? userData;
   final VerificationMediaIds mediaIds;
 
@@ -573,6 +588,7 @@ class VerificationState {
     this.multiIdHeldSlots = const [],
     this.documentPreview,
     this.documentCountryHint,
+    this.holderNationality,
     this.userData,
     this.mediaIds = const VerificationMediaIds(),
     this.selfieImage,
@@ -654,6 +670,8 @@ class VerificationState {
     bool clearDocumentPreview = false,
     DocumentCountryHint? documentCountryHint,
     bool clearDocumentCountryHint = false,
+    String? holderNationality,
+    bool clearHolderNationality = false,
     UserData? userData,
     VerificationMediaIds? mediaIds,
     VerificationSubmissionResult? submissionResult,
@@ -768,6 +786,9 @@ class VerificationState {
         documentCountryHint: clearDocumentCountryHint
             ? null
             : (documentCountryHint ?? this.documentCountryHint),
+        holderNationality: clearHolderNationality
+            ? null
+            : (holderNationality ?? this.holderNationality),
         userData: userData ?? this.userData,
         mediaIds: mediaIds ?? this.mediaIds,
         selfieImage: clearSelfieImage ? null : (selfieImage ?? this.selfieImage),

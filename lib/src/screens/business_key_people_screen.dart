@@ -42,10 +42,13 @@ class BusinessKeyPeopleScreen extends ConsumerWidget {
     // Owners must give a stake unless the workflow turns that off.
     final stakeRequired = keyPeopleRequireOwnership(business);
 
-    final validCount =
-        rows.where((r) => r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired)).length;
-    final hasInvalid =
-        rows.any((r) => !r.isBlank && !r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired));
+    final validCount = rows
+        .where((r) =>
+            r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired))
+        .length;
+    final hasInvalid = rows.any((r) =>
+        !r.isBlank &&
+        !r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired));
     final meetsMinimum = validCount >= minEntries;
 
     // Combined ownership above 100% is factually impossible — catch the typo
@@ -69,7 +72,8 @@ class BusinessKeyPeopleScreen extends ConsumerWidget {
       // Half-typed rows are dropped rather than submitted: an entry the user
       // abandoned is not a person they disclosed.
       notifier.setKeyPeople(rows
-          .where((r) => r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired))
+          .where((r) =>
+              r.isValidWith(emailRequiredFor, stakeRequired: stakeRequired))
           .toList(growable: false));
       notifier.nextStep();
     }
@@ -94,9 +98,16 @@ class BusinessKeyPeopleScreen extends ConsumerWidget {
           else if (minEntries > 0 && validCount < minEntries)
             KeyPeopleHint(
               child: Text(
-                'List at least $minEntries '
-                '${minEntries == 1 ? 'person' : 'people'} to continue'
-                '${validCount > 0 ? ' ($validCount of $minEntries added)' : ''}.',
+                context.verificationText(
+                  minEntries == 1
+                      ? validCount > 0
+                          ? 'keyPeople.hints.minimumOneProgress'
+                          : 'keyPeople.hints.minimumOne'
+                      : validCount > 0
+                          ? 'keyPeople.hints.minimumManyProgress'
+                          : 'keyPeople.hints.minimumMany',
+                  vars: {'count': minEntries, 'added': validCount},
+                ),
                 style: text.bodyMedium.copyWith(color: colors.textSecondary),
               ),
             ),
@@ -136,7 +147,8 @@ class BusinessKeyPeopleScreen extends ConsumerWidget {
           if (rows.length >= kMaxKeyPeopleRows) ...[
             const SizedBox(height: UiSpacing.sm),
             Text(
-              'You can list up to $kMaxKeyPeopleRows people here.',
+              context.verificationText('keyPeople.limit',
+                  vars: {'count': kMaxKeyPeopleRows}),
               textAlign: TextAlign.center,
               style: text.bodyMedium.copyWith(color: colors.textMuted),
             ),

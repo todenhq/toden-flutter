@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/document_people.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'document_being_read.dart';
 import 'icons/icons.dart';
 
@@ -103,7 +104,7 @@ class _KeyPeopleReadingScreenState extends State<KeyPeopleReadingScreen> {
   void initState() {
     super.initState();
     _tick = Timer.periodic(const Duration(milliseconds: 3500),
-        (_) => setState(() => _stage = (_stage + 1) % kReadingStages.length));
+        (_) => setState(() => _stage = (_stage + 1) % kReadingStageKeys.length));
     _later =
         Timer(const Duration(seconds: 20), () => setState(() => _slow = true));
   }
@@ -119,9 +120,11 @@ class _KeyPeopleReadingScreenState extends State<KeyPeopleReadingScreen> {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
     final done = widget.found != null;
-    final status =
-        done ? documentPeopleFoundTitle(widget.found!) : kReadingStages[_stage];
+    final status = done
+        ? documentPeopleFoundTitle(widget.found!, t: t)
+        : t(kReadingStageKeys[_stage]);
     return Semantics(
       container: true,
       child: ConstrainedBox(
@@ -133,12 +136,12 @@ class _KeyPeopleReadingScreenState extends State<KeyPeopleReadingScreen> {
             const SizedBox(height: 28),
             Semantics(
               header: true,
-              child: Text(kReadingTitle,
+              child: Text(t('keyPeople.reading.title'),
                   textAlign: TextAlign.center,
                   style: text.heading2.copyWith(color: colors.textDark)),
             ),
             const SizedBox(height: 8),
-            Text(kReadingDescription,
+            Text(t('keyPeople.reading.description'),
                 textAlign: TextAlign.center,
                 style: text.bodyMedium.copyWith(color: colors.textSecondary)),
             const SizedBox(height: 24),
@@ -170,7 +173,7 @@ class _KeyPeopleReadingScreenState extends State<KeyPeopleReadingScreen> {
             ),
             if (!done && _slow) ...[
               const SizedBox(height: 24),
-              Text(kReadingSlow,
+              Text(t('keyPeople.reading.slow'),
                   textAlign: TextAlign.center,
                   style: text.bodySmall.copyWith(color: colors.textSecondary)),
             ],

@@ -11,6 +11,12 @@ import 'package:toden_flutter/src/liveness/voice_clips.dart';
 
 class _Device implements DeviceVoice {
   final List<String> said = [];
+
+  /// The language each phrase in [said] was asked in; null is the engine's own.
+  final List<String?> languages = [];
+
+  /// The languages the device has a voice for (primary subtags).
+  Set<String> voices = const {};
   int stops = 0;
   bool disposed = false;
   bool failSpeak = false;
@@ -20,11 +26,15 @@ class _Device implements DeviceVoice {
   void end() => _onDone?.call();
 
   @override
-  Future<void> speak(String text, {required void Function() onDone}) async {
+  Future<void> speak(String text, {required void Function() onDone, String? language}) async {
     if (failSpeak) throw Exception('engine');
     said.add(text);
+    languages.add(language);
     _onDone = onDone;
   }
+
+  @override
+  Future<bool> speaks(String language) async => voices.contains(primaryVoiceLanguage(language));
 
   @override
   Future<void> stop() async => stops++;
@@ -516,6 +526,137 @@ void main() {
         final again = preloads.obtain('srv|lyra|en', () => VoiceClipLoad(_Assets(), voice: 'lyra', language: 'en'));
         expect(again, isNot(same(failed)));
       });
+    });
+  });
+
+  // kyc-core docs/VOICE_GUIDANCE.md, "Other languages" (2026-12-07): the
+  // speaker is given the line the screen shows.
+  group('LivenessSpeaker in the flow language', () {
+    const french = {'Hold still': 'Ne bougez plus', 'Nod your head': 'Hochez la tête'};
+    String toEnglish(String text) =>
+        french.entries.where((e) => e.value == text).map((e) => e.key).firstOrNull ?? text;
+    final flow = SpokenLanguage(language: 'fr', toEnglish: toEnglish);
+    final multi = VoiceManifest.fromJson(const {
+      'version': 'v2',
+      'voices': {
+        'lyra': {'languages': ['en'], 'gender': 'female', 'country': 'GB'},
+        'elise': {'languages': ['en'], 'gender': 'female', 'country': 'US'},
+        'lucie': {'languages': ['fr'], 'gender': 'female', 'country': 'FR'},
+        'vitoria': {'languages': ['pt-BR'], 'gender': 'female', 'country': 'BR'},
+        'ines': {'languages': ['pt'], 'gender': 'female', 'country': 'PT'},
+      },
+      'fallbackCountry': 'US',
+      'fallbackCountries': {'fr': 'FR', 'pt': 'PT', 'pt-BR': 'BR'},
+      'phrases': {
+        'en': {'presence.position.holdStill': 'Hold still', 'presence.challenge.nod': 'Nod your head'},
+        'fr': {'presence.position.holdStill': 'Ne bougez plus', 'presence.challenge.nod': 'Hochez la tête'},
+        'pt': {'presence.position.holdStill': 'Não se mexa'},
+        'pt-BR': {'presence.position.holdStill': 'Fique parado'},
+      },
+    });
+    final noFrench = VoiceManifest.fromJson(const {
+      'version': 'v2',
+      'voices': {
+        'lyra': {'languages': ['en'], 'gender': 'female', 'country': 'GB'},
+        'elise': {'languages': ['en'], 'gender': 'female', 'country': 'US'},
+      },
+      'fallbackCountry': 'US',
+      'fallbackCountries': {'fr': 'FR'},
+      'phrases': {
+        'en': {'presence.position.holdStill': 'Hold still', 'presence.challenge.nod': 'Nod your head'},
+      },
+    });
+    final person = VoiceApplicant.of(choice: 'female', neighbours: true, country: 'FR', userId: 'person-1');
+
+    /// A speaker in [language] with [manifest]'s clips loaded, in fake time.
+    LivenessSpeaker speakerIn(FakeAsync async, SpokenLanguage? language, _Assets assets) {
+      final s = LivenessSpeaker(enabled: true, device: device, player: player, assets: assets, flow: language)
+        ..start(language: 'en-US', applicant: person);
+      async.flushMicrotasks();
+      return s;
+    }
+
+    test('says the shown line with a voice that speaks the flow language', () {
+      fakeAsync((async) {
+        final assets = _Assets(manifestFuture: () => Future.value(multi));
+        final s = speakerIn(async, flow, assets);
+        say(async, s, 'Ne bougez plus');
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(assets.fetched.map((r) => '${r.voice}/${r.language}').toSet(), {'lucie/fr'});
+        expect(device.said, isEmpty);
+      });
+    });
+
+    test('asks for the region the manifest has words for (pt-BR), not its primary language', () {
+      fakeAsync((async) {
+        final assets = _Assets(manifestFuture: () => Future.value(multi));
+        final s = speakerIn(async, SpokenLanguage(language: 'pt-BR', toEnglish: (t) => t), assets);
+        say(async, s, 'Fique parado');
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(assets.fetched.map((r) => '${r.voice}/${r.language}').toSet(), {'vitoria/pt-BR'});
+      });
+    });
+
+    test('with no Toden voice in the flow language, the device says the line in it when it can', () {
+      fakeAsync((async) {
+        device.voices = {'fr'};
+        final s = speakerIn(async, flow, _Assets(manifestFuture: () => Future.value(noFrench)));
+        say(async, s, 'Ne bougez plus');
+        expect(device.said, ['Ne bougez plus']);
+        expect(device.languages, ['fr']);
+        expect(player.played, isEmpty);
+      });
+    });
+
+    test('else says the English line, by a Toden voice, as before', () {
+      fakeAsync((async) {
+        final assets = _Assets(manifestFuture: () => Future.value(noFrench));
+        final s = speakerIn(async, flow, assets);
+        say(async, s, 'Ne bougez plus');
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(assets.fetched.map((r) => r.language).toSet(), {'en'});
+        expect(device.said, isEmpty);
+      });
+    });
+
+    test('else the device says the English line in English', () {
+      fakeAsync((async) {
+        final s = speakerIn(async, flow, _Assets(manifestFuture: () => Future.error(Exception('404'))));
+        say(async, s, 'Hochez la tête');
+        expect(device.said, ['Nod your head']);
+        expect(device.languages, [null], reason: "the engine's own language, en-US");
+      });
+    });
+
+    test('a manifest still on its way is waited for, then decides the words', () {
+      fakeAsync((async) {
+        final later = Completer<VoiceManifest>();
+        final s = speakerIn(async, flow, _Assets(manifestFuture: () => later.future));
+        say(async, s, 'Ne bougez plus');
+        async.elapse(const Duration(milliseconds: 500));
+        expect(device.said, isEmpty);
+        later.complete(noFrench);
+        async.flushMicrotasks();
+        expect(player.played, ['clip:presence.position.holdStill']);
+      });
+    });
+
+    test('changes nothing while the screen is in English', () {
+      fakeAsync((async) {
+        final assets = _Assets(manifestFuture: () => Future.value(multi));
+        final s = speakerIn(async, null, assets);
+        say(async, s, 'Hold still');
+        expect(assets.fetched.map((r) => r.language).toSet(), {'en'});
+        expect(player.played, ['clip:presence.position.holdStill']);
+      });
+    });
+
+    test('a load for the flow language is not the one for English', () {
+      final english = voiceLoadId('srv', language: 'en-US', applicant: person);
+      expect(voiceLoadId('srv', language: 'fr', fallbackLanguage: 'en-US', applicant: person), isNot(english));
+      expect(voiceLoadId('srv', language: 'pt-BR', fallbackLanguage: 'en-US'),
+          isNot(voiceLoadId('srv', language: 'pt', fallbackLanguage: 'en-US')));
+      expect(voiceLoadId('srv', language: 'EN-us', applicant: person), english);
     });
   });
 }

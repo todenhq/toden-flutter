@@ -1,9 +1,11 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
+import '../../i18n/text_scope.dart';
+import '../../widgets/document_card.dart' show documentImage;
+import '../../widgets/document_viewer.dart';
 
 // ─── The entrance thumbnails on the review card ──────────────────────────────
 //
@@ -37,6 +39,23 @@ class ReviewEntranceThumb extends StatelessWidget {
     // The hero wears the card's own radius (16), the smaller one a step down
     // (12): web's rounded-2xl beside rounded-xl.
     final radius = size == kReviewHeroSize ? UiRadius.md : UiRadius.sm;
+    final image = documentImage(bytes: bytes, path: path);
+    final label = context.verificationText('address.photo.badge');
+    // A tap opens the picture in the viewer, as every captured picture does.
+    return Semantics(
+      button: true,
+      label: viewLargerLabel(context, label),
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => openDocumentViewer(context, pages: [
+          DocumentViewerPage(label: label, image: image, aspect: 1),
+        ]),
+        child: _thumb(colors, radius, image),
+      ),
+    );
+  }
+
+  Widget _thumb(UiColorScheme colors, double radius, ImageProvider image) {
     return Container(
       width: size,
       height: size,
@@ -54,9 +73,7 @@ class ReviewEntranceThumb extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius - 4),
-        child: bytes != null
-            ? Image.memory(bytes!, fit: BoxFit.cover)
-            : Image.file(File(path!), fit: BoxFit.cover),
+        child: Image(image: image, fit: BoxFit.cover),
       ),
     );
   }

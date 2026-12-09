@@ -37,7 +37,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   final Map<String, String?> _errors = {};
 
   QuestionnaireConfig get _cfg =>
-      ref.read(verificationConfigProvider).questionnaire ?? const QuestionnaireConfig();
+      ref.read(verificationConfigProvider).questionnaire ??
+      const QuestionnaireConfig();
 
   @override
   void initState() {
@@ -77,7 +78,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     final empty = v == null ||
         (v is String && v.trim().isEmpty) ||
         (v is List && v.isEmpty);
-    if (f.required && empty) return 'This field is required.';
+    final t = context.verificationText;
+    if (f.required && empty) return t('questionnaire.error.required');
     if (empty) return null;
 
     // An "Other" choice obliges a description, whether or not the question
@@ -87,18 +89,23 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
     if (detailOption != null) {
       final detail = _answers[otherKeyFor(f)];
       if (detail is! String || detail.trim().isEmpty) {
-        return 'Tell us more about "${detailOption.label}".';
+        return t('questionnaire.error.detailRequired',
+            vars: {'option': detailOption.label});
       }
     }
     if (f.type == QuestionnaireFieldType.number ||
         f.type == QuestionnaireFieldType.money) {
       final n = v is num ? v : num.tryParse(v.toString());
-      if (n == null) return 'Enter a valid number.';
+      if (n == null) return t('questionnaire.error.invalidNumber');
       if (f.type == QuestionnaireFieldType.money && n < 0) {
-        return 'Amount cannot be negative.';
+        return t('questionnaire.error.negativeAmount');
       }
-      if (f.min != null && n < f.min!) return 'Must be at least ${f.min}.';
-      if (f.max != null && n > f.max!) return 'Must be at most ${f.max}.';
+      if (f.min != null && n < f.min!) {
+        return t('questionnaire.error.min', vars: {'min': f.min});
+      }
+      if (f.max != null && n > f.max!) {
+        return t('questionnaire.error.max', vars: {'max': f.max});
+      }
     }
     return null;
   }
@@ -149,14 +156,17 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
           // A money field shows its error on the amount itself (red edge and
           // message under it); printed here it sat under the currency control
           // and read as if the currency were missing.
-          if (_errors[f.key] != null && f.type != QuestionnaireFieldType.money) ...[
+          if (_errors[f.key] != null &&
+              f.type != QuestionnaireFieldType.money) ...[
             const SizedBox(height: UiSpacing.xs),
             Text(_errors[f.key]!,
                 style: text.bodySmall.copyWith(color: UiColors.error)),
           ],
           const SizedBox(height: UiSpacing.lg),
         ],
-        UiButton(label: context.verificationText('common.continue'), onPressed: _onContinue),
+        UiButton(
+            label: context.verificationText('common.continue'),
+            onPressed: _onContinue),
       ],
     );
   }
@@ -176,7 +186,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         controller: _controllers[otherKeyFor(f)],
         hint: (option.detailPlaceholder?.isNotEmpty ?? false)
             ? option.detailPlaceholder!
-            : 'Tell us more about "${option.label}"',
+            : context.verificationText('questionnaire.detailPlaceholder',
+                vars: {'option': option.label}),
         maxLength: 200,
         onChanged: (v) => _answers[otherKeyFor(f)] = v,
       ),
@@ -186,7 +197,14 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
   Widget _buildField(QuestionnaireField f) => switch (f.type) {
         QuestionnaireFieldType.text => UiInput(
             controller: _controllers[f.key],
-            hint: f.placeholder ?? 'Enter ${f.label.toLowerCase()}',
+            hint: f.placeholder ??
+                context
+                    .verificationText('questionnaire.textPlaceholder', vars: {
+                  // English reads the question's label mid-sentence.
+                  'label': context.flowLanguage == 'en'
+                      ? f.label.toLowerCase()
+                      : f.label,
+                }),
             onChanged: (v) => _answers[f.key] = v,
           ),
         QuestionnaireFieldType.number => UiInput(
@@ -246,8 +264,7 @@ class _FieldLabel extends StatelessWidget {
           TextSpan(text: field.label, style: text.label),
           if (field.required)
             TextSpan(
-                text: ' *',
-                style: text.label.copyWith(color: UiColors.error)),
+                text: ' *', style: text.label.copyWith(color: UiColors.error)),
         ])),
         if (field.helpText != null)
           Text(field.helpText!,
@@ -300,7 +317,7 @@ class _MoneyField extends StatelessWidget {
             height: controlHeight,
             child: UiSelect<String>(
               compact: true,
-              sheetTitle: 'Currency',
+              sheetTitle: context.verificationText('questionnaire.currency'),
               value: currency ?? field.currencies.first,
               options: [
                 for (final c in field.currencies)
@@ -383,7 +400,8 @@ class _SelectField extends StatelessWidget {
   Widget build(BuildContext context) {
     return UiSelect<String>(
       value: value,
-      hint: field.placeholder ?? 'Select an option',
+      hint: field.placeholder ??
+          context.verificationText('questionnaire.selectPlaceholder'),
       sheetTitle: field.label,
       options: [
         for (final o in field.options)
@@ -445,9 +463,13 @@ class _BooleanField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: _choice(context, context.verificationText('questionnaire.yes'), true)),
+        Expanded(
+            child: _choice(
+                context, context.verificationText('questionnaire.yes'), true)),
         const SizedBox(width: UiSpacing.sm),
-        Expanded(child: _choice(context, context.verificationText('questionnaire.no'), false)),
+        Expanded(
+            child: _choice(
+                context, context.verificationText('questionnaire.no'), false)),
       ],
     );
   }
@@ -526,7 +548,10 @@ class _DateField extends StatelessWidget {
             UiIcon(UiIcons.calendar, size: 18, color: colors.textSecondary),
             const SizedBox(width: UiSpacing.sm),
             Text(
-              value ?? (field.placeholder ?? 'Select a date'),
+              value ??
+                  (field.placeholder ??
+                      context
+                          .verificationText('questionnaire.datePlaceholder')),
               style: text.bodyMedium.copyWith(
                 color: value == null ? colors.textSecondary : colors.textDark,
               ),

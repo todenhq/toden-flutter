@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../i18n/text_scope.dart';
 
 import '../config/theme.dart';
 
@@ -60,8 +61,7 @@ class MrzScanOverlay extends StatelessWidget {
         ),
         const SizedBox(height: UiSpacing.md),
         Text(
-          'Line up the two rows of letters and « symbols at the bottom of the '
-          'photo page.',
+          context.verificationText('nfc.mrz.lineUp'),
           style: text.bodySmall.copyWith(color: colors.textSecondary),
           textAlign: TextAlign.center,
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/document_people.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 import 'ui_spinner.dart';
 
@@ -30,8 +31,9 @@ class KeyPeopleDocumentsNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
+    final t = context.verificationText;
     if (kept > 0 && !reading && added == 0) {
-      final note = documentPeopleKeptNote(kept);
+      final note = documentPeopleKeptNote(kept, t: t);
       return Semantics(
         liveRegion: true,
         label: note,
@@ -58,7 +60,7 @@ class KeyPeopleDocumentsNote extends StatelessWidget {
     if (reading) {
       return Semantics(
         liveRegion: true,
-        label: kDocumentPeopleReadingNote,
+        label: t('keyPeople.hints.readingDocuments'),
         excludeSemantics: true,
         child: Container(
           margin: const EdgeInsets.only(bottom: UiSpacing.md),
@@ -73,15 +75,15 @@ class KeyPeopleDocumentsNote extends StatelessWidget {
                 width: 20, height: 20, child: UiSpinner(color: colors.primary)),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(kDocumentPeopleReadingNote,
+              child: Text(t('keyPeople.hints.readingDocuments'),
                   style: text.bodySmall.copyWith(color: colors.textDark)),
             ),
           ]),
         ),
       );
     }
-    final title = documentPeopleFoundTitle(added);
-    final body = documentPeopleAddedNote(added);
+    final title = documentPeopleFoundTitle(added, t: t);
+    final body = documentPeopleAddedNote(added, t: t);
     return Semantics(
       liveRegion: true,
       label: '$title. $body',

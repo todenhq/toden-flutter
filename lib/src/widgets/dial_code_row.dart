@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'country_flag.dart';
+import '../config/regions.dart' show regionLabel;
 
 // ─── One country in the dial-code sheet ──────────────────────────────────────
 //
@@ -138,7 +140,7 @@ class DialCodeRegionHeader extends StatelessWidget {
       child: Semantics(
         header: true,
         child: Text(
-          region.toUpperCase(),
+          regionLabel(region, context.verificationText).toUpperCase(),
           style: text.bodySmall.copyWith(
             fontSize: 11,
             height: 16 / 11,

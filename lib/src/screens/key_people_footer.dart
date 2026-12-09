@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../widgets/dashed_border.dart';
 
 // The step's non-list furniture: the guidance box above the sections and the
@@ -72,7 +73,7 @@ class KeyPeopleTotals extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Total ownership listed',
+                context.verificationText('keyPeople.totals.label'),
                 style: text.bodyMedium.copyWith(
                   color: over ? UiColors.error : colors.textSecondary,
                 ),
@@ -90,8 +91,8 @@ class KeyPeopleTotals extends StatelessWidget {
         if (over) ...[
           const SizedBox(height: UiSpacing.xs),
           Text(
-            "Together the percentages can't exceed 100%, so reduce them by "
-            '${formatPct(totalPct - 100)}%.',
+            context.verificationText('keyPeople.totals.overError',
+                vars: {'over': formatPct(totalPct - 100)}),
             style: text.bodyMedium.copyWith(color: UiColors.error),
           ),
         ],

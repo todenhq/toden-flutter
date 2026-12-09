@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/toden_flutter.dart';
+import 'package:toden_flutter/src/config/upload_capture.dart';
 import 'package:toden_flutter/src/config/workflow_merge.dart';
 import 'package:toden_flutter/src/providers/verification_provider.dart';
 import 'package:toden_flutter/src/providers/verification_state.dart'
@@ -23,7 +24,8 @@ class _Api extends VerificationApiService {
   var _next = 0;
 
   @override
-  Future<String> upload(Uint8List bytes, String mimeType, String type) async {
+  Future<String> upload(Uint8List bytes, String mimeType, String type,
+      {UploadCapture? capture}) async {
     uploadTypes.add('$type:$mimeType');
     return 'med_${++_next}';
   }

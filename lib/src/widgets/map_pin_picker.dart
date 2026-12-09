@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/address_flow.dart' show kPinEpsilon;
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../utils/map_tiles.dart';
 import 'map_pin_picker_parts.dart';
 
@@ -108,9 +109,9 @@ class _MapPinPickerState extends State<MapPinPicker> {
     final colors = context.myazaColors;
     final radius = widget.cornerRadius ?? UiRadius.md;
     return Semantics(
-      label: widget.interactive
-          ? 'Map. Drag to position the pin on your address.'
-          : 'Map showing the pinned address.',
+      label: context.verificationText(widget.interactive
+          ? 'address.map.dragLabel'
+          : 'address.map.staticLabel'),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Container(

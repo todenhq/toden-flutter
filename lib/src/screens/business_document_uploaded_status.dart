@@ -26,7 +26,7 @@ class BusinessDocumentUploadedStatus extends StatelessWidget {
           const WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
-              padding: EdgeInsets.only(right: UiSpacing.xs + 2),
+              padding: EdgeInsetsDirectional.only(end: UiSpacing.xs + 2),
               child: UiIcon(UiIcons.circleCheck,
                   size: 14, color: UiColors.success),
             ),

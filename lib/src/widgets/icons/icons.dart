@@ -23,10 +23,22 @@ export 'app_icon.dart';
 class UiIcons {
   UiIcons._();
 
+  /// The icons that point along the line of reading (back, next, open), which
+  /// a right-to-left flow draws mirrored. [UiIcon] flips these unless told
+  /// otherwise.
+  static bool pointsAlongReading(UiIconData? icon) =>
+      icon != null &&
+      (identical(icon, arrowLeft) ||
+          identical(icon, arrowRight) ||
+          identical(icon, chevronRight) ||
+          identical(icon, moveLeft));
+
   static const UiIconData arrowLeft = HugeIcons.strokeRoundedArrowLeft01;
   static const UiIconData arrowRight = HugeIcons.strokeRoundedArrowRight01;
+
   /// Two arrows, left and right: one thing for another (the wrong-country comparison).
-  static const UiIconData swapHorizontal = HugeIcons.strokeRoundedArrowDataTransferHorizontal;
+  static const UiIconData swapHorizontal =
+      HugeIcons.strokeRoundedArrowDataTransferHorizontal;
   static const UiIconData badgeCheck = HugeIcons.strokeRoundedBadgeCheck;
   static const UiIconData bellRing = HugeIcons.strokeRoundedBellRing;
   static const UiIconData bookUser = HugeIcons.strokeRoundedBookUser;
@@ -36,6 +48,7 @@ class UiIcons {
   static const UiIconData cameraOff = HugeIcons.strokeRoundedCameraOff01;
   static const UiIconData check = HugeIcons.strokeRoundedCheck;
   static const UiIconData chevronDown = HugeIcons.strokeRoundedChevronDown;
+
   /// A select's closed field, as the web SDK's (Hugeicons ArrowUpDown, its ChevronsUpDown).
   static const UiIconData chevronsUpDown = HugeIcons.strokeRoundedArrowUpDown;
   static const UiIconData chevronRight = HugeIcons.strokeRoundedChevronRight;
@@ -69,8 +82,7 @@ class UiIcons {
   static const UiIconData mail = HugeIcons.strokeRoundedMail01;
   // One location icon everywhere: the pin with a house. All three names draw it.
   static const UiIconData mapPin = HugeIcons.strokeRoundedMapPinHouse;
-  static const UiIconData mapPinCheck =
-      HugeIcons.strokeRoundedLocationCheck01;
+  static const UiIconData mapPinCheck = HugeIcons.strokeRoundedLocationCheck01;
   static const UiIconData mapPinHouse = HugeIcons.strokeRoundedMapPinHouse;
   static const UiIconData mapPinned = HugeIcons.strokeRoundedMapPinHouse;
   // Hugeicons' Maximize02 is a PINCH GESTURE glyph (a hand), not the corner

@@ -47,6 +47,29 @@ Map<String, String>? pickEnhancedVoice(Object? voices, String language) {
   return best;
 }
 
+/// Whether [voices] (flutter_tts `getVoices`) or [languages] (`getLanguages`)
+/// hold any voice for [language], matched on its primary subtag: `fr` is
+/// spoken by a `fr-FR` or a `fr-CA` voice. Any voice counts, as in the other
+/// SDKs: the engine picks one for the language.
+bool deviceSpeaksLanguage(String language, {Object? voices, Object? languages}) {
+  final wanted = _primary(language);
+  if (wanted.isEmpty) return false;
+  if (voices is List) {
+    for (final voice in voices) {
+      final locale = voice is Map ? voice['locale'] : null;
+      if (locale is String && _primary(locale) == wanted) return true;
+    }
+  }
+  if (languages is List) {
+    for (final tag in languages) {
+      if (tag is String && _primary(tag) == wanted) return true;
+    }
+  }
+  return false;
+}
+
+String _primary(String tag) => _localeTag(tag).split('-').first;
+
 String _localeTag(String locale) =>
     locale.trim().replaceAll('_', '-').toLowerCase();
 
@@ -63,8 +86,12 @@ int _enhancedRank(Map<String, String> voice) {
 }
 
 /// [DeviceVoice] on flutter_tts. Output only: no microphone.
+///
+/// Speaks in its own [language] unless a phrase asks for another (the flow's,
+/// liveness_speaker.dart): the engine is switched to that language, and its
+/// best voice for it, only when the language changes.
 class FlutterTtsDeviceVoice implements DeviceVoice {
-  FlutterTtsDeviceVoice(String language) {
+  FlutterTtsDeviceVoice(this.language) {
     // An error ends the phrase as surely as its end does: the next one is not
     // held up by it.
     _tts
@@ -75,8 +102,17 @@ class FlutterTtsDeviceVoice implements DeviceVoice {
     _ready = _setUp(language).catchError((Object _) {});
   }
 
+  /// The language a phrase is said in when it asks for none.
+  final String language;
+
   final FlutterTts _tts = FlutterTts();
   late final Future<void> _ready;
+
+  /// The language the engine is set to; null until set.
+  String? _current;
+
+  /// The engine's voices, asked for once.
+  late final Future<Object?> _voices = _tts.getVoices.then<Object?>((v) => v, onError: (Object _) => null);
 
   /// Told when the phrase being said ends.
   void Function()? _onDone;
@@ -88,12 +124,18 @@ class FlutterTtsDeviceVoice implements DeviceVoice {
   }
 
   Future<void> _setUp(String language) async {
-    await _tts.setLanguage(language);
+    await _useLanguage(language);
     await _tts.setSpeechRate(0.5);
     await _tts.setVolume(1.0);
     await _tts.setPitch(1.0);
+  }
+
+  /// The engine set to [language], with its best voice for it where it has one.
+  Future<void> _useLanguage(String language) async {
+    _current = language;
+    await _tts.setLanguage(language);
     try {
-      final voice = pickEnhancedVoice(await _tts.getVoices, language);
+      final voice = pickEnhancedVoice(await _voices, language);
       if (voice != null) await _tts.setVoice(voice);
     } catch (_) {
       // The default voice for the language stays.
@@ -101,10 +143,26 @@ class FlutterTtsDeviceVoice implements DeviceVoice {
   }
 
   @override
-  Future<void> speak(String text, {required void Function() onDone}) async {
+  Future<void> speak(String text, {required void Function() onDone, String? language}) async {
     await _ready;
+    final wanted = language ?? this.language;
+    if (wanted != _current) {
+      // An engine that refuses the language says the line in the one it has.
+      await _useLanguage(wanted).catchError((Object _) {});
+    }
     _onDone = onDone;
     await _tts.speak(text);
+  }
+
+  @override
+  Future<bool> speaks(String language) async {
+    final voices = await _voices;
+    if (deviceSpeaksLanguage(language, voices: voices)) return true;
+    try {
+      return deviceSpeaksLanguage(language, languages: await _tts.getLanguages);
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

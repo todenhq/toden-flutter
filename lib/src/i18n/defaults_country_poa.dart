@@ -20,6 +20,9 @@ const Map<String, String> kCountryPoaTexts = {
   'selectDocument.country.search': 'Search countries…',
   'selectDocument.country.yourLocation': 'Your location',
   'selectDocument.country.noResults': 'No countries found.',
+  'selectDocument.country.suggested': 'Suggested',
+  'selectDocument.country.suggestedHint':
+      'Choose the country on your ID, even if you live somewhere else.',
   'selectDocument.combined.title': 'Choose your ID',
   'selectDocument.combined.description':
       'Pick the country that issued it, then the ID you will use.',

@@ -40,13 +40,17 @@ class AddressIntroGate extends StatelessWidget {
   });
 
   List<AskReason> _steps(TextFn t) => [
-        AskReason(UiIcons.mapPinHouse, t('address.intro.step1.title'), t('address.intro.step1.caption')),
+        AskReason(UiIcons.mapPinHouse, t('address.intro.step1.title'),
+            t('address.intro.step1.caption')),
         AskReason(
           UiIcons.radar,
           t('address.intro.step2.title'),
-          t(background ? 'address.intro.step2.caption.background' : 'address.intro.step2.caption'),
+          t(background
+              ? 'address.intro.step2.caption.background'
+              : 'address.intro.step2.caption'),
         ),
-        AskReason(UiIcons.bellRing, t('address.intro.step3.title'), t('address.intro.step3.caption')),
+        AskReason(UiIcons.bellRing, t('address.intro.step3.title'),
+            t('address.intro.step3.caption')),
       ];
 
   @override
@@ -71,7 +75,7 @@ class AddressIntroGate extends StatelessWidget {
         children: [
           const SizedBox(height: UiSpacing.md),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: stagger(const AskHero(icon: UiIcons.mapPinCheck), 0),
           ),
           const SizedBox(height: UiSpacing.md),
@@ -79,7 +83,10 @@ class AddressIntroGate extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(header: true, child: Text(t('address.intro.title'), style: text.heading2)),
+                Semantics(
+                    header: true,
+                    child:
+                        Text(t('address.intro.title'), style: text.heading2)),
                 const SizedBox(height: UiSpacing.xs),
                 Text(
                   t('address.intro.description'),
@@ -98,7 +105,8 @@ class AddressIntroGate extends StatelessWidget {
               children: [
                 AddressIntroDisclosures(background: background),
                 const SizedBox(height: UiSpacing.lg),
-                UiButton(label: t('address.intro.start'), onPressed: onAcknowledge),
+                UiButton(
+                    label: t('address.intro.start'), onPressed: onAcknowledge),
               ],
             ),
             360,

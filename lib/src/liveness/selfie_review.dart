@@ -56,8 +56,11 @@ class SelfieScene {
   final ShareBox face;
 }
 
-/// The face is at most this share of the window's width and height.
-const double kReviewFaceMaxFill = 0.8;
+/// The face is at most this share of the window's width and height: the
+/// capture's own limit (face_window.dart kFaceWindowMaxFill), so a face the
+/// capture accepted is shown at the size it was captured at (user report
+/// 2026-12-08: the review drew it differently from the capture).
+const double kReviewFaceMaxFill = 1.0;
 
 /// The face box from the detectors' centre and width (shares of the frame's
 /// width). The detectors' face boxes are about square, so its height in
@@ -78,32 +81,35 @@ ShareBox faceShareBox({
   );
 }
 
-/// One axis: central where the picture covers, and the face inside the window
-/// always.
+/// One axis: where the camera drew the picture (centred on the camera area),
+/// moved only as far as keeps the face inside the window. It used to move the
+/// face to the window's centre, so the review showed the face somewhere other
+/// than where the person had placed it (user report 2026-12-08).
 double _along(double screen, double size, double faceStart, double faceSize,
     double windowStart, double windowSize) {
-  final central =
-      windowStart + windowSize / 2 - (faceStart + faceSize / 2) * size;
-  final covering = size >= screen
-      ? math.min(0.0, math.max(screen - size, central))
-      : (screen - size) / 2;
+  final asCamera = (screen - size) / 2;
   // The face's near edge not before the window's, its far edge not past it.
   final least = windowStart - faceStart * size;
   final most = windowStart + windowSize - (faceStart + faceSize) * size;
-  return math.min(most, math.max(least, covering));
+  return math.min(most, math.max(least, asCamera));
 }
 
 /// Where the camera frame goes on the review, in the camera area's own
 /// points. [window] is the face window, its top [windowTop] down the camera
 /// area and centred across it.
+///
+/// [magnify] is how much larger than cover-fit the camera was drawn.
 Rect sceneOnReview(
   Size scene,
   ShareBox face,
   Size frame,
   Size window,
-  double windowTop,
-) {
-  final cover = math.max(frame.width / scene.width, frame.height / scene.height);
+  double windowTop, {
+  double magnify = 1,
+}) {
+  final cover =
+      math.max(frame.width / scene.width, frame.height / scene.height) *
+          magnify;
   // How much of the window the face takes drawn as the camera drew it.
   final fill = math.max(
     face.width * scene.width * cover / window.width,

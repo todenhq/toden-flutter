@@ -37,7 +37,7 @@ class PoaAcceptedLink extends StatelessWidget {
     final colors = context.myazaColors;
     final text = context.myazaText;
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: Semantics(
         button: true,
         child: InkWell(
@@ -85,7 +85,8 @@ Future<void> showPoaAcceptedSheet(
       context,
       isScrollControlled: true,
       title: context.verificationText('proofOfAddress.accepted.title'),
-      description: context.verificationText('proofOfAddress.accepted.description'),
+      description:
+          context.verificationText('proofOfAddress.accepted.description'),
       builder: (_) => PoaAcceptedSheet(
         kinds: kinds,
         selected: selected,
@@ -119,16 +120,22 @@ class PoaAcceptedSheet extends StatelessWidget {
       top: false,
       child: SingleChildScrollView(
         // The title and its line are in the house sheet header.
-        padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
+        padding: const EdgeInsets.fromLTRB(
+            UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
         child: SheetCard(
           children: [
             for (var i = 0; i < kinds.length; i++)
               Builder(builder: (context) {
                 final kind = kinds[i];
                 // The org's own name for 'other' stands alone.
-                final documents = kind == PoaDocumentType.other && (otherLabel?.isNotEmpty ?? false)
+                final documents = kind == PoaDocumentType.other &&
+                        (otherLabel?.isNotEmpty ?? false)
                     ? [otherLabel!]
-                    : [for (final s in acceptedPoaSubtypes(kind, poa.documentSubtypes)) t(poaSubtypeKey(s))];
+                    : [
+                        for (final s
+                            in acceptedPoaSubtypes(kind, poa.documentSubtypes))
+                          t(poaSubtypeKey(s))
+                      ];
                 final period = poaPeriodLabel(poaKindDays(poa, kind), t);
                 return SheetRow(
                   key: ValueKey(kind),
@@ -136,7 +143,8 @@ class PoaAcceptedSheet extends StatelessWidget {
                   icon: poaTypeIcon(kind),
                   title: labelFor(kind),
                   selected: kind == selected,
-                  semanticsLabel: '${labelFor(kind)}, $period: ${documents.join(', ')}',
+                  semanticsLabel:
+                      '${labelFor(kind)}, $period: ${documents.join(', ')}',
                   child: _KindDetails(period: period, documents: documents),
                 );
               }),
@@ -177,7 +185,8 @@ class _KindDetails extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(document, style: text.bodySmall.copyWith(color: colors.textDark)),
+                  child: Text(document,
+                      style: text.bodySmall.copyWith(color: colors.textDark)),
                 ),
               ],
             ),

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../config/id_types.dart' show countryLabel;
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'country_flag.dart';
 import 'key_people_await_pill.dart';
 import 'key_people_await_row.dart';
@@ -71,6 +71,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
     final text = context.myazaText;
     final colors = context.myazaColors;
     final row = widget.row;
+    final t = context.verificationText;
 
     return Container(
       padding: const EdgeInsets.all(UiSpacing.md),
@@ -97,7 +98,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                         ),
                         if (row.isApplicant)
                           TextSpan(
-                            text: '  (you)',
+                            text: '  ${t('keyPeople.await.you')}',
                             style: text.bodySmall
                                 .copyWith(color: colors.textSecondary),
                           ),
@@ -105,7 +106,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                           const WidgetSpan(
                             alignment: PlaceholderAlignment.middle,
                             child: Padding(
-                              padding: EdgeInsets.only(left: 6),
+                              padding: EdgeInsetsDirectional.only(start: 6),
                               child: AwaitCompanyChip(),
                             ),
                           ),
@@ -118,7 +119,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                     Text.rich(
                       TextSpan(children: [
                         TextSpan(
-                          text: '${roleLabel(row.role)}'
+                          text: '${roleLabel(row.role, t)}'
                               '${row.pct != null ? ' · ${row.pct}%' : ''}'
                               '${row.country != null ? ' · ' : ''}',
                         ),
@@ -126,11 +127,11 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                           WidgetSpan(
                             alignment: PlaceholderAlignment.middle,
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 4),
+                              padding: const EdgeInsetsDirectional.only(end: 4),
                               child: UiCountryFlag(country: row.country, size: 14),
                             ),
                           ),
-                          TextSpan(text: countryLabel(row.country!)),
+                          TextSpan(text: context.countryName(row.country!)),
                         ],
                       ]),
                       style: text.bodySmall.copyWith(color: colors.textSecondary),
@@ -152,7 +153,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                   borderRadius: BorderRadius.circular(UiRadius.full),
                 ),
                 child: Text(
-                  pillLabel(row.status, row.isCorporate),
+                  pillLabel(row.status, row.isCorporate, t),
                   style: text.bodySmall.copyWith(
                     color: pillFg(row.status, colors),
                     fontWeight: FontWeight.w700,
@@ -172,7 +173,9 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                 Expanded(
                   child: KeyPeopleActionPill(
                     icon: _copied ? UiIcons.check : UiIcons.copy,
-                    label: _copied ? 'Copied' : 'Copy link',
+                    label: _copied
+                        ? t('keyPeople.await.copied')
+                        : t('keyPeople.await.copyShort'),
                     onTap: _copy,
                   ),
                 ),
@@ -183,7 +186,7 @@ class KeyPeopleAwaitCardState extends State<KeyPeopleAwaitCard> {
                   child: Builder(
                     builder: (pillContext) => KeyPeopleActionPill(
                       icon: UiIcons.share2,
-                      label: 'Share',
+                      label: t('keyPeople.await.share'),
                       onTap: () => _share(pillContext),
                     ),
                   ),

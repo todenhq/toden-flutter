@@ -2,6 +2,7 @@ import '../config/address_book.dart';
 import '../config/bank_account.dart';
 import '../config/business_search.dart' show businessSearchQueryParameters;
 import '../config/signature.dart';
+import '../config/upload_capture.dart';
 import '../config/selfie_capture_check.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -9,7 +10,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../i18n/translate.dart';
 import '../nfc/emrtd_active_auth.dart';
+import '../liveness/camera_colour_switch.dart' show cameraColourCheckServed;
 import '../liveness/direction_plan.dart';
 import '../utils/map_tiles.dart' show MapLatLng;
 import '../utils/resolve_url.dart' show rebaseServerAssets;
@@ -22,6 +25,7 @@ export 'api_business.dart';
 export 'api_liveness.dart';
 export 'sdk_branding.dart';
 import 'sdk_branding.dart';
+import 'upload_refusal.dart';
 import '../config/ownership_pending.dart' show summaryOwnershipPending;
 
 // The Address Intelligence surface. Parts rather than sibling libraries
@@ -38,7 +42,7 @@ part 'api_bank_account.dart';
 // which SDK versions are in the wild and gate breaking API changes by version.
 // Keep in sync with pubspec.yaml `version`.
 
-const String kSdkVersion = '4.7.0';
+const String kSdkVersion = '4.8.0';
 
 // ─── Exception ────────────────────────────────────────────────────────────────
 
@@ -114,6 +118,11 @@ class DocumentCaptureCheckResult {
   /// server that does not check it (before 2026-11-09).
   final bool? complete;
 
+  /// Sharp enough to read. `false` = too blurry: the verification would fail
+  /// on it, so it is taken again (Core 2026-12-08). Null from an older
+  /// server, or when the focus could not be measured.
+  final bool? sharp;
+
   /// The document's machine-readable zone, read with every check digit valid,
   /// names the country the applicant picked. `false` = it names another one
   /// (the verification would decline it as `document_country_mismatch`).
@@ -133,14 +142,23 @@ class DocumentCaptureCheckResult {
   /// photo page again. Null from an older server, or when malformed.
   final DocumentChipAccess? chipAccess;
 
+  /// The holder's nationality (ISO alpha-2), sent only where the document
+  /// names one other than its own country, such as a residence card held by
+  /// a foreign national (Core 2026-12-08). The liveness voice speaks that
+  /// accent rather than the issuer's. Null from an older server, or when it
+  /// is not a two-letter code. Personal data: never logged or saved.
+  final String? nationality;
+
   const DocumentCaptureCheckResult({
     required this.side,
     this.face,
     this.barcode,
     this.complete,
+    this.sharp,
     this.country,
     this.issuingCountry,
     this.chipAccess,
+    this.nationality,
   });
 
   /// This answer, said of [side] instead.
@@ -149,9 +167,11 @@ class DocumentCaptureCheckResult {
         face: face,
         barcode: barcode,
         complete: complete,
+        sharp: sharp,
         country: country,
         issuingCountry: issuingCountry,
         chipAccess: chipAccess,
+        nationality: nationality,
       );
 
   factory DocumentCaptureCheckResult.fromJson(Map<String, dynamic> json) =>
@@ -161,12 +181,15 @@ class DocumentCaptureCheckResult {
         face: json['face'] is bool ? json['face'] as bool : null,
         barcode: json['barcode'] is bool ? json['barcode'] as bool : null,
         complete: json['complete'] is bool ? json['complete'] as bool : null,
+        sharp: json['sharp'] is bool ? json['sharp'] as bool : null,
         country: json['country'] is bool ? json['country'] as bool : null,
         issuingCountry: _isoCountry(json['issuingCountry']),
         chipAccess: DocumentChipAccess.fromJson(json['chipAccess']),
+        nationality: _isoCountry(json['nationality']),
       );
 
-  /// Two letters, upper-cased, or null: a malformed value offers no switch.
+  /// Two letters, upper-cased, or null: a malformed value offers no switch
+  /// and picks no voice.
   static String? _isoCountry(Object? value) {
     if (value is! String) return null;
     final code = value.trim().toUpperCase();
@@ -1118,6 +1141,11 @@ class SdkConfigResponse {
   /// that lets them pick one they saved before. Null on an older server.
   final AddressBookSwitches? addressBook;
 
+  /// Whether the platform runs the camera colour check on this organisation.
+  /// Core serves `cameraColourCheck: false` only when it is off; absent (or
+  /// true) is on (liveness/camera_colour_switch.dart).
+  final bool cameraColourCheck;
+
   const SdkConfigResponse({
     required this.environment,
     required this.idTypes,
@@ -1128,6 +1156,7 @@ class SdkConfigResponse {
     this.mapsFrameUrl,
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
+    this.cameraColourCheck = true,
   });
 
   factory SdkConfigResponse.fromJson(Map<String, dynamic> json) =>
@@ -1147,6 +1176,7 @@ class SdkConfigResponse {
         mapsFrameUrl: json['mapsFrameUrl'] as String?,
         playIntegrityCloudProjectNumber: playIntegrityProjectOf(json),
         addressBook: AddressBookSwitches.fromJson(json['addressBook']),
+        cameraColourCheck: cameraColourCheckServed(json['cameraColourCheck']),
       );
 }
 
@@ -1249,6 +1279,12 @@ class WorkflowResolution {
   final String? playIntegrityCloudProjectNumber;
   final AddressBookSwitches? addressBook;
 
+  /// Whether the platform runs the camera colour check on this organisation
+  /// (liveness/camera_colour_switch.dart): off when the workflow's config, or
+  /// the mapped applicant workflow's, serves `cameraColourCheck: false`. Read
+  /// here, never merged into the VerificationConfig a host shapes.
+  final bool cameraColourCheck;
+
   const WorkflowResolution({
     required this.flowId,
     required this.flowName,
@@ -1264,6 +1300,7 @@ class WorkflowResolution {
     this.mapsFrameUrl,
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
+    this.cameraColourCheck = true,
   });
 
   factory WorkflowResolution.fromJson(Map<String, dynamic> json) {
@@ -1272,13 +1309,16 @@ class WorkflowResolution {
     // never tell its pinned version from the one just fetched. `flow` is kept
     // as a fallback for any server that still sends it.
     final flow = ((json['workflow'] ?? json['flow']) as Map?)?.cast<String, dynamic>() ?? const {};
+    final config = (json['config'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final applicant = json['applicantWorkflow'] is Map
+        ? ApplicantWorkflow.fromJson(
+            (json['applicantWorkflow'] as Map).cast<String, dynamic>())
+        : null;
     return WorkflowResolution(
       flowId: flow['id'] as String? ?? '',
       flowName: flow['name'] as String? ?? '',
       flowVersion: (flow['version'] as num?)?.toInt() ?? 0,
-      config: WorkflowFlowConfig.fromJson(
-        (json['config'] as Map?)?.cast<String, dynamic>() ?? const {},
-      ),
+      config: WorkflowFlowConfig.fromJson(config),
       environment: json['environment'] as String? ?? 'SANDBOX',
       idTypes: ((json['idTypes'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
@@ -1288,10 +1328,7 @@ class WorkflowResolution {
           ? SdkConfigBranding.fromJson(
               (json['branding'] as Map).cast<String, dynamic>())
           : null,
-      applicantWorkflow: json['applicantWorkflow'] is Map
-          ? ApplicantWorkflow.fromJson(
-              (json['applicantWorkflow'] as Map).cast<String, dynamic>())
-          : null,
+      applicantWorkflow: applicant,
       geoCountry: json['geoCountry'] as String?,
       addressSearch: json['addressSearch'] == true,
       addressSearchMode: json['addressSearchMode'] as String?,
@@ -1300,6 +1337,8 @@ class WorkflowResolution {
       // Already narrowed by the workflow server-side (off when it turned reuse
       // off or runs always-on presence monitoring).
       addressBook: AddressBookSwitches.fromJson(json['addressBook']),
+      cameraColourCheck: cameraColourCheckServed(config['cameraColourCheck']) &&
+          cameraColourCheckServed(applicant?.config['cameraColourCheck']),
     );
   }
 }
@@ -1363,11 +1402,17 @@ class VerificationApiService {
   /// the host provided. Null, empty or over [kUploadSessionMax] sends none.
   String? Function()? uploadSession;
 
+  /// The flow's texts, for the SDK's own words on a failed request (a timeout,
+  /// no connection). Settable, like [uploadSession], so the notifier can bind
+  /// a service the host provided.
+  TextFn text;
+
   VerificationApiService({
     required this.baseUrl,
     required this.apiKey,
     this.deviceId,
     this.uploadSession,
+    this.text = defaultText,
     @visibleForTesting HttpClientAdapter? httpClientAdapter,
   }) : _dio = Dio(BaseOptions(
           baseUrl: baseUrl,
@@ -1411,12 +1456,15 @@ class VerificationApiService {
   // our server, which stores them in R2 and returns { mediaId } — referenced
   // later in the verify request.
   // [type] must be one of MediaType.* (document_front | document_back | selfie | *_video).
+  // [capture] says whether a document was taken by the SDK's own camera or
+  // picked from a file; only documents send it.
 
   Future<String> upload(
     Uint8List bytes,
     String mimeType,
-    String type,
-  ) async {
+    String type, {
+    UploadCapture? capture,
+  }) async {
     try {
       final ext = switch (mimeType) {
         'image/jpeg' => 'jpg',
@@ -1435,6 +1483,10 @@ class VerificationApiService {
           contentType: DioMediaType.parse(mimeType),
         ),
       });
+      // Camera or file, shown on the result. A server that predates it ignores it.
+      if (capture != null) {
+        form.fields.add(MapEntry('capture', capture.wireValue));
+      }
       // The attempt session, so the server can count a document's retries.
       final sessionId = _uploadSessionId();
       if (sessionId != null) form.fields.add(MapEntry('sessionId', sessionId));
@@ -2074,22 +2126,29 @@ class VerificationApiService {
       final rawMessage = data['message'] ?? (raw is Map ? raw['message'] : null);
       message = rawMessage is String ? rawMessage : null;
       if (statusCode == 402) error = 'insufficient_credits';
+      // A refusal the SDK words itself (a password-locked PDF): its own code,
+      // and its sentence in the flow's language rather than the server's English.
+      final refusal = uploadRefusalCode(data);
+      if (refusal != null) {
+        error = refusal;
+        message = text(kUploadRefusalTextKeys[refusal]!);
+      }
       details = errorDetailsFrom(statusCode, data);
     } else if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
         e.type == DioExceptionType.sendTimeout) {
       error = 'timeout';
-      message = 'The request timed out. Please check your connection.';
+      message = text('general.error.timeout');
       if (recordNetwork) recordJourneyEvent('network_error', detail: 'timeout');
     } else if (e.type == DioExceptionType.connectionError) {
       error = 'network_error';
-      message = 'Unable to connect to the server.';
+      message = text('general.error.cannotConnect');
       if (recordNetwork) recordJourneyEvent('network_error', detail: 'offline');
     }
 
     if (statusCode == 401) {
       error = 'invalid_api_key';
-      message ??= 'Invalid or revoked API key.';
+      message ??= text('general.error.invalidApiKey');
     }
 
     return VerificationApiException(

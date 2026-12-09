@@ -59,4 +59,6 @@ const Map<String, String> kBankAccountTexts = {
   'bankAccount.length.atMost': 'at most {max} {unit}',
   'bankAccount.unit.digits': 'digits',
   'bankAccount.unit.characters': 'characters',
+  // The one field this SDK names itself, for a server older than the served fields.
+  'bankAccount.field.accountNumber': 'Account number',
 };

@@ -58,7 +58,8 @@ class BusinessCompanyInfoFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(context.verificationText('business.companyInfo.title'), style: text.label),
+        Text(context.verificationText('business.companyInfo.title'),
+            style: text.label),
         const SizedBox(height: 2),
         Text(
           context.verificationText('business.companyInfo.description'),
@@ -75,7 +76,8 @@ class BusinessCompanyInfoFields extends StatelessWidget {
   Widget _field(BuildContext context, CompanyInfoField field) {
     final required = modes[field] == CompanyInfoMode.required;
     final ctrl = controllers[field]!;
-    final label = BusinessFieldLabel(label: field.label, required: required);
+    final label = BusinessFieldLabel(
+        label: field.labelIn(context.verificationText), required: required);
 
     switch (field) {
       case CompanyInfoField.phone:
@@ -90,7 +92,8 @@ class BusinessCompanyInfoFields extends StatelessWidget {
             label,
             const SizedBox(height: UiSpacing.xs),
             PhoneNumberInput(
-              defaultCountry: country.isNotEmpty ? country : (geoCountry ?? 'NG'),
+              defaultCountry:
+                  country.isNotEmpty ? country : (geoCountry ?? 'NG'),
               geoCountry: geoCountry,
               value: phoneValue,
               autofocus: false,
@@ -108,7 +111,7 @@ class BusinessCompanyInfoFields extends StatelessWidget {
             const SizedBox(height: UiSpacing.xs),
             BusinessDateField(
               value: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
-              placeholder: field.placeholder,
+              placeholder: field.placeholderIn(context.verificationText),
               onChanged: (iso) {
                 ctrl.text = iso;
                 onChanged(field, iso);
@@ -121,10 +124,10 @@ class BusinessCompanyInfoFields extends StatelessWidget {
         final error = switch (field) {
           CompanyInfoField.email
               when value.isNotEmpty && !isValidContactEmail(value) =>
-            'Enter a valid email address.',
+            context.verificationText('business.error.invalidEmail'),
           CompanyInfoField.website
               when value.isNotEmpty && !isValidWebsite(value) =>
-            'Enter a valid website, for example company.com',
+            context.verificationText('business.error.invalidWebsite'),
           _ => null,
         };
         return Column(
@@ -134,7 +137,7 @@ class BusinessCompanyInfoFields extends StatelessWidget {
             const SizedBox(height: UiSpacing.xs),
             UiInput(
               controller: ctrl,
-              hint: field.placeholder,
+              hint: field.placeholderIn(context.verificationText),
               keyboardType: switch (field) {
                 CompanyInfoField.email => TextInputType.emailAddress,
                 CompanyInfoField.website => TextInputType.url,

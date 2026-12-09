@@ -1,3 +1,5 @@
+import '../i18n/translate.dart';
+
 // ─── Why a fix could not be taken ────────────────────────────────────────────
 //
 // A refused permission, a phone that cannot place itself (location switched
@@ -8,19 +10,15 @@
 
 enum LocationFailure { denied, unavailable, timeout, unsupported }
 
-/// The message for [reason]. Placing the pin by hand always works, so every
-/// line says so rather than leaving the applicant stuck. Null (a failure the
-/// cache never recorded) reads as unsupported.
-String locationFailureMessage(LocationFailure? reason) {
-  switch (reason) {
-    case LocationFailure.denied:
-      return "Location access is blocked for this app. Allow it in your phone's Settings, then try again, or place the pin yourself.";
-    case LocationFailure.unavailable:
-      return 'Your phone could not work out where it is right now. Check that location is switched on, then try again, or place the pin yourself.';
-    case LocationFailure.timeout:
-      return 'Finding your location took too long. Try again, or place the pin yourself.';
-    case LocationFailure.unsupported:
-    case null:
-      return 'This device cannot share its location. Place the pin yourself.';
-  }
-}
+/// The message for [reason], in the flow's language ([t]). Placing the pin by
+/// hand always works, so every line says so rather than leaving the applicant
+/// stuck. Null (a failure the cache never recorded) reads as unsupported. The
+/// keys are the web SDK's (address-search.ts); the wording is this SDK's own.
+String locationFailureMessage(LocationFailure? reason,
+        [TextFn t = defaultText]) =>
+    t(switch (reason) {
+      LocationFailure.denied => 'address.location.denied',
+      LocationFailure.unavailable => 'address.location.unavailable',
+      LocationFailure.timeout => 'address.location.timeout',
+      LocationFailure.unsupported || null => 'address.location.unsupported',
+    });

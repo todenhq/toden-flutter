@@ -6,6 +6,7 @@ import '../config/immersive_layout.dart';
 import '../config/theme.dart';
 import '../widgets/icons/icons.dart';
 import '../widgets/immersive_glass.dart';
+import '../i18n/text_scope.dart';
 
 /// Back and close for the full-screen camera, which has no header to hold
 /// them. Drawn by the shell, which owns what each of them does.
@@ -36,24 +37,26 @@ class LivenessImmersiveControls extends StatelessWidget {
     return Stack(
       children: [
         if (onBack != null)
-          Positioned(
+          // At the start of the reading line: the left in English, the right
+          // in a right-to-left flow, the arrow mirrored with it (UiIcon).
+          PositionedDirectional(
             top: top,
-            left: side,
+            start: side,
             child: _GlassButton(
               // The document camera's back arrow.
-              icon: UiIcons.arrowLeft,
-              label: 'Back',
+              icon: UiIcons.moveLeft,
+              label: context.verificationText('presence.camera.backLabel'),
               target: target,
               onTap: onBack!,
             ),
           ),
         if (onClose != null)
-          Positioned(
+          PositionedDirectional(
             top: top,
-            right: side,
+            end: side,
             child: _GlassButton(
               icon: UiIcons.x,
-              label: 'Close',
+              label: context.verificationText('common.close'),
               target: target,
               onTap: onClose!,
             ),

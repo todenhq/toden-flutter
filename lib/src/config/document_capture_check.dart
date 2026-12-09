@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import '../services/api_service.dart' show DocumentCaptureCheckResult;
 import '../services/mrz_parser.dart' show MrzScan, mrzScanFromAccessKey;
 
@@ -25,6 +26,9 @@ import '../services/mrz_parser.dart' show MrzScan, mrzScanFromAccessKey;
 // answer (null, an error, a timeout) reads as no problem at all.
 //
 // Mirrored in the web and React Native SDKs: keep the copy word for word.
+// Every line is a text (i18n/defaults_config.dart, under the web SDK's keys);
+// each helper takes the flow's [TextFn] and reads English without one. The
+// constants below are the English, kept for callers and tests.
 
 const String kCaptureCheckTitle = 'Check your photos';
 const String kCaptureCheckContinueAnyway = 'Continue anyway';
@@ -37,7 +41,7 @@ const String kCaptureCheckChooseCountry = 'Choose another country';
 
 /// What the server found wrong on a side: a document issued in another
 /// country than the one picked, or something it could not find.
-enum CaptureProblemKind { wrongCountry, notComplete, noFace, noBarcode }
+enum CaptureProblemKind { wrongCountry, notComplete, blurry, noFace, noBarcode }
 
 /// One finding: which side (`front` | `back`), and what was missing on it.
 class CaptureProblem {
@@ -83,6 +87,9 @@ List<CaptureProblem> captureCheckProblems(
     for (final side in _kSides) ...[
       if (missing(side, (r) => r.complete))
         CaptureProblem(side, CaptureProblemKind.notComplete),
+      // Too blurry to read: the verification would fail on it (2026-12-08).
+      if (missing(side, (r) => r.sharp))
+        CaptureProblem(side, CaptureProblemKind.blurry),
       if (missing(side, (r) => r.face))
         CaptureProblem(side, CaptureProblemKind.noFace),
       if (missing(side, (r) => r.barcode))
@@ -92,10 +99,11 @@ List<CaptureProblem> captureCheckProblems(
 }
 
 /// Whether the applicant may go on with the photos as they are. Never with a
-/// cut-off document (it must be taken again) or one from another country (it
+/// cut-off or blurry document (it must be taken again) or one from another country (it
 /// must be another document, or another country).
 bool canContinueAnyway(List<CaptureProblem> problems) => !problems.any((p) =>
     p.kind == CaptureProblemKind.notComplete ||
+    p.kind == CaptureProblemKind.blurry ||
     p.kind == CaptureProblemKind.wrongCountry);
 
 /// Whether the document was issued in another country than the one picked.
@@ -111,28 +119,32 @@ List<String> captureProblemSides(List<CaptureProblem> problems) => [
 /// What to tell the applicant. Each line names the cause and the fix.
 /// [country] is the picked country's name (countryLabel), read only by
 /// [CaptureProblemKind.wrongCountry].
-String captureProblemMessage(CaptureProblemKind kind, {String country = ''}) =>
+String captureProblemMessage(
+  CaptureProblemKind kind, {
+  String country = '',
+  TextFn t = defaultText,
+}) =>
     switch (kind) {
       CaptureProblemKind.wrongCountry =>
-        "This document isn't from $country. Use a document issued in "
-            '$country, or change the country you picked.',
-      CaptureProblemKind.notComplete =>
-        "We couldn't see the whole of your ID. Retake it with all four "
-            'corners inside the frame and a little space around the edges.',
-      CaptureProblemKind.noFace =>
-        "We couldn't see the face in the photo on the front of your ID. "
-            'Retake it in good light, with the ID out of any plastic cover and '
-            'no glare over the photo.',
-      CaptureProblemKind.noBarcode =>
-        "We couldn't read the barcode on the back of your ID. Retake it with "
-            'the ID out of any plastic cover, flat, filling the frame and with '
-            'no glare over the barcode.',
+        t('uploadDocument.check.wrongCountry', vars: {'country': country}),
+      CaptureProblemKind.notComplete => t('uploadDocument.check.notComplete'),
+      CaptureProblemKind.blurry => t('uploadDocument.check.blurry'),
+      CaptureProblemKind.noFace => t('uploadDocument.check.noFace'),
+      CaptureProblemKind.noBarcode => t('uploadDocument.check.noBarcode'),
     };
 
 /// The retake button for [side]. An upload-only flow picked its photos rather
 /// than taking them, so it says "Replace", as the review thumbnails do.
-String captureRetakeLabel(String side, {required bool uploadOnly}) =>
-    '${uploadOnly ? 'Replace' : 'Retake'} ${side == 'back' ? 'back' : 'front'}';
+String captureRetakeLabel(
+  String side, {
+  required bool uploadOnly,
+  TextFn t = defaultText,
+}) {
+  final back = side == 'back';
+  return t(uploadOnly
+      ? (back ? 'uploadDocument.replaceBack' : 'uploadDocument.replaceFront')
+      : (back ? 'uploadDocument.retakeBack' : 'uploadDocument.retakeFront'));
+}
 
 /// The country the document names (ISO alpha-2), from the first answer that
 /// said the document is from another country and named one. Null from an
@@ -142,6 +154,19 @@ String? detectedIssuingCountry(List<DocumentCaptureCheckResult?> results) {
     if (r != null && r.country == false && r.issuingCountry != null) {
       return r.issuingCountry;
     }
+  }
+  return null;
+}
+
+/// The holder's nationality (ISO alpha-2) from the first answer, on any side,
+/// that named one, or null when none did: where it is not the document's own
+/// country (a residence card held by a foreign national), the liveness voice
+/// follows it (kyc-core docs/VOICE_GUIDANCE.md, "Who speaks", 2026-12-08).
+/// Personal data: held only in the flow's state, never logged or sent.
+String? holderNationality(List<DocumentCaptureCheckResult?> results) {
+  for (final r in results) {
+    final code = r?.nationality;
+    if (code != null) return code;
   }
   return null;
 }
@@ -187,24 +212,29 @@ MrzScan? chipAccessScan(
 // tap that fixes it. Country arguments are names (countryLabel), not codes.
 
 /// How the card names the document: "passport", "driver's licence", or "ID".
-String captureDocumentNoun(String? idTypeKey) => switch (idTypeKey) {
-      'passport' => 'passport',
-      'drivers-license' => "driver's licence",
-      _ => 'ID',
-    };
+String captureDocumentNoun(String? idTypeKey, {TextFn t = defaultText}) =>
+    t(switch (idTypeKey) {
+      'passport' => 'uploadDocument.check.doc.passport',
+      'drivers-license' => 'uploadDocument.check.doc.driversLicence',
+      _ => 'uploadDocument.check.doc.id',
+    });
 
 /// The card's title: the country the document is from, else the one it is not.
 String wrongCountryTitle({
   required String doc,
   required String picked,
   String? detected,
+  TextFn t = defaultText,
 }) =>
     detected == null
-        ? "This document isn't from $picked"
-        : 'This $doc is from $detected';
+        ? t('uploadDocument.check.issuedIn.unknownTitle',
+            vars: {'picked': picked})
+        : t('uploadDocument.check.issuedIn.title',
+            vars: {'doc': doc, 'country': detected});
 
 /// The line under the title.
-String wrongCountrySubtitle(String picked) => 'You chose $picked.';
+String wrongCountrySubtitle(String picked, {TextFn t = defaultText}) =>
+    t('uploadDocument.check.issuedIn.picked', vars: {'picked': picked});
 
 /// What to do about it. [canSwitch]: "Switch to {detected}" is offered.
 /// [canChangeCountry]: the flow lets the applicant pick another country.
@@ -214,34 +244,43 @@ String wrongCountryBody({
   String? detected,
   required bool canSwitch,
   required bool canChangeCountry,
+  TextFn t = defaultText,
 }) {
   if (detected != null && canSwitch) {
-    return 'Switch to $detected to continue with this $doc.';
+    return t('uploadDocument.check.issuedIn.switchBody',
+        vars: {'country': detected, 'doc': doc});
   }
   if (detected != null && canChangeCountry) {
-    return "$detected isn't offered in this verification. "
-        'Use a document issued in $picked.';
+    return t('uploadDocument.check.issuedIn.notOffered',
+        vars: {'country': detected, 'picked': picked});
   }
   if (canChangeCountry) {
-    return 'Use a document issued in $picked, or choose another country.';
+    return t('uploadDocument.check.issuedIn.useOrChoose',
+        vars: {'picked': picked});
   }
-  return 'Use a document issued in $picked.';
+  return t('uploadDocument.check.issuedIn.useOnly', vars: {'picked': picked});
 }
 
 /// The one-tap switch.
-String captureSwitchCountryLabel(String detected) => 'Switch to $detected';
+String captureSwitchCountryLabel(String detected, {TextFn t = defaultText}) =>
+    t('uploadDocument.check.switchCountry', vars: {'country': detected});
 
 /// The comparison's caption over the picked country.
 const String kCaptureCheckYouChose = 'You chose';
 
 /// The comparison's caption over the country the document names.
-String captureYourDocumentCaption(String doc) => 'Your $doc';
+String captureYourDocumentCaption(String doc, {TextFn t = defaultText}) =>
+    t('uploadDocument.check.yourDoc', vars: {'doc': doc});
 
 /// The reminder's button, left on the review when the sheet is put away.
 const String kCaptureCheckSeeOptions = 'See options';
 
 /// The retake, for a document from another country: a different document.
 /// Short enough for a 320pt phone; the button's flag says which country.
-String captureOtherDocumentLabel({required bool uploadOnly}) =>
-    '${uploadOnly ? 'Upload' : 'Scan'} another document';
-
+String captureOtherDocumentLabel({
+  required bool uploadOnly,
+  TextFn t = defaultText,
+}) =>
+    t(uploadOnly
+        ? 'uploadDocument.check.uploadFrom'
+        : 'uploadDocument.check.scanFrom');

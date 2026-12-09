@@ -111,7 +111,7 @@ List<BusinessDocumentGroup> businessDocumentGroups(
   WorkflowBusinessConfig? business, [
   TextFn t = defaultText,
 ]) {
-  final slots = resolveBusinessDocumentTypes(business);
+  final slots = resolveBusinessDocumentTypes(business, t);
   final groups = <BusinessDocumentGroup>[];
   for (final key in kBusinessDocumentGroupOrder) {
     final inGroup = slots

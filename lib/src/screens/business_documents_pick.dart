@@ -32,7 +32,8 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
   Future<void> _upload(BusinessDocumentGroup group, PickedDocument file) async {
     final key = group.key;
     final bytes = file.bytes;
-    final sizeError = uploadSizeError(file.mimeType, bytes.length);
+    final sizeError = uploadSizeError(file.mimeType, bytes.length,
+        t: context.verificationText);
     if (sizeError != null) {
       _fail(key, sizeError);
       return;
@@ -43,7 +44,8 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
     try {
       final notifier = ref.read(kYCNotifierProvider.notifier);
       final mediaId = await notifier.api
-          .upload(bytes, file.mimeType, MediaType.businessDocument);
+          .upload(bytes, file.mimeType, MediaType.businessDocument,
+              capture: file.capture);
       if (!mounted) return;
       notifier.setBusinessDocuments(withGroupUpload(
         group,

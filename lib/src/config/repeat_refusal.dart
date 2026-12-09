@@ -111,13 +111,46 @@ String repeatRefusalText(RepeatRefusal refusal, {TextFn t = defaultTextFn}) =>
 /// server's sentence for an approval repeats the title word for word, so it
 /// goes to the app through onError and the screen keeps words that add to
 /// the title (as the RN SDK does).
-String repeatRefusalScreenText(RepeatRefusal refusal, {TextFn t = defaultTextFn}) =>
+String repeatRefusalScreenText(RepeatRefusal refusal,
+        {TextFn t = defaultTextFn}) =>
     t(repeatRefusalKeys(refusal.code).message);
 
 /// The still-being-checked track: received, being checked now, then the
 /// result. In lockstep with the RN SDK's PENDING_TRACK.
 const List<({String stage, String title, String caption})> kPendingTrack = [
-  (stage: 'Done', title: 'Details received', caption: 'We have everything we need from you.'),
-  (stage: 'Now', title: 'Being checked', caption: 'This can take a little while.'),
-  (stage: 'Next', title: "You'll hear back", caption: "We'll let you know the result."),
+  (
+    stage: 'Done',
+    title: 'Details received',
+    caption: 'We have everything we need from you.'
+  ),
+  (
+    stage: 'Now',
+    title: 'Being checked',
+    caption: 'This can take a little while.'
+  ),
+  (
+    stage: 'Next',
+    title: "You'll hear back",
+    caption: "We'll let you know the result."
+  ),
+];
+
+/// [kPendingTrack]'s text keys, in the same order, so the track reads in the
+/// flow's language.
+const List<({String stage, String title, String caption})> kPendingTrackKeys = [
+  (
+    stage: 'result.pendingTrack.received.stage',
+    title: 'result.pendingTrack.received.title',
+    caption: 'result.pendingTrack.received.caption',
+  ),
+  (
+    stage: 'result.pendingTrack.checking.stage',
+    title: 'result.pendingTrack.checking.title',
+    caption: 'result.pendingTrack.checking.caption',
+  ),
+  (
+    stage: 'result.pendingTrack.result.stage',
+    title: 'result.pendingTrack.result.title',
+    caption: 'result.pendingTrack.result.caption',
+  ),
 ];

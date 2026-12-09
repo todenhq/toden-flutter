@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/business.dart' show KeyPersonRole;
+import '../i18n/text_scope.dart';
 import '../config/business_application.dart';
 import '../config/key_people_sections.dart';
 import '../config/theme.dart';
@@ -50,7 +51,9 @@ Future<KeyPersonSheetResult?> showKeyPersonSheet(
     context,
     isScrollControlled: true,
     // The heading rides the house sheet header, beside its close.
-    title: editing ? 'Edit person' : 'Add a person',
+    title: editing
+        ? context.verificationText('keyPeople.sheet.editPerson')
+        : context.verificationText('keyPeople.sheet.addAPerson'),
     builder: (_) => _KeyPersonSheetBody(
       editing: editing,
       section: section,
@@ -133,16 +136,18 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
     final draftPct = _draft.ownershipValue;
     final combinedTotal = widget.otherPctTotal + (draftPct ?? 0);
     final combinedPctError = combinedTotal > 100
-        ? 'Combined ownership would be ${_fmtPct(combinedTotal)}%, over by '
-            '${_fmtPct(combinedTotal - 100)}%.'
+        ? context
+            .verificationText('keyPeople.form.ownership.combinedError', vars: {
+            'total': _fmtPct(combinedTotal),
+            'over': _fmtPct(combinedTotal - 100),
+          })
         : null;
     final canSave = _draft.isValidWith(widget.emailRequiredFor);
 
     // The sheet is lifted above the keyboard and sized against the space that
     // remains, so the focused field is never underneath the keys.
     return Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         top: false,
         child: Column(
@@ -155,8 +160,7 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 // The sheets' own side padding (sheet_parts.dart;
                 // 2026-12-02).
-                padding: const EdgeInsets.symmetric(
-                    horizontal: UiSpacing.lg),
+                padding: const EdgeInsets.symmetric(horizontal: UiSpacing.lg),
                 child: KeyPersonForm(
                   entry: _draft,
                   section: widget.section,
@@ -184,10 +188,12 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   UiButton(
-                    label: widget.editing ? 'Save changes' : 'Add person',
+                    label: widget.editing
+                        ? context.verificationText('keyPeople.sheet.save')
+                        : context.verificationText('keyPeople.sheet.addPerson'),
                     onPressed: canSave
-                        ? () => Navigator.of(context)
-                            .pop(KeyPersonSaved(_draft))
+                        ? () =>
+                            Navigator.of(context).pop(KeyPersonSaved(_draft))
                         : null,
                   ),
                   if (widget.editing) ...[
@@ -195,10 +201,11 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
                     SizedBox(
                       height: 44,
                       child: TextButton(
-                        onPressed: () => Navigator.of(context)
-                            .pop(const KeyPersonRemoved()),
+                        onPressed: () =>
+                            Navigator.of(context).pop(const KeyPersonRemoved()),
                         child: Text(
-                          'Remove this person',
+                          context
+                              .verificationText('keyPeople.sheet.removePerson'),
                           style: text.bodySmall.copyWith(
                             color: UiColors.error,
                             fontWeight: FontWeight.w600,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/business.dart';
+import '../i18n/text_scope.dart';
 import '../config/registration_hint.dart';
 import '../config/theme.dart';
 import '../services/api_business.dart';
@@ -56,7 +57,8 @@ class BusinessNumberEntry extends StatelessWidget {
         if (notice != null) ...[
           UiAlert(
             variant: UiAlertVariant.info,
-            title: 'Enter the registration number',
+            title:
+                context.verificationText('business.details.numberEntryTitle'),
             message: notice!,
           ),
           const SizedBox(height: UiSpacing.md),

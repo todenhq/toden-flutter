@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../utils/selfie_sharpness.dart';
 import 'ui_alert.dart';
 
@@ -13,6 +14,7 @@ import 'ui_alert.dart';
 // A NOTICE, NEVER A GATE (see utils/selfie_sharpness.dart). Nothing here can
 // disable Continue, and a photo that could not be measured shows nothing.
 
+// The English; the notice reads them by key.
 const String kSelfieSoftTitle = 'This photo looks blurry';
 const String kSelfieSoftMessage =
     'For the best chance of a match, retake it holding the phone steady '
@@ -76,13 +78,13 @@ class _SelfieSoftNoticeState extends State<SelfieSoftNotice> {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
       child: _soft
-          ? const Padding(
-              key: ValueKey('selfie-soft'),
-              padding: EdgeInsets.only(top: UiSpacing.lg),
+          ? Padding(
+              key: const ValueKey('selfie-soft'),
+              padding: const EdgeInsets.only(top: UiSpacing.lg),
               child: UiAlert(
                 variant: UiAlertVariant.warning,
-                title: kSelfieSoftTitle,
-                message: kSelfieSoftMessage,
+                title: context.verificationText('presence.selfieSoft.title'),
+                message: context.verificationText('presence.selfieSoft.message'),
               ),
             )
           : const SizedBox.shrink(key: ValueKey('selfie-sharp')),

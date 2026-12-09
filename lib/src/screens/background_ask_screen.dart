@@ -73,7 +73,8 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
     if (!mounted) return;
     setState(() {});
     // The permission arrived while Settings was on offer: nothing left to ask.
-    if (!widget.controller.settingsOffer && widget.controller.outcome == BackgroundOutcome.on) {
+    if (!widget.controller.settingsOffer &&
+        widget.controller.outcome == BackgroundOutcome.on) {
       _finish();
     }
   }
@@ -105,23 +106,26 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
     final policy = presencePolicyOf(widget.config);
     final effort = effortWithoutBackground(policy, isBusiness: business);
     final reasons = [
-      AskReason(UiIcons.check, 'Nothing more to do', effortSentence(effort, isBusiness: business)),
-      AskReason(UiIcons.timer, 'Done sooner', withinSentence(policy.windowDays)),
+      AskReason(UiIcons.check, t('address.background.ask.nothingMore'),
+          effortSentence(effort, isBusiness: business, t: t)),
+      AskReason(UiIcons.timer, t('address.background.ask.sooner'),
+          withinSentence(policy.windowDays, t: t)),
       AskReason(
         UiIcons.shieldCheck,
-        'Only this address',
-        business
-            ? 'We only check whether your phone is at the premises. We never see where else you go.'
-            : 'We only check whether your phone is at this address. We never see where else you go.',
+        t('address.background.ask.onlyAddress'),
+        t(business
+            ? 'address.background.ask.onlyAddressBody.business'
+            : 'address.background.ask.onlyAddressBody'),
       ),
     ];
     final offer = widget.controller.settingsOffer;
     final steps = offer
-        ? backgroundSettingsSteps(isIOS: Platform.isIOS)
+        ? backgroundSettingsSteps(isIOS: Platform.isIOS, t: t)
         : backgroundAllowSteps(
             isIOS: Platform.isIOS,
             androidApi: widget.controller.androidApi,
             foregroundGranted: widget.controller.foregroundGranted,
+            t: t,
           );
 
     final content = Column(
@@ -133,13 +137,17 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
         Semantics(
           header: true,
           child: Text(
-            t(business ? 'address.background.title.business' : 'address.background.title'),
+            t(business
+                ? 'address.background.title.business'
+                : 'address.background.title'),
             style: text.heading2,
           ),
         ),
         const SizedBox(height: UiSpacing.xs),
         Text(
-          t(business ? 'address.background.description.business' : 'address.background.description'),
+          t(business
+              ? 'address.background.description.business'
+              : 'address.background.description'),
           style: text.bodyMedium.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: UiSpacing.lg),
@@ -151,7 +159,9 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
     final actions = <Widget>[
       const SizedBox(height: UiSpacing.md),
       if (offer)
-        const UiButton(label: 'Open Settings', onPressed: openLocationSettings)
+        UiButton(
+            label: t('address.background.ask.openSettings'),
+            onPressed: openLocationSettings)
       else
         UiButton(
           label: t('address.background.allow'),
@@ -180,7 +190,10 @@ class _BackgroundAskScreenState extends State<BackgroundAskScreen> {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (constraints.hasBoundedHeight) Expanded(child: SingleChildScrollView(child: content)) else content,
+          if (constraints.hasBoundedHeight)
+            Expanded(child: SingleChildScrollView(child: content))
+          else
+            content,
           ...actions,
         ],
       ),

@@ -44,7 +44,7 @@ Future<void> showAddressDetailsSheet(
     isScrollControlled: true,
     title: context.verificationText('address.details.title'),
     description: anyRequired
-        ? 'Correct anything the map got wrong. Fields marked * are required.'
+        ? context.verificationText('address.details.hint.required')
         : context.verificationText('address.details.hint'),
     builder: (_) => _AddressDetailsBody(
       isBusiness: isBusiness,
@@ -86,65 +86,129 @@ class _AddressDetailsBodyState extends State<_AddressDetailsBody> {
   // gap only while the applicant has never touched the field (null).
   String _shown(String? typed, String? part) => typed ?? (part ?? '').trim();
 
-  late final _number = TextEditingController(text: widget.address.propertyNumber);
-  late final _street = TextEditingController(text: _shown(widget.address.street, widget.parts?.street));
+  late final _number =
+      TextEditingController(text: widget.address.propertyNumber);
+  late final _street = TextEditingController(
+      text: _shown(widget.address.street, widget.parts?.street));
   late final _unit = TextEditingController(text: widget.address.unit ?? '');
-  late final _building = TextEditingController(text: widget.address.propertyName);
-  late final _directions = TextEditingController(text: widget.address.directions);
-  late final _neighbourhood = TextEditingController(text: _shown(widget.address.neighbourhood, widget.parts?.area));
-  late final _city = TextEditingController(text: _shown(widget.address.city, widget.parts?.city));
-  late final _state = TextEditingController(text: _shown(widget.address.state, widget.parts?.state));
-  late final _postcode = TextEditingController(text: _shown(widget.address.postcode, widget.parts?.postcode));
+  late final _building =
+      TextEditingController(text: widget.address.propertyName);
+  late final _directions =
+      TextEditingController(text: widget.address.directions);
+  late final _neighbourhood = TextEditingController(
+      text: _shown(widget.address.neighbourhood, widget.parts?.area));
+  late final _city = TextEditingController(
+      text: _shown(widget.address.city, widget.parts?.city));
+  late final _state = TextEditingController(
+      text: _shown(widget.address.state, widget.parts?.state));
+  late final _postcode = TextEditingController(
+      text: _shown(widget.address.postcode, widget.parts?.postcode));
 
   bool _on(String key) => widget.modes[key] != AddressFieldMode.off;
   bool _req(String key) => widget.modes[key] == AddressFieldMode.required;
 
   @override
   void dispose() {
-    for (final c in [_number, _street, _unit, _building, _directions, _neighbourhood, _city, _state, _postcode]) {
+    for (final c in [
+      _number,
+      _street,
+      _unit,
+      _building,
+      _directions,
+      _neighbourhood,
+      _city,
+      _state,
+      _postcode
+    ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  AddressEditField? _field(String key, {required String label, required String hint, required int maxLength, required TextEditingController controller, required AddressDetailsPatch Function(String) patch}) {
+  AddressEditField? _field(String key,
+      {required String label,
+      required String hint,
+      required int maxLength,
+      required TextEditingController controller,
+      required AddressDetailsPatch Function(String) patch}) {
     if (!_on(key)) return null;
-    return AddressEditField(label: label, hint: hint, maxLength: maxLength, required: _req(key), controller: controller, onChanged: (v) => widget.onChanged(patch(v)));
+    return AddressEditField(
+        label: label,
+        hint: hint,
+        maxLength: maxLength,
+        required: _req(key),
+        controller: controller,
+        onChanged: (v) => widget.onChanged(patch(v)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final streetSection = _on('propertyNumber') || _on('street') || _on('unit') || _on('propertyName');
+    final t = context.verificationText;
+    final streetSection = _on('propertyNumber') ||
+        _on('street') ||
+        _on('unit') ||
+        _on('propertyName');
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: SingleChildScrollView(
           // The sheets' own side padding (sheet_parts.dart; 2026-12-02).
-          padding: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
+          padding: const EdgeInsetsDirectional.fromSTEB(
+              UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: UiSpacing.xs),
-              if (streetSection) const AddressSectionHeading('Street and building'),
+              if (streetSection)
+                AddressSectionHeading(t('address.details.streetSection')),
               addressFieldPair(
-                _field('propertyNumber', label: 'Number', hint: 'e.g. 11', maxLength: 20, controller: _number, patch: (v) => AddressDetailsPatch(propertyNumber: v)),
-                _field('street', label: 'Street name', hint: 'e.g. Awolowo Road', maxLength: 120, controller: _street, patch: (v) => AddressDetailsPatch(street: v)),
+                _field('propertyNumber',
+                    label: t('address.details.number'),
+                    hint: t('address.details.number.placeholder'),
+                    maxLength: 20,
+                    controller: _number,
+                    patch: (v) => AddressDetailsPatch(propertyNumber: v)),
+                _field('street',
+                    label: t('address.details.street'),
+                    hint: t('address.details.street.placeholder'),
+                    maxLength: 120,
+                    controller: _street,
+                    patch: (v) => AddressDetailsPatch(street: v)),
               ),
-              if (_on('propertyNumber') || _on('street')) const SizedBox(height: UiSpacing.sm),
+              if (_on('propertyNumber') || _on('street'))
+                const SizedBox(height: UiSpacing.sm),
               addressFieldPair(
-                _field('unit', label: 'Unit', hint: 'e.g. Flat 4', maxLength: 30, controller: _unit, patch: (v) => AddressDetailsPatch(unit: v)),
-                _field('propertyName', label: 'Building name', hint: 'e.g. Sunrise Villa', maxLength: 80, controller: _building, patch: (v) => AddressDetailsPatch(propertyName: v)),
+                _field('unit',
+                    label: t('address.details.unit'),
+                    hint: t('address.details.unit.placeholder'),
+                    maxLength: 30,
+                    controller: _unit,
+                    patch: (v) => AddressDetailsPatch(unit: v)),
+                _field('propertyName',
+                    label: t('address.details.building'),
+                    hint: t('address.details.building.placeholder'),
+                    maxLength: 80,
+                    controller: _building,
+                    patch: (v) => AddressDetailsPatch(propertyName: v)),
               ),
-              if (_on('unit') || _on('propertyName')) const SizedBox(height: UiSpacing.sm),
+              if (_on('unit') || _on('propertyName'))
+                const SizedBox(height: UiSpacing.sm),
               AddressEditField(
-                label: '${widget.isBusiness ? 'Directions to the entrance' : 'Directions to this address'}'
-                    '${widget.directionsRequired ? '' : ' (optional)'}',
-                hint: 'e.g. black gate opposite the kiosk, second building after the junction',
+                label: t(widget.isBusiness
+                    ? widget.directionsRequired
+                        ? 'address.details.directions.business'
+                        : 'address.details.directions.business.optional'
+                    : widget.directionsRequired
+                        ? 'address.details.directions'
+                        : 'address.details.directions.optional'),
+                hint: t('address.details.directions.placeholder'),
                 maxLength: 500,
                 multiline: true,
                 controller: _directions,
-                onChanged: (v) => widget.onChanged(AddressDetailsPatch(directions: v)),
+                onChanged: (v) =>
+                    widget.onChanged(AddressDetailsPatch(directions: v)),
               ),
               AddressAreaFields(
                 modes: widget.modes,

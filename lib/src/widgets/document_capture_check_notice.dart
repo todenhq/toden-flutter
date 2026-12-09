@@ -105,7 +105,8 @@ class _Problems extends StatelessWidget {
     final sides = captureProblemSides(problems);
 
     Widget retake(String side, {required bool primary}) {
-      final label = captureRetakeLabel(side, uploadOnly: uploadOnly);
+      final label = captureRetakeLabel(side,
+          uploadOnly: uploadOnly, t: context.verificationText);
       const icon = UiIcon(UiIcons.rotateCcw);
       // One primary action: the first retake. The rest stay secondary.
       return primary
@@ -158,7 +159,10 @@ class _WarningCard extends StatelessWidget {
     final text = context.myazaText;
     final ink = captureNoticeInk(colors);
     // The same kind on two sides is one instruction, said once.
-    final lines = {for (final p in problems) captureProblemMessage(p.kind)};
+    final lines = {
+      for (final p in problems)
+        captureProblemMessage(p.kind, t: context.verificationText)
+    };
 
     // Announced as it appears: the applicant pressed Continue and is waiting
     // to hear what happened.

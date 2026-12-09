@@ -17,7 +17,8 @@ class ResultCopy {
   final ResultTone tone;
   final String title;
   final String description;
-  const ResultCopy({required this.tone, required this.title, required this.description});
+  const ResultCopy(
+      {required this.tone, required this.title, required this.description});
 }
 
 class WaitingCopy {
@@ -44,22 +45,27 @@ WaitingCopy describeWaiting({
   if (retry != null) {
     return WaitingCopy(
       title: title,
-      description: 'Connection issue, retrying (${retry.attempt}/${retry.total}).',
+      description: t('result.submitting.retrying',
+          vars: {'attempt': retry.attempt, 'total': retry.total}),
     );
   }
   return WaitingCopy(
-      title: title, description: t('$prefix.description', legacy: override?.description));
+      title: title,
+      description: t('$prefix.description', legacy: override?.description));
 }
 
 String _waitingKeyFor(String? scope, bool waitsForResult) {
   if (scope == 'biometric-authentication') {
-    return waitsForResult ? 'result.faceCheck.checking' : 'result.faceCheck.sending';
+    return waitsForResult
+        ? 'result.faceCheck.checking'
+        : 'result.faceCheck.sending';
   }
   if (scope == 'biometric-enrollment') return 'result.faceEnrolment.saving';
   return 'result.submitting';
 }
 
-ResultCopy _screen(ResultTone tone, TextFn t, String prefix, [BiometricCopyText? over]) =>
+ResultCopy _screen(ResultTone tone, TextFn t, String prefix,
+        [BiometricCopyText? over]) =>
     ResultCopy(
       tone: tone,
       title: t('$prefix.title', legacy: over?.title),
@@ -91,23 +97,27 @@ ResultCopy describeOutcome(
     case SettledOutcome(:final status, :final reason):
       switch (status) {
         case 'approved':
-          return _screen(ResultTone.success, t, 'result.faceCheck.verified', verified);
+          return _screen(
+              ResultTone.success, t, 'result.faceCheck.verified', verified);
         case 'declined':
-          final words = _screen(ResultTone.error, t, 'result.faceCheck.declined', declined);
+          final words = _screen(
+              ResultTone.error, t, 'result.faceCheck.declined', declined);
           final orgChose = declined?.description != null ||
-              words.description != defaultTextFn('result.faceCheck.declined.description');
+              words.description !=
+                  defaultTextFn('result.faceCheck.declined.description');
           return ResultCopy(
             tone: ResultTone.error,
             title: words.title,
-            description: orgChose ? words.description : (reason ?? words.description),
+            description:
+                orgChose ? words.description : (reason ?? words.description),
           );
         case 'in_review':
           return _screen(ResultTone.info, t, 'result.faceCheck.inReview');
         case 'error':
           return ResultCopy(
             tone: ResultTone.error,
-            title: 'Something went wrong',
-            description: reason ?? "We couldn't complete your check. Please try again in a moment.",
+            title: t('result.faceCheck.error.title'),
+            description: reason ?? t('result.faceCheck.error.description'),
           );
         default:
           return _screen(ResultTone.info, t, 'result.faceCheck.submitted');

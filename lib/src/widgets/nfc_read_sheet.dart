@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../services/nfc_reader.dart';
 import 'nfc_read_ring.dart';
 import 'themed_sheet.dart';
@@ -32,6 +33,9 @@ Future<void> showNfcReadSheet(
   BuildContext context, {
   required ValueListenable<NfcReadStage> stage,
 }) {
+  // The flow's scope rides along: the sheet is a sibling route, so without it
+  // the texts would read English and the layout the app's direction.
+  final scope = flowScopeOf(context);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -47,7 +51,7 @@ Future<void> showNfcReadSheet(
           kUiSheetInset,
           safeBottom > kUiSheetInset ? safeBottom : kUiSheetInset,
         ),
-        child: _NfcReadSheet(stage: stage),
+        child: inFlowScope(scope, _NfcReadSheet(stage: stage)),
       );
     },
   );
@@ -99,13 +103,13 @@ class _NfcReadSheet extends StatelessWidget {
                 const SizedBox(height: UiSpacing.md),
                 // Waiting is an instruction; once found, the ring reports.
                 Text(
-                  'Hold your document to the phone',
+                  context.verificationText('nfc.sheet.holdToPhone'),
                   style: text.heading3,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: UiSpacing.xs),
                 Text(
-                  current.detail,
+                  current.detailIn(context.verificationText),
                   style: text.bodyMedium.copyWith(color: colors.textSecondary),
                   textAlign: TextAlign.center,
                 ),

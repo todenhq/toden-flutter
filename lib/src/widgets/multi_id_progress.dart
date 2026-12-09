@@ -5,6 +5,7 @@ import '../config/id_types.dart';
 import '../config/multi_id.dart';
 import '../providers/verification_provider.dart';
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
 
 /// The multi-ID run's position strip: one chip per check, filling in with the
@@ -23,6 +24,7 @@ class MultiIdProgress extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.myazaColors;
     final state = ref.watch(kYCNotifierProvider);
+    final t = context.verificationText;
     // An ID reopened by Go back leaves a gap at its own place, with the IDs
     // held behind it after.
     final List<MultiIdSlot?> slots = state.multiIdHeldSlots.isEmpty
@@ -40,11 +42,14 @@ class MultiIdProgress extends ConsumerWidget {
         requiresDocumentCapture: row?.requiresDocumentCapture,
         scanSides: row?.scanSides,
         supportsNfc: row?.supportsNfc,
-      ).label;
+      ).labelIn(t);
     }
 
     return Semantics(
-      label: 'ID ${(plan.index + 1).clamp(1, plan.count)} of ${plan.count}',
+      label: t('selectDocument.multiId.progress', vars: {
+        'number': (plan.index + 1).clamp(1, plan.count),
+        'count': plan.count,
+      }),
       child: Container(
         margin: const EdgeInsets.only(bottom: UiSpacing.md),
         padding: const EdgeInsets.symmetric(
@@ -81,7 +86,8 @@ class MultiIdProgress extends ConsumerWidget {
                 child: Text(
                   slots.elementAtOrNull(i)?.idType != null
                       ? labelFor(slots[i]!.idType)
-                      : 'ID ${i + 1}',
+                      : t('selectDocument.multiId.slot',
+                          vars: {'number': i + 1}),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: UiTypography.bodySmall.copyWith(

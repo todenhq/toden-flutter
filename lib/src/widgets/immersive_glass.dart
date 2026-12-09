@@ -41,6 +41,7 @@ ImmersiveHintTone immersiveHintTone({
 }) {
   if (blocked) return ImmersiveHintTone.action;
   if (hint == DocumentHint.moreLight ||
+      hint == DocumentHint.noColour ||
       hint == DocumentHint.wrongDocument ||
       framing == DocumentFraming.wrongShape) {
     return ImmersiveHintTone.warning;

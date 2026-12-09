@@ -1,3 +1,4 @@
+import '../i18n/translate.dart';
 import 'dart:async';
 
 // ─── Waiting for the selfie upload from a later step ────────────────────────
@@ -21,9 +22,12 @@ class SelfieUploadState {
 
   const SelfieUploadState({required this.status, this.message});
 
-  static const SelfieUploadState idle = SelfieUploadState(status: SelfieUploadStatus.idle);
-  static const SelfieUploadState uploading = SelfieUploadState(status: SelfieUploadStatus.uploading);
-  static const SelfieUploadState done = SelfieUploadState(status: SelfieUploadStatus.done);
+  static const SelfieUploadState idle =
+      SelfieUploadState(status: SelfieUploadStatus.idle);
+  static const SelfieUploadState uploading =
+      SelfieUploadState(status: SelfieUploadStatus.uploading);
+  static const SelfieUploadState done =
+      SelfieUploadState(status: SelfieUploadStatus.done);
   static SelfieUploadState failed(String message) =>
       SelfieUploadState(status: SelfieUploadStatus.failed, message: message);
 }
@@ -60,13 +64,23 @@ const String kSelfieUploadTimedOut =
 /// media id with the status still `idle` (nothing uploaded this visit), which
 /// counts as settled; an `idle` record with no media id is an upload that has
 /// not started yet, so the caller keeps waiting.
-SelfieUploadWait? selfieUploadSettled(SelfieUploadSnapshot snapshot) {
+///
+/// A failure with no message of its own reads [kSelfieUploadTimedOut] in the
+/// flow's language ([t]).
+SelfieUploadWait? selfieUploadSettled(
+  SelfieUploadSnapshot snapshot, {
+  TextFn t = defaultText,
+}) {
   final status = snapshot.selfieUpload.status;
   if (status == SelfieUploadStatus.failed) {
-    return SelfieUploadFailed(snapshot.selfieUpload.message ?? kSelfieUploadTimedOut);
+    return SelfieUploadFailed(
+        snapshot.selfieUpload.message ?? t('presence.upload.failed'));
   }
-  final restored = status == SelfieUploadStatus.idle && snapshot.selfieMediaId != null;
-  if (status == SelfieUploadStatus.done || restored) return const SelfieUploadOk();
+  final restored =
+      status == SelfieUploadStatus.idle && snapshot.selfieMediaId != null;
+  if (status == SelfieUploadStatus.done || restored) {
+    return const SelfieUploadOk();
+  }
   return null;
 }
 
@@ -77,8 +91,10 @@ SelfieUploadWait? selfieUploadSettled(SelfieUploadSnapshot snapshot) {
 /// deadline and then report a selfie nobody was asked for. An upload that has
 /// already started counts whatever the step order says now. MIRRORED across
 /// the web, React Native and Flutter SDKs.
-bool selfieUploadExpected(SelfieUploadSnapshot snapshot, {required bool hasLivenessStep}) {
-  return hasLivenessStep || snapshot.selfieUpload.status != SelfieUploadStatus.idle;
+bool selfieUploadExpected(SelfieUploadSnapshot snapshot,
+    {required bool hasLivenessStep}) {
+  return hasLivenessStep ||
+      snapshot.selfieUpload.status != SelfieUploadStatus.idle;
 }
 
 /// Resolve once the upload has settled, or with a failure at the deadline.
@@ -88,8 +104,9 @@ Future<SelfieUploadWait> awaitSelfieUpload({
   required SelfieUploadSnapshot Function() read,
   required void Function() Function(void Function() listener) subscribe,
   Duration timeout = kSelfieUploadWait,
+  TextFn t = defaultText,
 }) {
-  final settled = selfieUploadSettled(read());
+  final settled = selfieUploadSettled(read(), t: t);
   if (settled != null) return Future.value(settled);
   final completer = Completer<SelfieUploadWait>();
   late final void Function() unsubscribe;
@@ -102,12 +119,13 @@ Future<SelfieUploadWait> awaitSelfieUpload({
   }
 
   unsubscribe = subscribe(() {
-    final next = selfieUploadSettled(read());
+    final next = selfieUploadSettled(read(), t: t);
     if (next != null) finish(next);
   });
-  timer = Timer(timeout, () => finish(const SelfieUploadFailed(kSelfieUploadTimedOut)));
+  timer = Timer(
+      timeout, () => finish(SelfieUploadFailed(t('presence.upload.failed'))));
   // The store may have moved between the first read and the subscription.
-  final again = selfieUploadSettled(read());
+  final again = selfieUploadSettled(read(), t: t);
   if (again != null) finish(again);
   return completer.future;
 }

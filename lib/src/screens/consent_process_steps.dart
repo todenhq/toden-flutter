@@ -22,7 +22,8 @@ class ConsentProcessStep {
 
   /// About how long the step takes a person, for the screen's time estimate.
   final int seconds;
-  const ConsentProcessStep(this.icon, this.label, [this.seconds = kStepSecondsDefault]);
+  const ConsentProcessStep(this.icon, this.label,
+      [this.seconds = kStepSecondsDefault]);
 }
 
 /// A step with no estimate of its own counts as half a minute.
@@ -74,6 +75,7 @@ List<ConsentProcessStep> consentProcessSteps(
   required bool isBusiness,
   required String? scope,
   required TextFn t,
+
   /// A SCOPED business workflow: the scope's bullets, worded for the company.
   bool scopedBusiness = false,
 }) {
@@ -129,10 +131,7 @@ List<ConsentProcessStep> consentProcessSteps(
           : step(UiIcons.imageUp, 'welcome.process.uploadDocument'),
     // Chip-capable IDs additionally read the NFC chip; no catalogue key.
     if (full && (config.nfc?.enabled ?? false))
-      const ConsentProcessStep(
-        UiIcons.nfc,
-        'Scan your document’s security chip (NFC)',
-      ),
+      ConsentProcessStep(UiIcons.nfc, t('welcome.process.nfcChip')),
     // The ID is checked once it is in hand: after the scan, before the selfie.
     if (full) step(UiIcons.badgeCheck, 'welcome.process.verifyId'),
     if (full && config.enableSelfie)
@@ -147,8 +146,11 @@ List<ConsentProcessStep> consentProcessSteps(
       step(UiIcons.mapPinHouse, 'welcome.process.addressMap'),
     // Where the person (or the business) is paid: the bank account step (config/bank_account.dart).
     if (bankAccountStepFor(config.bankAccount) != null)
-      step(UiIcons.landmark,
-          isBusiness ? 'welcome.process.bankAccount.business' : 'welcome.process.bankAccount'),
+      step(
+          UiIcons.landmark,
+          isBusiness
+              ? 'welcome.process.bankAccount.business'
+              : 'welcome.process.bankAccount'),
     // The step-order predicate: a disabled questionnaire is never promised.
     if (scope != 'questionnaire' && (config.questionnaire?.isActive ?? false))
       step(UiIcons.badgeCheck, 'welcome.process.questions'),

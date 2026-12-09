@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/business.dart';
+import '../i18n/text_scope.dart';
 import '../config/business_application.dart';
 import '../config/key_people_sections.dart';
 import '../config/theme.dart';
@@ -64,7 +65,6 @@ class KeyPeopleSectionView extends StatelessWidget {
         Text(description,
             style: text.bodyMedium.copyWith(color: colors.textSecondary)),
         if (notice != null) notice!,
-
         if (members.isNotEmpty) ...[
           const SizedBox(height: UiSpacing.sm + 4),
           for (final index in members)
@@ -76,11 +76,10 @@ class KeyPeopleSectionView extends StatelessWidget {
               onRemove: () => onRemove(index),
             ),
         ],
-
         if (quickAdd.isNotEmpty && canAdd) ...[
           const SizedBox(height: UiSpacing.sm + 4),
           Text(
-            'Quick add from people you already entered',
+            context.verificationText('keyPeople.section.quickAdd'),
             style: text.bodySmall.copyWith(
               color: colors.textSecondary,
               fontWeight: FontWeight.w600,
@@ -100,12 +99,10 @@ class KeyPeopleSectionView extends StatelessWidget {
             ],
           ),
         ],
-
         if (canAdd) ...[
           const SizedBox(height: UiSpacing.sm + 4),
           KeyPeopleAddTile(label: addLabel, onTap: onAdd),
         ],
-
         if (footer != null) footer!,
       ],
     );

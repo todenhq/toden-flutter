@@ -27,11 +27,14 @@ int addressDetailCount(AddressState? address) {
 
 /// The secondary line under the address: what has been added, or what would
 /// help. Pluralised here so the two SDKs cannot drift on the wording.
-String addressDetailSummary(AddressState? address,
-    [TextFn t = defaultTextFn]) {
+String addressDetailSummary(AddressState? address, [TextFn t = defaultTextFn]) {
   final count = addressDetailCount(address);
   if (count == 0) return t('address.pin.detailsHint');
-  return count == 1 ? '1 detail added' : '$count details added';
+  return t(
+      count == 1
+          ? 'address.pin.detailsAdded.one'
+          : 'address.pin.detailsAdded.other',
+      vars: {'count': count});
 }
 
 /// The pin's summary row: the composed address line, what has been added to
@@ -83,19 +86,22 @@ class AddressPinSummary extends StatelessWidget {
                     color: line.isEmpty ? colors.textSecondary : null,
                   );
                   if (pending) {
-                    return LineSkeleton(label: kAddressLinePending, style: style);
+                    return LineSkeleton(
+                        label: context.verificationText('address.line.pending'),
+                        style: style);
                   }
                   final title = a == null
-                      ? 'No pin placed yet'
+                      ? context.verificationText('address.pin.noPin')
                       : line.isNotEmpty
                           ? line
-                          : kAddressLineUnavailable;
+                          : context
+                              .verificationText('address.line.unavailable');
                   // The answer fades in where the skeleton was, left-aligned
                   // so a shorter line never hops sideways mid-swap.
                   return AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       children: [...previous, if (current != null) current],
                     ),
                     child: Text(
@@ -134,14 +140,14 @@ class AddressPinSummary extends StatelessWidget {
                   children: [
                     UiIcon(UiIcons.pencilLine,
                         size: 14,
-                        color: onEdit == null ? colors.gray400 : colors.primary),
+                        color:
+                            onEdit == null ? colors.gray400 : colors.primary),
                     const SizedBox(width: 6),
                     Text(
                       context.verificationText('address.pin.editDetails'),
                       style: text.bodyMedium.copyWith(
                         fontWeight: FontWeight.w600,
-                        color:
-                            onEdit == null ? colors.gray400 : colors.primary,
+                        color: onEdit == null ? colors.gray400 : colors.primary,
                       ),
                     ),
                   ],

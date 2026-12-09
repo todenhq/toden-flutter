@@ -17,6 +17,7 @@ library;
 import 'dart:typed_data';
 
 import '../providers/verification_state.dart' show VerificationState;
+import 'upload_capture.dart';
 
 class DocumentCapturePreview {
   /// The ID these photos are of, so they are never shown for another one.
@@ -26,12 +27,18 @@ class DocumentCapturePreview {
   final String? frontRecording;
   final String? backRecording;
 
+  /// How each photo was taken, so a retake of the other side still says it.
+  final UploadCapture? frontSource;
+  final UploadCapture? backSource;
+
   const DocumentCapturePreview({
     required this.idType,
     required this.front,
     this.back,
     this.frontRecording,
     this.backRecording,
+    this.frontSource,
+    this.backSource,
   });
 }
 

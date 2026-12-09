@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../i18n/text_scope.dart';
 
 import '../config/signature.dart';
 import '../config/supporting_documents.dart';
@@ -139,13 +140,15 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                             children: [
                               Text(
                                 label,
-                                style: text.heading3.copyWith(color: colors.textDark),
+                                style: text.heading3
+                                    .copyWith(color: colors.textDark),
                               ),
                               if (description != null) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   description,
-                                  style: text.bodySmall.copyWith(color: colors.textSecondary),
+                                  style: text.bodySmall
+                                      .copyWith(color: colors.textSecondary),
                                 ),
                               ],
                             ],
@@ -235,7 +238,8 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                               minimumSize: const Size(48, 48),
                               foregroundColor: colors.primary,
                             ),
-                            child: const Text('Sign on screen instead'),
+                            child: Text(context.verificationText(
+                                'supportingDocuments.signature.drawInstead')),
                           ),
                       ],
                     ),

@@ -23,6 +23,8 @@ import '../config/nfc_intro.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/ui_spinner.dart';
 import '../utils/journey_client.dart' show recordJourneyEvent, nfcFailureDetail;
+import '../widgets/document_info_pill.dart' show shortDocumentLabel;
+import '../widgets/ready_primer_content.dart' show inSentence;
 
 // ─── NFC chip step ────────────────────────────────────────────────────────────
 //
@@ -187,9 +189,11 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
           dateOfExpiry: scan.dateOfExpiry,
         ),
         // The iOS sheet names the document in hand (2026-12-02).
-        document: isPassportId(ref.read(kYCNotifierProvider).selectedIdType?.key)
-            ? ChipDocument.passport
-            : ChipDocument.card,
+        document:
+            isPassportId(ref.read(kYCNotifierProvider).selectedIdType?.key)
+                ? ChipDocument.passport
+                : ChipDocument.card,
+        text: ref.read(verificationTextProvider),
         onStage: _setStage,
         aaChallenge: aaChallenge,
       );
@@ -228,12 +232,9 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
         // The MRZ is check-digit validated, so a BAC failure here means the
         // chip didn't match the printed page — not a typo.
         'auth_failed' =>
-          "Couldn't unlock the chip with this document's details. Make sure "
-              'you scanned the photo page of the same document.',
-        'tag_lost' =>
-          'The chip moved out of range. Hold the document still against the '
-              'back of your phone.',
-        _ => "Couldn't read the chip. Please try again.",
+          context.verificationText('nfc.screen.error.authFailed'),
+        'tag_lost' => context.verificationText('nfc.screen.error.tagLost'),
+        _ => context.verificationText('nfc.screen.error.generic'),
       };
 
   void _skip() => ref.read(kYCNotifierProvider.notifier).nextStep();
@@ -270,8 +271,8 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
       final state = ref.read(kYCNotifierProvider);
       // Watched: a photo's code is read in the background and can land after
       // this step opens, and the photo-page row then turns to done.
-      final codeRead = ref.watch(
-          kYCNotifierProvider.select((s) => s.mrzScan != null));
+      final codeRead =
+          ref.watch(kYCNotifierProvider.select((s) => s.mrzScan != null));
       return NfcIntroView(
         passport: isPassportId(state.selectedIdType?.key),
         needsCode: !codeRead,
@@ -283,6 +284,10 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
 
     if (_phase == _Phase.success) {
       return NfcSuccessPanel(
+        documentWord: inSentence(shortDocumentLabel(
+            ref.read(kYCNotifierProvider).selectedIdType,
+            context.verificationText('uploadDocument.documentFallback'),
+            context.verificationText)),
         scan: scan,
         dg1Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg1Base64,
         dg2Base64: ref.read(kYCNotifierProvider).nfcChipData?.dg2Base64,
@@ -298,8 +303,7 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
       children: [
         if (_phase == _Phase.scanning) ...[
           Text(
-            'Point your camera at the photo page of your document. We’ll read '
-            'the printed code that unlocks its chip.',
+            context.verificationText('nfc.screen.scanPrompt'),
             style: text.bodyMedium,
           ),
           const SizedBox(height: UiSpacing.md),
@@ -324,7 +328,8 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
                   // Android took the tag before our reader started and will
                   // not hand it over again, so the ONLY thing that recovers
                   // is a physical lift and replace.
-                  NfcReadStage.repositionNeeded => NfcReadStage.repositionNeeded.detail,
+                  NfcReadStage.repositionNeeded => NfcReadStage.repositionNeeded
+                      .detailIn(context.verificationText),
                   _ => context.verificationText('nfc.waiting'),
                 },
                 style: text.bodyMedium.copyWith(
@@ -336,7 +341,7 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
             )
           else ...[
             Text(
-              'We read your document\u2019s details, but the chip didn\u2019t open.',
+              context.verificationText('nfc.screen.chipClosed'),
               style: text.bodyMedium,
               textAlign: TextAlign.center,
             ),
@@ -361,7 +366,7 @@ class _NfcScreenState extends ConsumerState<NfcScreen> {
           // the user's attention. The success panel keeps its rescan for the
           // "wrong document" case.
           UiButton(
-            label: 'Try the chip again',
+            label: context.verificationText('nfc.screen.retry'),
             onPressed: scan == null ? null : () => _onScanned(scan),
           ),
         ],

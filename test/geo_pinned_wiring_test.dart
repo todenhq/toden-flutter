@@ -12,17 +12,21 @@ import 'package:flutter_test/flutter_test.dart';
 String read(String rel) => File('lib/src/$rel').readAsStringSync();
 
 void main() {
-  test('the country-select step hands the picker the IP country', () {
-    expect(read('screens/country_select_screen.dart'),
+  test('the country-select step pins the suggested countries, the IP country among them', () {
+    // Since 2026-12-08 the ID's country is suggested, not picked: the app's
+    // country, the phone's, the IP's and the device's (config/id_country_suggestions.dart).
+    expect(read('screens/country_select_screen.dart'), contains('suggested: suggested'));
+    expect(read('screens/id_country_field.dart'),
         contains('geoCountry: state.serverConfig.geoCountry'));
     expect(read('widgets/country_region_picker.dart'),
-        contains("badge: widget.appCountry == null ? 'Your location' : null"));
+        contains("badge: t('selectDocument.country.suggested')"));
   });
 
   test('the phone field pins it in the dial-code sheet, on both mounts', () {
     expect(read('widgets/phone_number_input.dart'),
         contains('pinned: widget.geoCountry'));
-    expect(read('widgets/dial_code_picker.dart'), contains("'Your location'"));
+    expect(read('widgets/dial_code_picker.dart'),
+        contains("'contact.phone.yourLocation'"));
     expect(read('screens/contact_verification_screen.dart'),
         contains('geoCountry: settings.geoCountry'));
     expect(read('screens/contact_verification_parts.dart'),

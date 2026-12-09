@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 
 // The fast coarse gesture beside the exact box: dragging writes WHOLE numbers
 // into the same field, and a register stake like 48.42 is still typed, because
@@ -95,7 +96,7 @@ class OwnershipSlider extends StatelessWidget {
         padding: EdgeInsets.zero,
       ),
       child: Semantics(
-        label: 'Ownership percentage',
+        label: context.verificationText('keyPeople.form.ownership.sliderLabel'),
         value: '${value.round()}%',
         // RN's 32-high row around the 22 thumb. A fixed box, not vertical
         // padding: with padding set the Slider grows to all the height given.

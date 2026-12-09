@@ -7,6 +7,7 @@
 //
 // Mirrors the web SDK's `lib/business-application.ts`.
 
+import '../i18n/translate.dart';
 import 'business.dart';
 import 'key_person_stake.dart';
 
@@ -57,16 +58,20 @@ class ResolvedBusinessDocumentType {
 
 /// The document slots to render. Enabled with absent/empty `types` defaults to
 /// just a required incorporation certificate (server contract).
+///
+/// Each label is in the flow's language ([t]); one the workflow set is the
+/// organisation's own words and stays as written.
 List<ResolvedBusinessDocumentType> resolveBusinessDocumentTypes(
-  WorkflowBusinessConfig? business,
-) {
+  WorkflowBusinessConfig? business, [
+  TextFn text = defaultText,
+]) {
   if (!hasBusinessDocumentsStep(business)) return const [];
   final types = business!.documents!.types;
   if (types.isEmpty) {
-    return const [
+    return [
       ResolvedBusinessDocumentType(
         key: 'incorporation_certificate',
-        label: 'Certificate of incorporation',
+        label: businessDocumentLabelIn('incorporation_certificate', text),
         required: true,
       ),
     ];
@@ -74,7 +79,7 @@ List<ResolvedBusinessDocumentType> resolveBusinessDocumentTypes(
   return types
       .map((t) => ResolvedBusinessDocumentType(
             key: t.key,
-            label: t.displayLabel,
+            label: t.displayLabelIn(text),
             required: t.required,
             maxAgeMonths: t.maxAgeMonths,
           ))
@@ -216,7 +221,8 @@ class KeyPersonEntry {
   ///
   /// With [stakeRequired], a shareholder or beneficial owner must give a
   /// percentage (see key_person_stake.dart).
-  bool isValidWith(Set<KeyPersonRole> emailRequiredFor, {bool stakeRequired = false}) {
+  bool isValidWith(Set<KeyPersonRole> emailRequiredFor,
+      {bool stakeRequired = false}) {
     if (name.trim().length < 2) return false;
     if (rowMissingStake(this, stakeRequired)) return false;
     if (rowNeedsEmail(this, emailRequiredFor) && email.trim().isEmpty) {
@@ -325,9 +331,24 @@ bool rowNeedsEmail(KeyPersonEntry row, Set<KeyPersonRole> emailRequiredFor) =>
 /// End-anchored on purpose: "Trust", "Grace" and "Precious" are ordinary
 /// Nigerian given names, and nobody is called "X Limited".
 const _corporateSuffixes = {
-  'limited', 'ltd', 'plc', 'inc', 'incorporated', 'llc', 'llp', 'gmbh', 'nv',
-  'bv', 'pty', 'corporation', 'corp', 'nominees', 'holdings', 'trustees',
-  'ventures', 'enterprises',
+  'limited',
+  'ltd',
+  'plc',
+  'inc',
+  'incorporated',
+  'llc',
+  'llp',
+  'gmbh',
+  'nv',
+  'bv',
+  'pty',
+  'corporation',
+  'corp',
+  'nominees',
+  'holdings',
+  'trustees',
+  'ventures',
+  'enterprises',
 };
 
 /// Whether a registry name reads as a company.

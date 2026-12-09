@@ -16,8 +16,9 @@ typedef PoaPick = ({Uint8List bytes, String mime, String name});
 /// A pick that failed for a reason the user can act on (the message is shown
 /// verbatim). A cancelled pick is null, never an exception.
 class PoaPickException implements Exception {
-  final String message;
-  const PoaPickException(this.message);
+  /// The text key of what to tell the person (read through the flow's texts).
+  final String textKey;
+  const PoaPickException(this.textKey);
 }
 
 const List<String> _kAllowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
@@ -41,7 +42,7 @@ Future<PoaPick?> pickPoaImage(ImageSource source) async {
   return readPoaImage(picked);
 }
 
-const String _kPhotoReadError = 'Could not read that photo. Please try another.';
+const String _kPhotoReadError = 'uploadDocument.pick.photoUnreadable';
 
 /// A picked or taken photo (the SDK's own camera hands back the same XFile),
 /// in the shape the screen uploads.
@@ -68,8 +69,6 @@ Future<PoaPick?> pickPoaFile() async {
     if (file == null || bytes == null) return null; // cancelled
     return (bytes: bytes, mime: poaMimeFor(file.extension), name: file.name);
   } catch (_) {
-    throw const PoaPickException(
-      'Could not read that file. Please try another.',
-    );
+    throw const PoaPickException('uploadDocument.pick.fileUnreadable');
   }
 }

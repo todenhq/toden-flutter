@@ -1,4 +1,6 @@
+import '../i18n/translate.dart';
 import 'document_specimen_parts.dart';
+import 'id_types.dart' show kServerDocumentNameKeys;
 
 // The sample document shown in the capture guide when the camera opens, so the
 // person sees what to hold up and which way round: a passport looks like a
@@ -55,17 +57,21 @@ SpecimenKind specimenKind(String? idType, [String? country]) {
 /// The name written across the sample. The step's own label when it has a real
 /// one; "Document" says nothing on a document, so that falls back to the ID's
 /// key.
-String specimenTitle(String? idType, String label) {
-  if (idType == 'passport') return 'Passport';
+///
+/// The words are in the flow's language ([t]); pass [label] already in it.
+String specimenTitle(String? idType, String label, {TextFn t = defaultText}) {
+  if (idType == 'passport') return t('document.name.passport');
   if (label.isNotEmpty && label != 'Document') return label;
-  if (idType == null) return 'Document';
-  return idType
+  if (idType == null) return t('document.specimen.document');
+  final fromKey = idType
       .replaceAll(RegExp(r'[-_]+'), ' ')
       .trim()
       .split(' ')
       .where((word) => word.isNotEmpty)
       .map((word) => word[0].toUpperCase() + word.substring(1))
       .join(' ');
+  final known = kServerDocumentNameKeys[fromKey];
+  return known == null ? fromKey : t(known);
 }
 
 enum SpecimenSide { front, back }
@@ -160,12 +166,16 @@ String _passport(SpecimenInput i, int height) {
     specimenLabel(name, _width - _inset, 88, nameSize,
         font: i.sans, weight: 800, tracking: 3, anchor: 'end'),
     specimenPortrait(_inset, 124, 232, 366, i.accent, 'pp'),
-    fieldRows(316, 136, const [
-      [(130, 330), (100, 250)],
-      [(100, 390), (80, 190)],
-      [(160, 300), (110, 280)],
-      [(120, 370), (90, 200)],
-    ], step: 68),
+    fieldRows(
+        316,
+        136,
+        const [
+          [(130, 330), (100, 250)],
+          [(100, 390), (80, 190)],
+          [(160, 300), (110, 280)],
+          [(120, 370), (90, 200)],
+        ],
+        step: 68),
     specimenSignature(320, 412, 1.05),
     specimenMrz(_inset, height - 86, [first, second], _width - _inset * 2, 31,
         50, i.mono),
@@ -203,10 +213,14 @@ String _cardFront(SpecimenInput i) {
     case SpecimenKind.driversLicenseNg:
       parts.addAll([
         fieldRows(312, 158, _tallFields, step: 72),
-        fieldRows(756, 158, const [
-          [(80, 190)],
-          [(70, 150)],
-        ], step: 72),
+        fieldRows(
+            756,
+            158,
+            const [
+              [(80, 190)],
+              [(70, 150)],
+            ],
+            step: 72),
         for (final (n, c) in const [(0, 'A'), (1, 'B'), (2, 'C')])
           '<rect x="${312 + n * 84}" y="396" width="68" height="68" rx="12" fill="none" stroke="$specimenInk" stroke-width="5"/>'
               '${specimenLabel(c, 346 + n * 84, 445, 40, font: i.sans, anchor: 'middle', weight: 800)}',
@@ -231,9 +245,13 @@ String _cardFront(SpecimenInput i) {
         _crest(880, 214, 56, accent),
         specimenSignature(320, 392, 1.05),
         '<rect x="$_inset" y="508" width="${_width - _inset * 2}" height="76" rx="14" fill="$accent" fill-opacity="0.12"/>',
-        fieldRows(_inset + 26, 524, const [
-          [(120, 240), (120, 240), (100, 200)],
-        ], gap: 40),
+        fieldRows(
+            _inset + 26,
+            524,
+            const [
+              [(120, 240), (120, 240), (100, 200)],
+            ],
+            gap: 40),
       ]);
     default:
       parts.addAll([
@@ -259,7 +277,8 @@ String _pvcBack(SpecimenInput i, int height) {
   const codeX = 160;
   const codeWidth = _width - codeX - 76;
   const stripTop = 348;
-  final stripHeight = height - 199 - stripTop < 40 ? 40 : height - 199 - stripTop;
+  final stripHeight =
+      height - 199 - stripTop < 40 ? 40 : height - 199 - stripTop;
   final strip = StringBuffer();
   for (var x = 40; x < _width - 60; x += 62) {
     strip.write(
@@ -320,16 +339,19 @@ String _cardBack(SpecimenInput i, int height) {
   if (i.kind == SpecimenKind.driversLicense) {
     return band +
         fieldRows(_inset, 148, twoRows, step: 70) +
-        specimenStackedBarcode(
-            _inset, 300, _width - _inset * 2, height - 346);
+        specimenStackedBarcode(_inset, 300, _width - _inset * 2, height - 346);
   }
   if (i.kind == SpecimenKind.voterCard || i.kind == SpecimenKind.generic) {
     return band +
-        fieldRows(_inset, 152, const [
-          [(130, 420), (90, 280)],
-          [(100, 340), (120, 360)],
-          [(150, 300), (90, 300)],
-        ], step: 72) +
+        fieldRows(
+            _inset,
+            152,
+            const [
+              [(130, 420), (90, 280)],
+              [(100, 340), (120, 360)],
+              [(150, 300), (90, 300)],
+            ],
+            step: 72) +
         specimenBarcode(_inset, height - 216, _width - _inset * 2, 170);
   }
   const lines = [
@@ -356,21 +378,34 @@ String _ninSlip(SpecimenInput i, int height) {
     _guilloche(500, height / 2 + 40, i.accent),
     _crest(_inset + 46, 92, 38, i.accent),
     _crest(_width - _inset - 46, 92, 38, i.accent),
-    specimenLabel(country, _width / 2, 82, fitSize(country, 600, 30, tracking: 3),
+    specimenLabel(
+        country, _width / 2, 82, fitSize(country, 600, 30, tracking: 3),
         font: i.sans, weight: 800, tracking: 3, anchor: 'middle'),
     specimenLabel(name, _width / 2, 126, nameSize,
-        font: i.sans, weight: 800, tracking: 2, anchor: 'middle', color: i.accent),
+        font: i.sans,
+        weight: 800,
+        tracking: 2,
+        anchor: 'middle',
+        color: i.accent),
     '<rect x="$_inset" y="152" width="${_width - _inset * 2}" height="4" rx="2" fill="$specimenInk" fill-opacity="0.18"/>',
-    fieldRows(_inset, 186, const [
-      [(120, 300)],
-      [(100, 260)],
-      [(130, 300)],
-      [(110, 240)],
-    ], step: 64),
-    fieldRows(540, 186, const [
-      [(110, 400)],
-      [(0, 320)],
-    ], step: 40),
+    fieldRows(
+        _inset,
+        186,
+        const [
+          [(120, 300)],
+          [(100, 260)],
+          [(130, 300)],
+          [(110, 240)],
+        ],
+        step: 64),
+    fieldRows(
+        540,
+        186,
+        const [
+          [(110, 400)],
+          [(0, 320)],
+        ],
+        step: 40),
     '<rect x="530" y="${height - 150}" width="${_width - _inset - 530}" height="100" rx="18" fill="${i.accent}" fill-opacity="0.1"/>',
     specimenLabel('NIN', 556, height - 112, 26,
         font: i.sans, weight: 800, tracking: 2, color: i.accent),
@@ -390,9 +425,9 @@ String documentSpecimen(SpecimenInput input) {
   final body = input.kind == SpecimenKind.passport
       ? _passport(input, height)
       : input.kind == SpecimenKind.ninSlip
-      ? _ninSlip(input, height)
-      : input.side == SpecimenSide.back
-          ? _cardBack(input, height)
-          : _cardFront(input);
+          ? _ninSlip(input, height)
+          : input.side == SpecimenSide.back
+              ? _cardBack(input, height)
+              : _cardFront(input);
   return turned ? _turnedShell(height, body) : _shell(height, body);
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import '../utils/map_tiles.dart';
 import 'map_pin_marker.dart';
 import 'icons/icons.dart';
@@ -124,13 +125,13 @@ class MapZoomControls extends StatelessWidget {
         children: [
           _ZoomButton(
             icon: UiIcons.plus,
-            label: 'Zoom in',
+            label: context.verificationText('address.map.zoomIn'),
             onTap: () => onZoom(1),
           ),
           Container(height: 1, width: 32, color: colors.border),
           _ZoomButton(
             icon: UiIcons.minus,
-            label: 'Zoom out',
+            label: context.verificationText('address.map.zoomOut'),
             onTap: () => onZoom(-1),
           ),
         ],

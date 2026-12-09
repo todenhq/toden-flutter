@@ -5,7 +5,10 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../config/address_collection.dart';
 import '../../config/photo_mode.dart';
+import '../../config/upload_capture.dart';
 import '../../config/upload_limits.dart';
+import '../../i18n/text_scope.dart';
+import '../../i18n/translate.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../photo_camera.dart';
 
@@ -22,7 +25,10 @@ class PickedAddressPhoto {
   final String mimeType;
   final String path;
 
-  const PickedAddressPhoto(this.bytes, this.mimeType, this.path);
+  /// The SDK's own camera took it, or the person picked it from the library.
+  final UploadCapture capture;
+
+  const PickedAddressPhoto(this.bytes, this.mimeType, this.path, this.capture);
 }
 
 /// The result of asking for a photo: one of a pick, a refusal to explain, or
@@ -34,8 +40,7 @@ class AddressPhotoPickResult {
   const AddressPhotoPickResult({this.photo, this.error});
 }
 
-String _mimeFor(String? name) =>
-    switch (name?.split('.').last.toLowerCase()) {
+String _mimeFor(String? name) => switch (name?.split('.').last.toLowerCase()) {
       'png' => 'image/png',
       'webp' => 'image/webp',
       _ => 'image/jpeg',
@@ -46,59 +51,57 @@ String _mimeFor(String? name) =>
 /// "Take a photo" is the SDK's own camera (screens/photo_camera.dart); its
 /// Upload is the photo library, the sheet's other option.
 Future<AddressPhotoPickResult> pickAddressPhoto(BuildContext context) async {
+  final t = context.verificationText;
   final source = await showMediaSourceSheet(context, allowFiles: false);
   if (source == null) return const AddressPhotoPickResult();
   if (source == MediaSource.camera) {
     if (!context.mounted) return const AddressPhotoPickResult();
     final shot = await openPhotoCamera(
       context,
-      title: PhotoCopy.entranceTitle,
-      instruction: PhotoCopy.fitEntrance,
+      title: context.verificationText(PhotoCopyKeys.entranceTitle),
+      instruction: context.verificationText(PhotoCopyKeys.fitEntrance),
     );
     switch (shot.exit) {
       case PhotoCameraExit.cancelled:
         return const AddressPhotoPickResult();
       case PhotoCameraExit.photo:
-        return _vet(shot.photo!);
+        return _vet(shot.photo!, t, UploadCapture.camera);
       case PhotoCameraExit.upload:
-        return _pickFromLibrary();
+        return _pickFromLibrary(t);
     }
   }
-  return _pickFromLibrary();
+  return _pickFromLibrary(t);
 }
 
-Future<AddressPhotoPickResult> _pickFromLibrary() async {
+Future<AddressPhotoPickResult> _pickFromLibrary(TextFn t) async {
   final XFile? picked;
   try {
     picked = await ImagePicker()
         .pickImage(source: ImageSource.gallery, imageQuality: 90);
   } catch (_) {
-    return const AddressPhotoPickResult(error: _kPhotoReadError);
+    return AddressPhotoPickResult(error: t('address.photo.error.read'));
   }
   if (picked == null) return const AddressPhotoPickResult();
-  return _vet(picked);
+  return _vet(picked, t, UploadCapture.upload);
 }
 
-const String _kPhotoReadError = 'Could not read that photo. Please try another.';
-
 /// Reads a picked or taken photo and checks it is one we take.
-Future<AddressPhotoPickResult> _vet(XFile picked) async {
+Future<AddressPhotoPickResult> _vet(
+    XFile picked, TextFn t, UploadCapture capture) async {
   try {
     final bytes = await picked.readAsBytes();
     final mime = picked.mimeType ?? _mimeFor(picked.name);
     // The picker's media filter is advisory on some platforms, so what came
     // back is re-checked rather than trusted.
     if (!isAcceptedAddressPhotoMimeType(mime)) {
-      return const AddressPhotoPickResult(
-          error: 'Please upload a photo (JPEG, PNG or WebP).');
+      return AddressPhotoPickResult(error: t('address.photo.error.type'));
     }
     if (bytes.length > kImageMaxBytes) {
-      return const AddressPhotoPickResult(
-          error: 'Photo is too large (max 5 MB).');
+      return AddressPhotoPickResult(error: t('address.photo.error.tooLarge'));
     }
     return AddressPhotoPickResult(
-        photo: PickedAddressPhoto(bytes, mime, picked.path));
+        photo: PickedAddressPhoto(bytes, mime, picked.path, capture));
   } catch (_) {
-    return const AddressPhotoPickResult(error: _kPhotoReadError);
+    return AddressPhotoPickResult(error: t('address.photo.error.read'));
   }
 }

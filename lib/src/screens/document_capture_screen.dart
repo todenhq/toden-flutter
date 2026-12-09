@@ -24,6 +24,7 @@ import '../config/id_types.dart';
 import '../config/verification_config.dart';
 import '../config/silent_capture.dart';
 import '../config/theme.dart';
+import '../config/upload_capture.dart';
 import '../providers/camera_provider.dart';
 import '../providers/step_order.dart' show countryChangeStep, effectiveCountry;
 import '../providers/verification_state.dart' show VerificationStep;
@@ -51,9 +52,11 @@ import 'document_turn_reading.dart';
 import '../widgets/document_capture_check_notice.dart';
 import '../widgets/wrong_country_sheet.dart';
 import '../widgets/captured_tick.dart' show kCapturedTickDuration;
-import '../widgets/document_ghost.dart' show DocumentSpecimenSubject, kTurnOverHold;
+import '../widgets/document_ghost.dart'
+    show DocumentSpecimenSubject, kTurnOverHold;
 import '../widgets/document_info_pill.dart' show shortDocumentLabel;
 import '../widgets/document_review.dart';
+import '../widgets/document_fitted_card.dart';
 import '../widgets/document_upload_only_view.dart';
 import '../widgets/camera_permission_view.dart';
 import '../widgets/camera_permission_priming_view.dart';
@@ -70,7 +73,11 @@ import '../i18n/text_scope.dart';
 import '../utils/click_log.dart';
 import '../widgets/ui_spinner.dart';
 import '../config/scope.dart';
-import '../utils/journey_client.dart' show recordCountryChoice, recordJourneyEvent, captureRejectionDetail;
+import '../utils/journey_client.dart'
+    show recordCountryChoice, recordJourneyEvent, captureRejectionDetail;
+import '../liveness/camera_colour.dart';
+import '../liveness/camera_colour_switch.dart';
+import '../liveness/camera_image_colour.dart';
 
 // ─── Scan phase ───────────────────────────────────────────────────────────────
 //
@@ -101,8 +108,7 @@ class DocumentCaptureScreen extends ConsumerStatefulWidget {
       _DocumentCaptureScreenState();
 }
 
-class _DocumentCaptureScreenState
-    extends ConsumerState<DocumentCaptureScreen>
+class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     with WidgetsBindingObserver {
   _ScanPhase _phase = _ScanPhase.cameraFront;
 
@@ -135,6 +141,13 @@ class _DocumentCaptureScreenState
   // camera scan (config/document_capture_methods.dart).
   DocumentSideSource? _frontSource;
   DocumentSideSource? _backSource;
+
+  // How the photo in hand was taken, which its upload tells the server. Unlike
+  // the two above, a restored review brings it back: the review switch must
+  // not take a restored side for a fresh one, but its upload still says what
+  // it was when the other side is retaken.
+  UploadCapture? _frontCapture;
+  UploadCapture? _backCapture;
 
   // A scan moving straight on: the upload runs behind a loading screen, and a
   // problem drops back to the review.
@@ -227,7 +240,22 @@ class _DocumentCaptureScreenState
 
   DocumentFraming _framing = DocumentFraming.none;
   DocumentHint _hint = DocumentHint.searching;
-  DateTime _lastDetect = DateTime.fromMillisecondsSinceEpoch(0); // still-photo in progress
+
+  // Whether the camera shows colour (liveness/camera_colour.dart). A feed with
+  // none (an infrared or night-vision camera) captures nothing, auto or by the
+  // shutter, until it does. Read from the Dart frame stream (iOS, and the
+  // Android camera-plugin fallback); the Android native camera sends text,
+  // not pixels, so there it is never judged and never holds. While the
+  // platform has the check off (liveness/camera_colour_switch.dart) nothing
+  // is read and nothing holds.
+  final CameraColourWatch _colourWatch = CameraColourWatch();
+  bool get _colourCheckOn => ref.read(cameraColourCheckProvider);
+  bool get _colourHolds =>
+      colourCheckHolds(on: _colourCheckOn, state: _colourWatch.state);
+  bool get _noColour =>
+      colourCheckSaysNoColour(on: _colourCheckOn, state: _colourWatch.state);
+  DateTime _lastDetect =
+      DateTime.fromMillisecondsSinceEpoch(0); // still-photo in progress
   bool _isUploading = false; // upload in progress
 
   String? _uploadError;
@@ -272,12 +300,16 @@ class _DocumentCaptureScreenState
     _backBytes = preview.back;
     _frontVideoPath = preview.frontRecording;
     _backVideoPath = preview.backRecording;
+    _frontCapture = preview.frontSource;
+    _backCapture = preview.backSource;
     _phase = _ScanPhase.review;
     _ready = true;
     _restored = true;
     // The header follows the phase; a provider write must wait for the frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(kYCNotifierProvider.notifier).setDocReviewPhase('review');
+      if (mounted) {
+        ref.read(kYCNotifierProvider.notifier).setDocReviewPhase('review');
+      }
     });
   }
 
@@ -290,7 +322,8 @@ class _DocumentCaptureScreenState
   /// and nothing on this screen may ask for camera permission, open a camera
   /// or record a side clip.
   bool get _uploadOnly =>
-      documentCaptureMethodsFor(ref.read(verificationConfigProvider)).uploadOnly;
+      documentCaptureMethodsFor(ref.read(verificationConfigProvider))
+          .uploadOnly;
 
   /// Show the "Allow camera access" primer before requesting permission, unless
   /// the camera is already granted (in which case we open it straight away).
@@ -392,15 +425,15 @@ class _DocumentCaptureScreenState
       await _askForMicrophone();
       if (!mounted) return;
       await ref.read(cameraNotifierProvider.notifier).initialize(
-        direction: CameraLensDirection.back,
-        // Kept high (not medium) so the OCR still stays sharp — the document
-        // video is shrunk by VideoCompress at encode time instead.
-        resolution: CaptureConfig.documentResolution,
-        enableAudio: _recordAudio,
-      );
+            direction: CameraLensDirection.back,
+            // Kept high (not medium) so the OCR still stays sharp — the document
+            // video is shrunk by VideoCompress at encode time instead.
+            resolution: CaptureConfig.documentResolution,
+            enableAudio: _recordAudio,
+          );
       if (!mounted) return;
-      setState(() =>
-          _hasTorch = ref.read(cameraNotifierProvider.notifier).hasTorch);
+      setState(
+          () => _hasTorch = ref.read(cameraNotifierProvider.notifier).hasTorch);
       await _startVideoRecording();
     } finally {
       _initializing = false;
@@ -565,6 +598,8 @@ class _DocumentCaptureScreenState
     if (cameraNotifier.isRecordingVideo) return;
     // Frames ride the RECORDING's stream — the camera can't serve a separate
     // image stream while recording, and the side video is not optional.
+    // A camera (re)started is judged afresh.
+    _colourWatch.reset();
     await cameraNotifier.startVideoRecording(onImage: _onDetectionFrame);
     _clipStartedAt = DateTime.now();
   }
@@ -582,6 +617,7 @@ class _DocumentCaptureScreenState
     if (_phase != _ScanPhase.cameraFront && _phase != _ScanPhase.cameraBack) {
       return;
     }
+    _checkColour(image);
     final now = DateTime.now();
     if (now.difference(_lastDetect) < const Duration(milliseconds: 250)) return;
     _lastDetect = now;
@@ -603,6 +639,25 @@ class _DocumentCaptureScreenState
       if (_detector.isUnsupported || _detector.isBusy) return;
       _detectFrame(image);
     }
+  }
+
+  /// One colour reading, at most every [CameraColourRules.sampleIntervalMs].
+  /// Redraws only when what the camera says or allows changes; tells the
+  /// journey once, when the feed is found colourless. Reads nothing while the
+  /// platform has the check off, and lets go of a reading kept from before.
+  void _checkColour(CameraImage image) {
+    if (!_colourCheckOn) {
+      if (_colourWatch.state != kInitialColourState) {
+        _colourWatch.reset();
+        setState(() {});
+      }
+      return;
+    }
+    if (!_colourWatch.due()) return;
+    final held = _colourHolds, none = _noColour;
+    final tripped = _colourWatch.add(measureCameraImage(image).reading);
+    if (tripped) recordJourneyEvent('camera_no_colour');
+    if (held != _colourHolds || none != _noColour) setState(() {});
   }
 
   /// iOS: recognize text purely to establish identity (and bank the MRZ). The
@@ -717,8 +772,7 @@ class _DocumentCaptureScreenState
   /// printed on it. Applied to every document, it also refused an open
   /// passport (the booklet is twice the data page's height) and a card found
   /// with the wallet or hand around it.
-  Rect? _cornerGuide(Size frame) =>
-      _turn.turned ? _guideInFrame(frame) : null;
+  Rect? _cornerGuide(Size frame) => _turn.turned ? _guideInFrame(frame) : null;
 
   /// The guide as drawn, in an analysed frame's normalised space. Null before
   /// the first layout.
@@ -755,6 +809,7 @@ class _DocumentCaptureScreenState
     // window — they simply may not shoot yet.
     final fire = guidance.framing == DocumentFraming.ready &&
         !_isCapturing &&
+        !_colourHolds &&
         _autoCaptureArmed;
     if (gateReady && !fire) release();
     if (fire) await _onCapture();
@@ -985,8 +1040,8 @@ class _DocumentCaptureScreenState
     final phaseStr = switch (phase) {
       _ScanPhase.cameraFront => 'camera',
       _ScanPhase.frontPreview => 'front_preview',
-      _ScanPhase.cameraBack   => 'camera_back',
-      _ScanPhase.review       => _handingOver ? 'checking' : 'review',
+      _ScanPhase.cameraBack => 'camera_back',
+      _ScanPhase.review => _handingOver ? 'checking' : 'review',
     };
     ref.read(kYCNotifierProvider.notifier).setDocReviewPhase(phaseStr);
     if (phase == _ScanPhase.review) unawaited(_takeSilentFrontFrame());
@@ -1002,7 +1057,9 @@ class _DocumentCaptureScreenState
 
   Future<void> _takeSilentFrontFrame() async {
     final notifier = ref.read(kYCNotifierProvider.notifier);
-    if (_uploadOnly || _silentGrab != null || !notifier.canCaptureSilently) return;
+    if (_uploadOnly || _silentGrab != null || !notifier.canCaptureSilently) {
+      return;
+    }
     _silentCancelled = false;
     bool cancelled() => _silentCancelled || !mounted;
     final grab = () async {
@@ -1048,8 +1105,9 @@ class _DocumentCaptureScreenState
   Future<void> _onCapture() async {
     if (_isCapturing) return;
     // Read at press time too: a shutter drawn enabled a frame ago must not take
-    // a document whose corners have since gone out of view.
-    if (_corners.blocksCapture) return;
+    // a document whose corners have since gone out of view, or through a
+    // camera that has since been found to show no colour.
+    if (_corners.blocksCapture || _colourHolds) return;
     // The shutter waits for the side's clip as auto-capture does, and the photo
     // is taken at the end of the wait, so it is still the clip's last moment.
     final short = recordingShortBy(_clipStartedAt, DateTime.now());
@@ -1058,7 +1116,7 @@ class _DocumentCaptureScreenState
       await Future<void>.delayed(short);
       if (!mounted) return;
       // The side was left, or its corners went out of view, while waiting.
-      if (!_inCameraPhase || _corners.blocksCapture) {
+      if (!_inCameraPhase || _corners.blocksCapture || _colourHolds) {
         setState(() => _isCapturing = false);
         return;
       }
@@ -1110,23 +1168,26 @@ class _DocumentCaptureScreenState
       Uint8List? quadCrop;
       if (cropQuad != null && cropFrame != null) {
         try {
-          quadCrop = await cropToDocumentQuad(bytes, cropQuad, frameSize: cropFrame);
+          quadCrop =
+              await cropToDocumentQuad(bytes, cropQuad, frameSize: cropFrame);
         } catch (_) {
           quadCrop = null; // the guide crop below
         }
         if (!mounted) return;
       }
-      final framedRaw = quadCrop ?? await cropCardRegionBytes(
-        bytes,
-        viewW: view.width,
-        viewH: view.height,
-        // Mirror the guide as drawn so the crop matches what the user framed —
-        // taller for passports so the bottom MRZ band isn't cut off, upright
-        // in its band for a turned NIN slip.
-        aspect: _screenGuideAspect(idType),
-        band: _guideBand,
-        maxBytes: 1 << 24, // 16 MB — effectively "don't degrade while cropping"
-      );
+      final framedRaw = quadCrop ??
+          await cropCardRegionBytes(
+            bytes,
+            viewW: view.width,
+            viewH: view.height,
+            // Mirror the guide as drawn so the crop matches what the user framed —
+            // taller for passports so the bottom MRZ band isn't cut off, upright
+            // in its band for a turned NIN slip.
+            aspect: _screenGuideAspect(idType),
+            band: _guideBand,
+            maxBytes:
+                1 << 24, // 16 MB — effectively "don't degrade while cropping"
+          );
       if (!mounted) return;
       // A slip framed upright is turned back to landscape here, so the review,
       // the upload and the server all see an ordinary slip.
@@ -1152,6 +1213,7 @@ class _DocumentCaptureScreenState
         setState(() {
           _frontBytes = cropped;
           _frontSource = DocumentSideSource.camera;
+          _frontCapture = UploadCapture.camera;
           _isCapturing = false;
         });
         _maybeReadMrz([bytes, cropped], side: 'front');
@@ -1161,6 +1223,7 @@ class _DocumentCaptureScreenState
         setState(() {
           _backBytes = cropped;
           _backSource = DocumentSideSource.camera;
+          _backCapture = UploadCapture.camera;
           _isCapturing = false;
         });
         _resetAutoCapture();
@@ -1272,7 +1335,8 @@ class _DocumentCaptureScreenState
           if (scan == null) {
             if (kDebugMode) {
               // Widths only: the text itself is a document's personal data.
-              debugPrint('[Verification] MRZ: ${lines.length} lines, no valid zone, '
+              debugPrint(
+                  '[Verification] MRZ: ${lines.length} lines, no valid zone, '
                   'widths ${lines.map((l) => sanitizeMrzLine(l).length).toList()}');
             }
             continue;
@@ -1288,7 +1352,8 @@ class _DocumentCaptureScreenState
         }
       }
       if (kDebugMode) {
-        debugPrint('[Verification] MRZ: not found in the capture — chip step will '
+        debugPrint(
+            '[Verification] MRZ: not found in the capture — chip step will '
             'need its own scan');
       }
     }());
@@ -1300,8 +1365,9 @@ class _DocumentCaptureScreenState
   /// has no other way through; the camera path keeps its shutter either way.
   String? _pickError;
 
+  /// The text key of the line shown when a picked photo cannot be read.
   static const _kPickErrorMessage =
-      'We could not read that photo. Please try another.';
+      'uploadDocument.pick.photoUnreadableCapture';
 
   Future<void> _onUpload() async {
     if (_isCapturing || _isUploading) return;
@@ -1314,7 +1380,10 @@ class _DocumentCaptureScreenState
       if (picked == null || !mounted) return;
       rawBytes = await picked.readAsBytes();
     } catch (_) {
-      if (mounted) setState(() => _pickError = _kPickErrorMessage);
+      if (mounted) {
+        setState(
+            () => _pickError = context.verificationText(_kPickErrorMessage));
+      }
       return;
     }
     if (!mounted) return;
@@ -1330,11 +1399,15 @@ class _DocumentCaptureScreenState
         fullscreenDialog: true,
         builder: (_) => inFlowScope(
           flowScope,
-          Theme(data: flowTheme, child: DocumentCropperScreen(
-            imageBytes: rawBytes,
-            aspect: idType == null ? kCardGuideAspect : documentGuideAspect(idType),
-            documentLabel: idType?.label,
-          )),
+          Theme(
+              data: flowTheme,
+              child: DocumentCropperScreen(
+                imageBytes: rawBytes,
+                aspect: idType == null
+                    ? kCardGuideAspect
+                    : documentGuideAspect(idType),
+                documentLabel: idType?.labelIn(context.verificationText),
+              )),
         ),
       ),
     );
@@ -1365,6 +1438,7 @@ class _DocumentCaptureScreenState
         setState(() {
           _frontBytes = compressed;
           _frontSource = DocumentSideSource.upload;
+          _frontCapture = UploadCapture.upload;
           _frontVideoPath = null;
           _isCapturing = false;
         });
@@ -1375,6 +1449,7 @@ class _DocumentCaptureScreenState
         setState(() {
           _backBytes = compressed;
           _backSource = DocumentSideSource.upload;
+          _backCapture = UploadCapture.upload;
           _backVideoPath = null;
           _isCapturing = false;
         });
@@ -1386,7 +1461,7 @@ class _DocumentCaptureScreenState
         _resetAutoCapture();
         setState(() {
           _isCapturing = false;
-          _pickError = _kPickErrorMessage;
+          _pickError = context.verificationText(_kPickErrorMessage);
         });
       }
     }
@@ -1429,14 +1504,14 @@ class _DocumentCaptureScreenState
   }
 
   String? _specimenCountryCode() {
-    final code = effectiveCountry(ref.read(verificationConfigProvider),
-        ref.read(kYCNotifierProvider));
+    final code = effectiveCountry(
+        ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider));
     return code.isEmpty ? null : code;
   }
 
   String? _specimenCountry() {
     final code = _specimenCountryCode();
-    return code == null ? null : countryLabel(code);
+    return code == null ? null : context.countryName(code);
   }
 
   /// Holds auto-capture and the shutter, and asks for the back in the frame.
@@ -1488,6 +1563,8 @@ class _DocumentCaptureScreenState
       _backBytes = null;
       _frontSource = null;
       _backSource = null;
+      _frontCapture = null;
+      _backCapture = null;
       _frontVideoPath = null;
       _backVideoPath = null;
       _uploadError = null;
@@ -1506,6 +1583,7 @@ class _DocumentCaptureScreenState
       _restored = false;
       _backBytes = null;
       _backSource = null;
+      _backCapture = null;
       _backVideoPath = null;
       _uploadError = null;
       _captureProblems = const [];
@@ -1532,7 +1610,9 @@ class _DocumentCaptureScreenState
     });
 
     void onRetry(int attempt, int total) {
-      if (mounted) setState(() => _uploadRetryInfo = (attempt: attempt, total: total));
+      if (mounted) {
+        setState(() => _uploadRetryInfo = (attempt: attempt, total: total));
+      }
     }
 
     try {
@@ -1552,12 +1632,14 @@ class _DocumentCaptureScreenState
             side: 'front',
             still: _frontBytes!,
             recording: _frontVideoPath,
+            source: _frontCapture,
           ),
           if (_backBytes != null)
             DocumentSideUpload(
               side: 'back',
               still: _backBytes!,
               recording: _backVideoPath,
+              source: _backCapture,
             ),
         ],
         clearDocumentMedia: notifier.clearDocumentMedia,
@@ -1569,20 +1651,25 @@ class _DocumentCaptureScreenState
             side.side == 'back'
                 ? MediaType.documentBack
                 : MediaType.documentFront,
+            capture: side.source,
           ),
           onRetry: onRetry,
         ),
-        // Best-effort: compressed aggressively first, skipped when it cannot
-        // be read or its upload fails after retries.
+        // Best-effort: sent as it is when small, else shrunk; skipped only
+        // when it is empty, nothing under Core's limit could be made of it, or
+        // its upload fails after retries (media_compress_service.dart).
         uploadRecording: (side, path) async {
-          final bytes = await compressVideoToBytes(
+          final prepared = await prepareVideo(
             path,
             label: 'document ${side.side} video',
           );
           if (!mounted) return null;
           // An empty clip is simply no clip, and uploading zero bytes would be
           // worse than omitting it.
-          if (bytes.isEmpty) throw const _EmptyClip();
+          if (prepared == null || prepared.bytes.isEmpty) {
+            throw const _EmptyClip();
+          }
+          final bytes = prepared.bytes;
           return withRetry(
             () => api.upload(
               bytes,
@@ -1613,11 +1700,16 @@ class _DocumentCaptureScreenState
       // problem, so this can only ever ask for a retake.
       final results = await Future.wait(checks);
       _adoptChipAccess(notifier, results);
+      // Whose accent the liveness voice speaks: the holder's, where the
+      // document names a nationality other than its own country (a residence
+      // card). Set even to null, so a retaken document never keeps another's.
+      notifier.setHolderNationality(holderNationality(results));
       final problems = captureCheckProblems(results);
       if (!mounted) return;
       if (problems.isNotEmpty) {
         // On the drop-off journey: the first problem, the one a retake fixes first.
-        recordJourneyEvent('capture_rejected', detail: captureRejectionDetail(problems.first.kind));
+        recordJourneyEvent('capture_rejected',
+            detail: captureRejectionDetail(problems.first.kind));
         // Stay on the review. The uploads are kept: "Continue anyway" advances
         // without sending them again.
         _stopHandover();
@@ -1635,7 +1727,8 @@ class _DocumentCaptureScreenState
     } on VerificationApiException catch (e) {
       if (!mounted) return;
       // Retries exhausted — show the inline error AND report a typed error.
-      final verificationError = mapToVerificationError(e, context: ErrorContext.upload);
+      final verificationError = mapToVerificationError(e,
+          context: ErrorContext.upload, t: ref.read(verificationTextProvider));
       _stopHandover();
       setState(() {
         _isUploading = false;
@@ -1645,7 +1738,8 @@ class _DocumentCaptureScreenState
       widget.onError?.call(verificationError);
     } catch (e) {
       if (!mounted) return;
-      final verificationError = mapToVerificationError(e, context: ErrorContext.upload);
+      final verificationError = mapToVerificationError(e,
+          context: ErrorContext.upload, t: ref.read(verificationTextProvider));
       _stopHandover();
       setState(() {
         _isUploading = false;
@@ -1689,7 +1783,8 @@ class _DocumentCaptureScreenState
     // submission carries the mapped applicant workflow and no session (the
     // session belongs to the business application). The check mirrors it, so
     // the photo is judged by the workflow that will decide it.
-    final applicantLeg = isBusinessApplication(config.subjectType, config.scope);
+    final applicantLeg =
+        isBusinessApplication(config.subjectType, config.scope);
     return api.checkDocumentCapture(
       mediaId: mediaId,
       side: side,
@@ -1715,6 +1810,8 @@ class _DocumentCaptureScreenState
         back: _backBytes,
         frontRecording: _frontVideoPath,
         backRecording: _backVideoPath,
+        frontSource: _frontCapture,
+        backSource: _backCapture,
       ));
     }
     notifier.nextStep();
@@ -1756,6 +1853,8 @@ class _DocumentCaptureScreenState
           back: _backBytes,
           frontRecording: _frontVideoPath,
           backRecording: _backVideoPath,
+          frontSource: _frontCapture,
+          backSource: _backCapture,
         ),
       ));
     }
@@ -1775,7 +1874,9 @@ class _DocumentCaptureScreenState
   WrongCountryFacts _wrongCountryFacts() => WrongCountryFacts(
         picked: _specimenCountryCode() ?? '',
         detected: _detectedCountry,
-        doc: captureDocumentNoun(ref.read(kYCNotifierProvider).selectedIdType?.key),
+        doc: captureDocumentNoun(
+            ref.read(kYCNotifierProvider).selectedIdType?.key,
+            t: context.verificationText),
         uploadOnly: _uploadOnly,
         canSwitch: _switchTarget() != null,
         canChangeCountry: _changeCountryAction() != null,
@@ -1790,7 +1891,9 @@ class _DocumentCaptureScreenState
       case WrongCountryAction.switchCountry:
         final target = _switchTarget();
         final detected = _detectedCountry;
-        if (target != null && detected != null) _switchCountry(detected, target);
+        if (target != null && detected != null) {
+          _switchCountry(detected, target);
+        }
       case WrongCountryAction.otherDocument:
         _retakeFront();
       case WrongCountryAction.chooseCountry:
@@ -1807,11 +1910,15 @@ class _DocumentCaptureScreenState
   /// the check could not read is still raised, as it would be after a clean
   /// Continue, rather than slipping through to be declined later.
   void _switchCountry(String country, IdTypeConfig idType) {
-    final from = effectiveCountry(ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider));
-    ref.read(kYCNotifierProvider.notifier).switchDocumentCountry(country, idType);
+    final from = effectiveCountry(
+        ref.read(verificationConfigProvider), ref.read(kYCNotifierProvider));
+    ref
+        .read(kYCNotifierProvider.notifier)
+        .switchDocumentCountry(country, idType);
     // The applicant's choice, so it is on the journey once it took; the ID
     // stays as it is.
-    if (ref.read(kYCNotifierProvider).selectedCountry == country.toUpperCase()) {
+    if (ref.read(kYCNotifierProvider).selectedCountry ==
+        country.toUpperCase()) {
       recordCountryChoice(from, country);
     }
     final rest = _captureProblems
@@ -1825,9 +1932,9 @@ class _DocumentCaptureScreenState
 
   @override
   Widget build(BuildContext context) {
-    final verificationState     = ref.watch(kYCNotifierProvider);
+    final verificationState = ref.watch(kYCNotifierProvider);
     final idTypeConfig = verificationState.selectedIdType!;
-    final uploadOnly   = _uploadOnly;
+    final uploadOnly = _uploadOnly;
 
     // Upload-only never touches the camera provider: each side is a picked
     // photo, and the preview and review below are shared with the camera path.
@@ -1838,13 +1945,13 @@ class _DocumentCaptureScreenState
             idTypeConfig: idTypeConfig,
             isBack: _phase == _ScanPhase.cameraBack,
           ),
-        _ScanPhase.frontPreview => _buildFrontPreview(),
-        _ScanPhase.review       => _buildReview(idTypeConfig),
+        _ScanPhase.frontPreview => _buildFrontPreview(idTypeConfig),
+        _ScanPhase.review => _buildReview(idTypeConfig),
       };
     }
 
-    final cameraState  = ref.watch(cameraNotifierProvider);
-    final controller   = ref.read(cameraNotifierProvider.notifier).controller;
+    final cameraState = ref.watch(cameraNotifierProvider);
+    final controller = ref.read(cameraNotifierProvider.notifier).controller;
 
     // Camera permission denied during a capture phase — show a dedicated screen.
     // Document capture still offers a gallery-upload fallback, so we surface that
@@ -1875,10 +1982,13 @@ class _DocumentCaptureScreenState
               // The document the person chose, being read in the camera's
               // frame, and its short name in the words.
               content: documentReady(
-                name: shortDocumentLabel(idTypeConfig),
+                name: shortDocumentLabel(
+                    idTypeConfig, '', context.verificationText),
                 subject: DocumentSpecimenSubject(
                   idType: idTypeConfig.key,
-                  title: specimenTitle(idTypeConfig.key, idTypeConfig.label),
+                  title: specimenTitle(idTypeConfig.key,
+                      idTypeConfig.labelIn(context.verificationText),
+                      t: context.verificationText),
                   country: _specimenCountry(),
                   countryCode: _specimenCountryCode(),
                   side: SpecimenSide.front,
@@ -1908,14 +2018,15 @@ class _DocumentCaptureScreenState
       );
     }
 
-    if ((cameraState.isPermissionDenied || _permissionDenied) && inCameraPhase) {
+    if ((cameraState.isPermissionDenied || _permissionDenied) &&
+        inCameraPhase) {
       _reportCameraPermissionDenied(cameraState.error);
       // The gallery fallback is always offered here as an escape hatch — even
       // when `allowDocumentUpload` is false — so a permission denial never
       // hard-stops the user with no way to provide their document.
       return CameraPermissionView(
-        message: cameraState.error ??
-            'Camera access is required to photograph your document. Please allow camera access, or upload a photo instead.',
+        message: cameraState.errorIn(context.verificationText) ??
+            context.verificationText('uploadDocument.camera.deniedDocument'),
         onOpenSettings: openDeviceAppSettings,
         // iOS: re-checking in place can't succeed (only Settings can grant, and
         // that relaunches the app), so omit "Try Again" there.
@@ -1926,7 +2037,8 @@ class _DocumentCaptureScreenState
                 _restartCamera();
               },
         secondaryAction: UiButton.ghost(
-          label: context.verificationText('uploadDocument.camera.uploadInstead'),
+          label:
+              context.verificationText('uploadDocument.camera.uploadInstead'),
           onPressed: _onUpload,
         ),
       );
@@ -1939,13 +2051,15 @@ class _DocumentCaptureScreenState
           // native camera owns the feed and the plugin state is irrelevant.
           isLoading: _nativeTextureId == null &&
               (cameraState.isLoading || _initializing),
-          error: _nativeTextureId == null ? cameraState.error : null,
+          error: _nativeTextureId == null
+              ? cameraState.errorIn(context.verificationText)
+              : null,
           phase: _phase,
           idTypeConfig: idTypeConfig,
           isTwoSided: _needsBack,
         ),
-      _ScanPhase.frontPreview => _buildFrontPreview(),
-      _ScanPhase.review       => _buildReview(idTypeConfig),
+      _ScanPhase.frontPreview => _buildFrontPreview(idTypeConfig),
+      _ScanPhase.review => _buildReview(idTypeConfig),
     };
   }
 
@@ -1979,12 +2093,14 @@ class _DocumentCaptureScreenState
           torchOn: _torchOn,
           onToggleTorch:
               _hasTorch && isReady ? () => unawaited(_toggleTorch()) : null,
-          framing: _framing,
+          // No colour outranks every framing hint: nothing else can be fixed
+          // until the camera shows colour.
+          framing: _noColour ? DocumentFraming.adjust : _framing,
           scanProgress: Platform.isAndroid
               ? _textGate.progress(DateTime.now())
               : _gate.progress(DateTime.now()),
-          hint: _hint,
-          hintLabel: idTypeConfig.label,
+          hint: _noColour ? DocumentHint.noColour : _hint,
+          hintLabel: idTypeConfig.labelIn(context.verificationText),
           // Which document, and from where — the header that used to say so is
           // gone in full-screen.
           idType: idTypeConfig,
@@ -1995,19 +2111,29 @@ class _DocumentCaptureScreenState
           turning: _turningOver,
           // The corners rule holds the manual shutter too, saying why.
           // A tap on the shutter is the applicant's press; auto-capture (above) is not.
-          onCapture: isReady && !_isCapturing && !_corners.blocksCapture
+          // And while the camera shows no colour (liveness/camera_colour.dart).
+          onCapture: isReady && !_isCapturing && !_corners.blocksCapture &&
+                  !_colourHolds
               ? () {
                   logControl('capture.shutter', 'Take photo');
                   _onCapture();
                 }
               : null,
-          shutterDisabledReason: _corners.hint == null
+          shutterDisabledReason: _noColour
+              ? documentHintText(DocumentHint.noColour,
+                  label: idTypeConfig.labelIn(context.verificationText),
+                  t: context.verificationText)
+              : _corners.hint == null
               ? null
-              : documentHintText(_corners.hint!, label: idTypeConfig.label),
+              : documentHintText(_corners.hint!,
+                  label: idTypeConfig.labelIn(context.verificationText),
+                  t: context.verificationText),
           onBack: _onImmersiveBack,
-          onUpload: documentCaptureMethodsFor(ref.read(verificationConfigProvider)).upload
-              ? _onUpload
-              : null,
+          onUpload:
+              documentCaptureMethodsFor(ref.read(verificationConfigProvider))
+                      .upload
+                  ? _onUpload
+                  : null,
         );
 
     // ── Full-screen camera ────────────────────────────────────────────────
@@ -2065,7 +2191,7 @@ class _DocumentCaptureScreenState
     required bool isBack,
   }) {
     return DocumentUploadOnlyView(
-      idTypeLabel: idTypeConfig.label,
+      idTypeLabel: idTypeConfig.labelIn(context.verificationText),
       isBack: isBack,
       aspect: documentGuideAspect(idTypeConfig),
       isBusy: _isCapturing,
@@ -2077,24 +2203,24 @@ class _DocumentCaptureScreenState
 
   // ── Front preview ──────────────────────────────────────────────────────────
 
-  Widget _buildFrontPreview() {
+  Widget _buildFrontPreview(IdTypeConfig idTypeConfig) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Captured front image. Expanded + contain rather than natural height
-        // + cover: the step fills the viewport now, so an image sized to its
-        // own aspect pushes the buttons off a short screen with nothing to
-        // scroll. Letting it take the room that's left keeps the whole
-        // document visible AND the actions on screen.
+        // Captured front image, fitted to the room that's left rather than
+        // at its natural height: the step fills the viewport, so a card sized
+        // only by the width pushes the buttons off a short screen with
+        // nothing to scroll. Fitting keeps the whole document visible AND the
+        // actions on screen.
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(UiRadius.md),
-            child: Image.memory(_frontBytes!, fit: BoxFit.contain),
+          // The front as its card, as large as the room allows; tap to see
+          // it in the viewer.
+          child: DocumentFittedCard(
+            bytes: _frontBytes!,
+            aspect: documentGuideAspect(idTypeConfig),
+            label: context.verificationText('uploadDocument.review.front'),
           ),
-        )
-            .animate()
-            .fadeIn(duration: 300.ms)
-            .scale(
+        ).animate().fadeIn(duration: 300.ms).scale(
               begin: const Offset(0.96, 0.96),
               end: const Offset(1.0, 1.0),
               duration: 300.ms,
@@ -2111,8 +2237,14 @@ class _DocumentCaptureScreenState
             // An upload-only flow picked this photo rather than taking it,
             // and the back will be another pick.
             final uploadOnly = _uploadOnly;
-            final nextLabel = uploadOnly ? 'Next: Back Side' : 'Next: Scan Back';
-            final retakeLabel = uploadOnly ? 'Replace' : context.verificationText('common.retake');
+            final nextLabel = uploadOnly
+                ? context.verificationText(
+                    'uploadDocument.frontPreview.nextBackSide')
+                : context.verificationText(
+                    'uploadDocument.frontPreview.nextScanBack');
+            final retakeLabel = uploadOnly
+                ? context.verificationText('uploadDocument.replace')
+                : context.verificationText('common.retake');
             if (narrow) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2159,7 +2291,12 @@ class _DocumentCaptureScreenState
   // ── Review ─────────────────────────────────────────────────────────────────
 
   Widget _buildReview(IdTypeConfig idTypeConfig) {
-    if (_handingOver) return DocumentHandover(retryInfo: _uploadRetryInfo);
+    if (_handingOver) {
+      return DocumentHandover(
+        retryInfo: _uploadRetryInfo,
+        documentName: shortDocumentLabel(idTypeConfig, '', context.verificationText),
+      );
+    }
     final busyOverlay = _isUploading
         ? DecoratedBox(
             decoration: BoxDecoration(
@@ -2184,6 +2321,13 @@ class _DocumentCaptureScreenState
             onRetakeFront: _retakeFront,
             onRetakeBack: _retakeBack,
             uploadOnly: _uploadOnly,
+            // A side the check has doubts about: a dot on its tab, and the
+            // card turned to it. The wrong-country reminder is about the
+            // document, not a side.
+            problemSides: {
+              for (final p in _captureProblems)
+                if (p.kind != CaptureProblemKind.wrongCountry) p.side,
+            },
             footer: _buildReviewFooter(),
           ),
         ),
@@ -2200,7 +2344,10 @@ class _DocumentCaptureScreenState
       children: [
         if (_uploadRetryInfo != null && _isUploading) ...[
           Text(
-            'Upload failed. Retrying (${_uploadRetryInfo!.attempt}/${_uploadRetryInfo!.total})…',
+            context.verificationText('uploadDocument.review.retrying', vars: {
+              'attempt': _uploadRetryInfo!.attempt,
+              'total': _uploadRetryInfo!.total,
+            }),
             style: context.myazaText.bodySmall
                 .copyWith(color: const Color(0xFF92400E)), // amber-800
             textAlign: TextAlign.center,
@@ -2210,7 +2357,8 @@ class _DocumentCaptureScreenState
         if (_uploadError != null) ...[
           UiAlert(
             variant: UiAlertVariant.error,
-            title: 'Upload failed',
+            title: context
+                .verificationText('uploadDocument.review.uploadFailedAlert'),
             message: _uploadError!,
             onDismiss: () => setState(() => _uploadError = null),
           )
@@ -2237,7 +2385,9 @@ class _DocumentCaptureScreenState
           )
         else if (!_isUploading)
           UiButton(
-            label: _uploadError != null ? 'Try Again' : context.verificationText('common.continue'),
+            label: _uploadError != null
+                ? context.verificationText('uploadDocument.tryAgain')
+                : context.verificationText('common.continue'),
             onPressed: _onContinue,
             leadingIcon: UiIcon(
               _uploadError != null ? UiIcons.rotateCcw : UiIcons.check,

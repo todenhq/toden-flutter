@@ -48,12 +48,12 @@ class _BankAccountFieldInputState extends State<BankAccountFieldInput> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(field.label, style: text.label),
+          Text(field.labelIn(context.verificationText), style: text.label),
           const SizedBox(height: UiSpacing.sm),
           UiSelect<String>(
             value: widget.value.isEmpty ? null : widget.value,
             hint: bankAccountSelectHint(field, context.verificationText),
-            sheetTitle: field.label,
+            sheetTitle: field.labelIn(context.verificationText),
             options: [for (final o in field.options) UiSelectOption(value: o.value, label: o.label)],
             onChanged: widget.onChanged,
           ),
@@ -66,7 +66,7 @@ class _BankAccountFieldInputState extends State<BankAccountFieldInput> {
     }
     final digits = field.kind == BankAccountFieldKind.digits;
     return UiInput(
-      label: field.label,
+      label: field.labelIn(context.verificationText),
       controller: _controller,
       hint: field.placeholder,
       helperText: field.hint,

@@ -20,3 +20,10 @@ final verificationThemeModeProvider = StateProvider<ThemeMode>(
 // by verificationFlowOverrides.
 
 final livenessCameraOnProvider = StateProvider<bool>((ref) => false);
+
+// The liveness step is handing over on a loading screen ("Checking your
+// selfie", then the submitted step's own). The header goes empty, as the
+// submitted step's is, so the loading screen does not jump when the step
+// changes (user report 2026-12-08). The screen publishes it; scoped per flow
+// by verificationFlowOverrides.
+final selfieHandingOverProvider = StateProvider<bool>((ref) => false);

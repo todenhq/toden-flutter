@@ -106,7 +106,7 @@ class _KeyPeoplePendingState extends State<KeyPeoplePending>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: _GhostBar(opacity: opacity, width: 64, height: 10, color: colors.border),
                 ),
                 const SizedBox(height: UiSpacing.xs + 2),

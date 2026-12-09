@@ -110,7 +110,8 @@ void main() {
     for (final (room, doc) in [
       (300.0, 248.0),
       (250.0, 198.0),
-      (600.0, 340.0)
+      (600.0, 548.0),
+      (800.0, 560.0)
     ]) {
       await tester.pumpWidget(_host(room, still: true));
       final box =

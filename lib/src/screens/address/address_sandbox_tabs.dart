@@ -94,10 +94,10 @@ class AddressSandboxTabs extends ConsumerWidget {
                       // The indicator slides AND recolours in one motion, so
                       // Attested → Mismatch reads as one pill travelling and
                       // turning red, never two pills blinking.
-                      AnimatedPositioned(
+                      AnimatedPositionedDirectional(
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOut,
-                        left: quarter * index,
+                        start: quarter * index,
                         top: 0,
                         bottom: 0,
                         width: quarter,

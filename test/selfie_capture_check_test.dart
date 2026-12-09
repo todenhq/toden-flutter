@@ -34,6 +34,45 @@ void main() {
     });
   });
 
+  group('Core\'s reason (no_colour)', () {
+    test('no_colour wins over the problem older SDKs read, and is held like no face', () {
+      final r = SelfieCaptureCheckResult.fromJson(
+          {'face': true, 'usable': false, 'problem': 'dark', 'colour': false, 'reason': 'no_colour'});
+      expect(r.colour, isFalse);
+      expect(r.reason, 'no_colour');
+      expect(r.problem, 'dark');
+      expect(selfieRetakeAdvice(r, 0), const SelfieRetakeAdvice(problem: 'no_colour', canContinue: false));
+      expect(selfieRetakeAdvice(r, kMaxForcedSelfieRetakes),
+          const SelfieRetakeAdvice(problem: 'no_colour', canContinue: true));
+      expect(selfieProblemMessage('no_colour'), contains('black and white'));
+    });
+
+    test('an unknown reason falls back to the problem', () {
+      final r = SelfieCaptureCheckResult.fromJson(
+          {'face': true, 'usable': false, 'problem': 'blurry', 'reason': 'glare_from_the_future'});
+      expect(r.reason, isNull);
+      expect(selfieRetakeAdvice(r, 0), const SelfieRetakeAdvice(problem: 'blurry', canContinue: true));
+    });
+
+    test('no reason is the old behaviour', () {
+      final r = SelfieCaptureCheckResult.fromJson({'face': true, 'usable': false, 'problem': 'dark'});
+      expect(r.reason, isNull);
+      expect(r.colour, isNull);
+      expect(selfieRetakeAdvice(r, 0), const SelfieRetakeAdvice(problem: 'dark', canContinue: true));
+    });
+
+    test('reads colour only as a real boolean', () {
+      expect(SelfieCaptureCheckResult.fromJson({'colour': true}).colour, isTrue);
+      expect(SelfieCaptureCheckResult.fromJson({'colour': 'no'}).colour, isNull);
+      expect(SelfieCaptureCheckResult.fromJson({'reason': 7}).reason, isNull);
+      // A colour face with no problem asks nothing.
+      expect(
+          selfieRetakeAdvice(
+              SelfieCaptureCheckResult.fromJson({'face': true, 'usable': true, 'colour': true}), 0),
+          isNull);
+    });
+  });
+
   test('selfieProblemMessage says what to do', () {
     expect(selfieProblemMessage('no_face'), contains('could not see your face'));
     expect(selfieProblemMessage('dark'), contains('brighter'));

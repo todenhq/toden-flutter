@@ -19,6 +19,8 @@ import '../liveness/selfie_pick.dart' show SelfieFace;
 import '../liveness/selfie_review.dart' show SelfieScene;
 import '../liveness/selfie_shutter.dart' show SelfieGuidance;
 import '../liveness/liveness_types.dart';
+import '../liveness/camera_colour.dart';
+import '../liveness/camera_colour_switch.dart';
 import '../liveness/capture_pose.dart';
 import '../liveness/face_window.dart';
 import '../liveness/passive_hold.dart';
@@ -91,6 +93,15 @@ class LivenessState {
   /// the web SDK's lighting gate.
   final String? lightingGuidance;
 
+  /// True while the camera's colour holds the start (liveness/camera_colour.dart):
+  /// the feed has no colour, or a first colourless reading is not yet answered.
+  /// Blocks challenge start like [lightingGuidance], and says nothing by itself.
+  final bool colourHeld;
+
+  /// True when the camera shows no colour (an infrared or night-vision feed):
+  /// the screen says so, and the liveness does not start until colour returns.
+  final bool noColour;
+
   /// Flash-only "hold still" progress, 0..1 across the pre-flash dwell. 0 in
   /// gesture mode and whenever the hold hasn't started. Drives a subtle
   /// getting-ready ring so the flash never feels like it jumps out.
@@ -123,6 +134,8 @@ class LivenessState {
     this.wrongGesture = false,
     this.multipleFaces = false,
     this.lightingGuidance,
+    this.colourHeld = false,
+    this.noColour = false,
     this.flashReadyProgress = 0,
     this.readyProgress = 0,
     this.wrongWayCount = 0,
@@ -153,6 +166,8 @@ class LivenessState {
     bool? multipleFaces,
     String? lightingGuidance,
     bool clearLightingGuidance = false,
+    bool? colourHeld,
+    bool? noColour,
     double? flashReadyProgress,
     double? readyProgress,
     int? wrongWayCount,
@@ -178,6 +193,8 @@ class LivenessState {
         lightingGuidance: clearLightingGuidance
             ? null
             : (lightingGuidance ?? this.lightingGuidance),
+        colourHeld: colourHeld ?? this.colourHeld,
+        noColour: noColour ?? this.noColour,
         flashReadyProgress: flashReadyProgress ?? this.flashReadyProgress,
         readyProgress: readyProgress ?? this.readyProgress,
         wrongWayCount: wrongWayCount ?? this.wrongWayCount,
@@ -849,6 +866,24 @@ class LivenessNotifier extends _$LivenessNotifier {
     }
   }
 
+  // ── Camera colour gate ───────────────────────────────────────────────────
+
+  /// Feeds the camera's colour verdict (liveness/camera_colour.dart) into the
+  /// state machine. While it holds, the flow does not leave positioning, as
+  /// with poor light; it starts on its own once colour returns. It only
+  /// matters before the liveness starts: once a challenge runs it is cleared.
+  /// While the platform has the check off (liveness/camera_colour_switch.dart)
+  /// nothing holds and nothing is said, whatever [colour] says.
+  void setCameraColour(ColourState colour) {
+    final before = state.phase == LivenessPhase.loading ||
+        state.phase == LivenessPhase.positioning;
+    final on = before && ref.read(cameraColourCheckProvider);
+    final held = colourCheckHolds(on: on, state: colour);
+    final none = colourCheckSaysNoColour(on: on, state: colour);
+    if (held == state.colourHeld && none == state.noColour) return;
+    state = state.copyWith(colourHeld: held, noColour: none);
+  }
+
   /// Called when a camera frame produces no faces.
   void reportNoFace() {
     _continuity.reportNoFace();
@@ -1055,7 +1090,7 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// single frame or before lighting has actually been measured.
   void _updateFlashReady(FlashReadyGate gate) {
     final framed = state.positionGuidance == null;
-    final lit = state.lightingGuidance == null;
+    final lit = state.lightingGuidance == null && !state.colourHeld;
     final result = gate.update(
       framed: framed,
       lit: lit,
@@ -1140,7 +1175,9 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// starts the pause again.
   void _holdForReady(LivenessFaceData data) {
     final inPlace =
-        state.positionGuidance == null && state.lightingGuidance == null;
+        state.positionGuidance == null &&
+        state.lightingGuidance == null &&
+        !state.colourHeld;
     if (!inPlace) {
       _readyAt = null;
       if (state.readyProgress != 0 ||

@@ -99,8 +99,9 @@ class AddressCollectionConfig {
 
   factory AddressCollectionConfig.fromJson(Map<String, dynamic> json) {
     final presence = json['presence'];
+    final enabled = json['enabled'] as bool? ?? false;
     return AddressCollectionConfig(
-      enabled: json['enabled'] as bool? ?? false,
+      enabled: enabled,
       requirePin: json['requirePin'] as bool? ?? false,
       photo: json['photo']?.toString(),
       directions: json['directions']?.toString(),
@@ -108,7 +109,13 @@ class AddressCollectionConfig {
       fields: _fieldModes(json['fields']),
       streetView: json['streetView']?.toString(),
       attestPresence: json['attestPresence'] as bool? ?? false,
-      presenceEnabled: presence is Map && presence['enabled'] == true,
+      // Only with the address step ON (user report 2026-12-07): the builder's
+      // switch keeps a step's settings for later (`enabled: false`, presence
+      // and all), and a flow with no address step asked for "allow location
+      // all the time" at the end. Core prices presence by the same two flags
+      // (kyc-core workflows/pricing-estimate-presence.ts). Mirrors the React
+      // Native SDK's config/presenceOn.ts.
+      presenceEnabled: enabled && presence is Map && presence['enabled'] == true,
       presenceAlwaysOn: presence is Map && presence['alwaysOn'] == true,
       // Background monitoring is on unless the workflow turns it off.
       presenceBackground: presence is Map && presence['background'] != false,

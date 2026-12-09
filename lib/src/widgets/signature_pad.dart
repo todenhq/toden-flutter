@@ -245,9 +245,9 @@ class _SignaturePadState extends State<SignaturePad> {
                     // In the corner of the box itself, where the eye already is.
                     // Above the Listener in the stack, so a tap here never starts
                     // a stroke; always dark on the white pad.
-                    Positioned(
+                    PositionedDirectional(
                       top: 0,
-                      right: 0,
+                      end: 0,
                       child: SignatureExpandPill(
                         expanded: _expanded,
                         onTap: () => setState(() => _expanded = !_expanded),
@@ -257,9 +257,9 @@ class _SignaturePadState extends State<SignaturePad> {
                     // row of its own under the box it took a full button's
                     // height from every signature card. Mirrors the web pad.
                     if (!empty)
-                      Positioned(
+                      PositionedDirectional(
                         top: 0,
-                        left: 0,
+                        start: 0,
                         child: SignaturePill(
                           icon: UiIcons.refreshCcw,
                           label: widget.clearLabel,
