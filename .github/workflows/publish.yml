@@ -67,6 +67,15 @@ jobs:
       - name: Test
         run: flutter test
 
+      # A fresh pub.dev token, right before the upload. The one setup-dart made
+      # at the start is exchanged from a short-lived GitHub OIDC token, and the
+      # 4.9.0 tests ran long enough (7.6 minutes; 4.8.0 took 6.3) that pub.dev
+      # refused it at upload: "Invalid JWT token: invalid timestamps". Asking
+      # again here keeps the upload inside the token's life however long the
+      # gates above take. `flutter pub publish` reads the token it stores.
+      - name: Fresh pub.dev token
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+
       # 4.0.0 was published by hand, so its release tag finds it already there.
       # pub.dev answers 200 for a version it has and 404 otherwise.
       - name: Publish to pub.dev (skip if this version already exists)
