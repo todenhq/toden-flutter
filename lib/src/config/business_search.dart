@@ -74,15 +74,15 @@ BusinessSearchRefusal? businessSearchRefusal(Object error) {
 /// What the FIRST screen of the business step shows. It always asks WHICH
 /// company and nothing more; Continue checks the register and opens the second
 /// screen filled in from its answer. With no search by name the question is
-/// the registration number itself, never a jump to the full form. Mirrors the
-/// web and RN `businessPickView` (lockstep).
+/// the registration number itself, never a jump to the full form. (Choosing
+/// to type the company in skips this screen: config/business_register_gap.dart.)
+/// Mirrors the web and RN `businessPickView` (lockstep).
 ({bool numberEntry, bool search, bool card}) businessPickView({
   required bool searchOffered,
   required bool refused,
-  required bool manualEntry,
   required bool picked,
 }) {
-  final numberEntry = !searchOffered || refused || manualEntry;
+  final numberEntry = !searchOffered || refused;
   return (
     numberEntry: numberEntry,
     search: !numberEntry && !picked,

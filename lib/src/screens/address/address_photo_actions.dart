@@ -25,7 +25,9 @@ mixin AddressPhotoActions on ChangeNotifier {
 
   /// The path is a display artefact and never serialised. [capture] says
   /// whether the SDK's camera took it or it was picked from the library.
-  Future<void> uploadPhoto(
+  /// Answers the send's error when it failed (for the upload error sheet),
+  /// else null.
+  Future<Object?> uploadPhoto(
     Uint8List bytes,
     String mimeType,
     String previewPath, {
@@ -37,12 +39,14 @@ mixin AddressPhotoActions on ChangeNotifier {
     try {
       final mediaId = await api.upload(bytes, mimeType, MediaType.addressPhoto,
           capture: capture);
-      if (!alive) return;
+      if (!alive) return null;
       notifier.setAddressPhoto(mediaId);
       notifier.setAddressPhotoPreview(previewPath);
-    } catch (_) {
-      if (!alive) return;
+      return null;
+    } catch (e) {
+      if (!alive) return null;
       setError(flowText('address.photo.error.upload'));
+      return e;
     } finally {
       if (alive) {
         _uploading = false;

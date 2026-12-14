@@ -1,3 +1,5 @@
+import '../config/sms_fallback_copy.dart';
+import '../config/whatsapp_optin.dart';
 import '../i18n/translate.dart';
 import 'api_service.dart';
 
@@ -17,13 +19,27 @@ String describeSendError(Object err, [TextFn t = defaultText]) {
       err.details?['reason'] == 'corporate_email_required') {
     return t('contact.error.corporateEmailRequired');
   }
-  return t(switch (code) {
-    'invalid_destination' => 'contact.error.invalidDestination',
-    'send_rate_limited' => 'contact.error.rateLimited',
-    'send_failed' => 'contact.error.sendFailed',
-    'network_error' || 'timeout' => 'contact.error.network',
-    _ => 'contact.error.generic',
-  });
+  // The organisation's credit ran out (402); the screen names it.
+  if (err is VerificationApiException && err.statusCode == 402) {
+    return cannotSendNowText(null, t);
+  }
+  return switch (code) {
+    'insufficient_credits' => cannotSendNowText(null, t),
+    // The screen names the organisation (config/contact_engine_copy.dart).
+    'whatsapp_unavailable' =>
+      whatsappUnavailableText(kWhatsappUnavailableFallbackName, t),
+    'consent_notice_retired' ||
+    'consent_notice_unknown' =>
+      whatsappNoticeRefusedText(t),
+    _ => t(switch (code) {
+        'invalid_destination' => 'contact.error.invalidDestination',
+        'send_rate_limited' => 'contact.error.rateLimited',
+        'phone_country_not_supported' => 'contact.error.countryNotSupported',
+        'send_failed' => 'contact.error.sendFailed',
+        'network_error' || 'timeout' => 'contact.error.network',
+        _ => 'contact.error.generic',
+      }),
+  };
 }
 
 /// Shown once a code is used up: its last attempt failed, or the server

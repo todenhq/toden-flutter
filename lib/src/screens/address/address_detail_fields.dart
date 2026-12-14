@@ -48,8 +48,9 @@ class AddressEditField extends StatelessWidget {
   final int maxLength;
   final bool multiline;
 
-  /// Workflow-required: marked, and the pin step's Continue holds until it
-  /// shows a value.
+  /// Workflow-required: the pin step's Continue holds until it shows a value.
+  /// Its label is plain; every other field carries the "Optional" pill (the
+  /// business form's convention, widgets/ui_field.dart).
   final bool required;
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
@@ -69,6 +70,8 @@ class AddressEditField extends StatelessWidget {
   Widget build(BuildContext context) => UiInput(
         label: label,
         required: required,
+        optionalTag:
+            required ? null : context.verificationText('business.optional'),
         hint: hint,
         controller: controller,
         maxLength: maxLength,

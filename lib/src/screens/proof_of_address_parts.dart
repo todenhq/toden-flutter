@@ -27,12 +27,16 @@ class PoaUploadActions extends StatelessWidget {
   final VoidCallback onCamera;
   final VoidCallback onFile;
 
+  /// The progress row's words; proof of address's own by default.
+  final String? uploadingLabel;
+
   const PoaUploadActions({
     super.key,
     required this.capture,
     required this.uploading,
     required this.onCamera,
     required this.onFile,
+    this.uploadingLabel,
   });
 
   @override
@@ -66,7 +70,8 @@ class PoaUploadActions extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: UiSpacing.md),
-              Text(t('proofOfAddress.uploading'), style: text.label),
+              Text(uploadingLabel ?? t('proofOfAddress.uploading'),
+                  style: text.label),
             ],
           ),
         ),

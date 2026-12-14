@@ -174,6 +174,8 @@ const Map<String, String> kPresenceInstructionKeys = {
   'Move away from bright light and hold still': 'presence.lighting.flashRetry',
   'Hold still. The screen will flash briefly': 'presence.challenge.flash',
   'Good.': 'presence.challenge.passed',
+  // The selfie taken, spoken and shown as on web (2026-12-11).
+  'Capture complete': 'presence.capture.complete',
   'Hold still, taking that again': 'presence.capture.retake',
   "Time's up. Please try again.": 'presence.failed.timeout',
   "Let's start over. Please stay in frame.": 'presence.failed.startOver',

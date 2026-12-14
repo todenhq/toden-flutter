@@ -4,6 +4,7 @@ import '../i18n/text_scope.dart';
 
 import '../config/business_application.dart';
 import '../config/theme.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/ui_input.dart';
 
 // ─── Who owns this company ───────────────────────────────────────────────────
@@ -89,11 +90,14 @@ class _KeyPersonOwnersState extends State<KeyPersonOwners> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-              name.isEmpty
-                  ? t('keyPeople.form.owners.titleUnnamed')
-                  : t('keyPeople.form.owners.title', vars: {'company': name}),
-              style: text.label),
+          // Listing the owners is never needed to save, so the heading
+          // carries the "Optional" pill.
+          UiFieldLabel(
+            name.isEmpty
+                ? t('keyPeople.form.owners.titleUnnamed')
+                : t('keyPeople.form.owners.title', vars: {'company': name}),
+            optionalTag: t('business.optional'),
+          ),
           const SizedBox(height: 2),
           Text(
             t('keyPeople.form.owners.description'),

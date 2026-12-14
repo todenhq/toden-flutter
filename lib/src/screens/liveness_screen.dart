@@ -15,11 +15,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../liveness/capture_ring.dart';
 import '../liveness/liveness_layout.dart';
 import '../config/biometric_options.dart';
+import '../config/camera_choice.dart' show cameraWireName, frontCameraWireName;
+import '../config/capture_cameras.dart';
 import '../config/capture_config.dart';
+import '../config/check_passed_hold.dart';
 import '../config/verification_config.dart';
 import '../config/liveness_audio.dart';
 import '../config/liveness_attempts.dart';
 import '../services/model_readiness.dart';
+import '../services/combined_cameras.dart' show loadSystemCameraNames;
+import '../services/file_metadata/file_metadata.dart'
+    show cameraFacingName, frameCaptureMetadata, rememberFileMetadata;
 import '../config/selfie_upload_wait.dart';
 import 'liveness_attempts_left.dart';
 import 'liveness_handover.dart';
@@ -46,7 +52,7 @@ import '../providers/theme_provider.dart' show livenessCameraOnProvider, selfieH
 import '../liveness/flash_detector.dart';
 import '../liveness/liveness_speaker.dart';
 import '../liveness/liveness_types.dart';
-import '../liveness/selfie_pick.dart' show SelfieFace, kSelfieAspect;
+import '../liveness/selfie_pick.dart' show SelfieFace, faceInFrame, kSelfieAspect;
 import '../liveness/selfie_review.dart' show SelfieScene;
 import 'liveness_review_scene.dart';
 import '../liveness/selfie_shutter.dart';
@@ -86,6 +92,8 @@ import '../widgets/ui_spinner.dart';
 import '../config/selfie_capture_check.dart';
 import 'selfie_checking.dart';
 import 'liveness_window_mark.dart';
+import '../config/upload_error.dart';
+import '../widgets/upload_error_sheet.dart';
 
 // ─── Liveness screen ──────────────────────────────────────────────────────────
 
@@ -185,6 +193,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       // the close has been SEEN (ring settled, green landed, shutter faded).
       if (t >= 1 &&
           !_reviewReady &&
+          !_selfieExtrasPending &&
           elapsed.inMilliseconds - _greenSinceMs! >= _closeHoldMs()) {
         setState(() => _reviewReady = true);
         // The live preview leaves the tree on the frame this asks for; only
@@ -222,6 +231,11 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   final FaceDetectorService _detector = createFaceDetectorService();
   late final LivenessSpeaker _speaker;
+
+  /// The liveness machine's phase as last seen, for [dispose], which may not
+  /// read providers: a step leaving with its selfie taken lets the voice
+  /// finish its phrase.
+  LivenessPhase? _phase;
   final _BrightnessSampler _brightnessSampler = _BrightnessSampler();
   // Whether the camera shows colour (liveness/camera_colour.dart): an infrared
   // or night-vision feed holds the liveness before it starts.
@@ -324,6 +338,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   /// The flash outcome, submitted as the integrity claim. Null = didn't run.
   FlashResult? _flashResult;
+  // The phone's own front camera, named when the camera opens (config/capture_cameras.dart).
+  String? _expectedFaceCamera;
 
   // The most recent frame DETECTION confirmed holds a face. The selfie (iOS
   // fast path) is encoded from THIS, not the latest frame — the latest is
@@ -336,12 +352,17 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   int _lastFaceFrameWidth = 0;
   int _lastFaceFrameHeight = 0;
   int _lastFaceFrameStride = 0;
+  DateTime? _lastFaceFrameAt;
 
   bool _isUploadingSelfie = false;
 
   // The server's selfie check (config/selfie_capture_check.dart): pending
   // while it answers, then its answer (null: unknown, which asks nothing).
   bool _selfieCheckPending = false;
+
+  /// A check that passed shows its tick on "Checking your selfie" before the
+  /// hand-over (config/check_passed_hold.dart).
+  final CheckPassedHold _selfiePassed = CheckPassedHold();
   SelfieCaptureCheckResult? _selfieCheck;
 
   /// Retakes the check asked for, so Continue anyway is offered after a few.
@@ -356,6 +377,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     if (_selfieCheckAdvice != null) _checkRetakes++;
     _selfieCheck = null;
     _selfieCheckPending = false;
+    _selfiePassed.reset();
   }
 
   /// Asks whether the face comparison can read the selfie just uploaded.
@@ -416,6 +438,17 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   // that breaks record-while-detecting via the Flutter camera plugin. iOS and
   // document/selfie capture keep using the Flutter camera plugin.
   bool get _useNativeRecorder => Platform.isAndroid;
+
+  /// Which way the face camera faced, for the selfie's details
+  /// (services/file_metadata): Android's recorder opens the front camera; the
+  /// camera plugin says which one it opened.
+  String? get _faceCameraFacing => _useNativeRecorder
+      ? 'front'
+      : cameraFacingName(ref
+          .read(cameraNotifierProvider.notifier)
+          .controller
+          ?.description
+          .lensDirection);
   NativeLivenessRecorder? _nativeRecorder;
 
   // Sound on the clip. Answered once, before the camera opens, because the
@@ -507,6 +540,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
   @override
   void dispose() {
+    _selfiePassed.cancel();
     if (_faceModelListening) {
       _faceModel.state.removeListener(_onFaceModelChanged);
     }
@@ -516,7 +550,9 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     _ringColor.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _detector.dispose();
-    unawaited(_speaker.dispose());
+    // With the selfie taken, the phrase being said is heard out as the step
+    // goes, as on the web; leaving mid-check stops the voice at once.
+    unawaited(_speaker.leave(selfieTaken: _phase == LivenessPhase.complete));
     _flashColor.dispose();
     _flashSequenceRunning.dispose();
     // Leaving the screen closes its camera: hand the flow its own theme and
@@ -650,6 +686,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     }
 
     final cameras = await availableCameras();
+    // iOS's own camera names, for the expected face camera's name below.
+    await loadSystemCameraNames();
     if (!mounted) return;
 
     // No camera (e.g. iOS Simulator) — let the camera provider attempt and fail
@@ -667,6 +705,10 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       (c) => c.lensDirection == CameraLensDirection.front,
       orElse: () => cameras.first,
     );
+    // The phone's own front camera: the one a genuine face check comes from.
+    _expectedFaceCamera = frontDesc.lensDirection == CameraLensDirection.front
+        ? cameraWireName(frontDesc)
+        : null;
     _sensorOrientation = frontDesc.sensorOrientation;
 
     _detector.initialize();
@@ -724,6 +766,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     _nativeRecorder = recorder;
     try {
       final textureId = await recorder.start(onFace: _onNativeFace);
+      // The recorder opens the default front camera (LivenessRecorder.kt).
+      noteCameraOpened(CameraRole.face, frontCameraWireName());
       if (!mounted) {
         recorder.dispose();
         return;
@@ -770,26 +814,50 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       _checkColour(() => readColourOfRgb(data.faceRgb));
       _latestNativeRgb = data.faceRgb; // flash reflection source on Android
       notifier.processFrame(data);
+      if (data.faceCount > 1 || !_placedForSelfie(notifier, data)) _selfieGateMisses++;
       final recorder = _nativeRecorder;
       if (recorder != null) {
         // The flow is portrait: the upright frame is the narrow side wide.
         final w = math.min(recorder.previewWidth, recorder.previewHeight);
         final h = math.max(recorder.previewWidth, recorder.previewHeight);
-        _offerSelfie(data, (capturing) => _selfieRun.offerNative(
+        _offerSelfie(data, (capturing, placed) => _selfieRun.offerNative(
               data,
               width: w,
               height: h,
               capturing: capturing,
+              placed: placed,
               grab: () => recorder.captureStill(quality: kNativeSelfieQuality),
             ));
       }
     } else {
+      _selfieGateMisses++;
+      _selfieRun.miss();
       notifier.reportNoFace();
     }
   }
 
+  /// Android: face reports that failed the selfie gate (out of place, cut off
+  /// at the edge, a second face, or none), counted so a still taken from the
+  /// recorder's latest frame can tell whether the face held ([_gateHeldSince]).
+  int _selfieGateMisses = 0;
+
+  /// The recorder's still is its latest frame, taken after the last face
+  /// judged: it counts only if the next two faces reported after it still
+  /// pass the gate, with no miss since [misses] was read.
+  Future<bool> _gateHeldSince(int misses) async {
+    for (var i = 0; i < 2; i++) {
+      if (!await _awaitFreshFace(const Duration(milliseconds: 400))) return false;
+    }
+    return _selfieGateMisses == misses;
+  }
+
   // ── Camera image stream ────────────────────────────────────────────────────
 
+  /// One frame at the detector at a time: a frame that arrives while one is
+  /// being analysed is dropped, never queued, so each analysis starts on the
+  /// newest frame. The detector is sent the frame cut down
+  /// (liveness/detection_frame.dart); [image] itself stays whole for the
+  /// selfie, the light, the colour and the flash.
   void _onCameraImage(CameraImage image) {
     if (_processing || !mounted) return;
     _processing = true;
@@ -813,20 +881,26 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
         _lastFaceSeenAt = DateTime.now();
         _lastFace = faceData;
         // Snapshot THIS frame (the one detection ran on) as the selfie source.
-        // `image` here is the exact frame that was found to contain a face.
-        if (_selfieFromCachedFrame && image.planes.isNotEmpty) {
+        // `image` here is the exact frame that was found to contain a face,
+        // and only one that passed the selfie gate's placement: the fallback
+        // still is never a frame of the face leaving the circle.
+        if (_selfieFromCachedFrame &&
+            image.planes.isNotEmpty &&
+            _placedForSelfie(notifier, faceData)) {
           final plane = image.planes.first;
           _lastFaceFrameBytes = plane.bytes;
           _lastFaceFrameWidth = image.width;
           _lastFaceFrameHeight = image.height;
           _lastFaceFrameStride = plane.bytesPerRow;
+          _lastFaceFrameAt = DateTime.now();
         }
         notifier.processFrame(faceData);
         if (Platform.isIOS) {
-          _offerSelfie(faceData, (capturing) =>
-              _selfieRun.offerBgra(faceData, image, capturing: capturing));
+          _offerSelfie(faceData, (capturing, placed) => _selfieRun
+              .offerBgra(faceData, image, capturing: capturing, placed: placed));
         }
       } else {
+        _selfieRun.miss();
         notifier.reportNoFace();
       }
       _processing = false;
@@ -981,15 +1055,51 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   /// Offers an analysed face to the selfie run during the gestures and the
   /// final capture. Not while the flash paints (a tinted frame is no selfie)
   /// nor with a second face in frame; a broken run clears what was held.
-  void _offerSelfie(LivenessFaceData face, void Function(bool capturing) offer) {
+  /// Every face is observed whatever the phase (resting pose, stillness), and
+  /// on the final capture each judged frame goes straight to the shutter, so
+  /// none is missed between two of its checks.
+  ///
+  /// Each frame is offered with the selfie gate's placement on that same
+  /// frame ([_placedForSelfie]): a frame out of place is never kept, so the
+  /// selfie is always a frame that passed the gate (user report 2026-12-12).
+  void _offerSelfie(
+    LivenessFaceData face,
+    void Function(bool capturing, bool placed) offer,
+  ) {
     final notifier = ref.read(livenessNotifierProvider.notifier);
     _selfieRun.sync(notifier.runGeneration);
+    _selfieRun.observe(face);
     final live = ref.read(livenessNotifierProvider);
     final capturing = live.phase == LivenessPhase.capturing;
     if (!capturing && live.phase != LivenessPhase.challenge) return;
-    if (_flashSequenceRunning.value || live.multipleFaces || face.faceCount > 1) return;
-    offer(capturing);
+    if (live.multipleFaces || face.faceCount > 1) {
+      _selfieRun.miss();
+      return;
+    }
+    if (_flashSequenceRunning.value) return;
+    final judgedBefore = _selfieRun.lastVerdictAt;
+    offer(capturing, _placedForSelfie(notifier, face));
+    final shutter = _shutter;
+    final judgedAt = _selfieRun.lastVerdictAt;
+    if (!capturing || shutter == null || judgedAt == null) return;
+    if (judgedAt == judgedBefore || judgedAt.isBefore(shutter.start)) return;
+    // Placed but cut off at the picture's edge reads as off-centre: the
+    // line asks for the face back in the middle of the circle.
+    _capturePlacement = notifier.capturePlacement(face) ??
+        (faceInFrame(face) ? null : 'off_centre');
+    shutter.feed(_selfieRun.lastVerdict, judgedAt, placed: _capturePlacement == null);
   }
+
+  /// The selfie gate's placement for [face]: placed in the window as a face
+  /// held still is, and the whole face inside the picture.
+  bool _placedForSelfie(LivenessNotifier notifier, LivenessFaceData face) =>
+      notifier.capturePlacement(face) == null && faceInFrame(face);
+
+  /// The final capture's shutter while it waits (liveness/selfie_shutter.dart).
+  SelfieShutter? _shutter;
+
+  /// Where the face sat on the capture's latest judged frame (null: placed).
+  String? _capturePlacement;
 
   /// The final capture (liveness/selfie_shutter.dart): waits for a frame that
   /// could be the selfie, saying what to fix, then answers whether to take the
@@ -998,15 +1108,22 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   /// continuity guard fired), already reported.
   Future<SelfieShutterCall?> _awaitSelfie() async {
     if (!_selfieRunActive) return SelfieShutterCall.fallback;
+    try {
+      return await _runShutter();
+    } finally {
+      _shutter = null;
+    }
+  }
+
+  Future<SelfieShutterCall?> _runShutter() async {
     final notifier = ref.read(livenessNotifierProvider.notifier);
-    var shutter = SelfieShutter(DateTime.now());
-    DateTime? fedAt;
+    var shutter = _shutter = SelfieShutter(DateTime.now());
+    _capturePlacement = null;
     while (mounted) {
       // The question is up: the shutter's wait (and its face-lost clock)
       // starts again once it is answered.
       if (await _waitOutQuestion()) {
-        shutter = SelfieShutter(DateTime.now());
-        fedAt = null;
+        shutter = _shutter = SelfieShutter(DateTime.now());
         continue;
       }
       final now = DateTime.now();
@@ -1027,44 +1144,47 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
         notifier.failFaceLost();
         return null;
       }
-      final at = _selfieRun.lastVerdictAt;
-      if (at != null && at != fedAt && at.isAfter(shutter.start)) {
-        fedAt = at;
-        shutter.feed(_selfieRun.lastVerdict, at);
-      }
       final call = shutter.decide(now, hasBest: _selfieRun.candidates.best != null);
       if (call != SelfieShutterCall.wait) return call;
-      if (shutter.shouldGuide(now)) {
-        notifier.showSelfieGuidance(selfieGuidanceFor(_selfieRun.lastVerdict));
+      if (shutter.shouldGuide(now) && !shutter.holding) {
+        final placement = _capturePlacement;
+        notifier.showSelfieGuidance(
+          selfieGuidanceFor(_selfieRun.lastVerdict, placed: placement == null),
+          placement: placement,
+        );
       }
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      await Future<void>.delayed(kSelfieShutterPoll);
     }
     return null;
   }
 
   /// Takes the run's best frame as the selfie, cut to the standard frame, and
-  /// stops the recording behind it. False when it could not be encoded, or
-  /// when it measures soft: the photo is then taken now, sharpest of a few
-  /// with quiet retakes (_sharpestStill), like any other soft first shot.
+  /// stops the recording behind it. False only when it could not be encoded.
+  ///
+  /// A frame that measures soft is still taken, as the React Native SDK takes
+  /// it: the measure is a notice, never a gate (utils/selfie_sharpness.dart).
+  /// It used to send the capture on to the straight-face wait and up to three
+  /// bursts with quiet retakes, several seconds more in a dim room; now a soft
+  /// selfie shows the review with its notice and Retake instead, and Core's
+  /// selfie check still asks for a retake of a blurry one.
+  ///
+  /// The capture completes on the selfie alone, as React Native's does: the
+  /// frame it was cut from (for the review) is encoded beside it, and its
+  /// sharpness measured after it, both landing during the close
+  /// ([_finishSelfieBehind]). They used to run one after another before the
+  /// shutter: the selfie, then the measure beside the review frame, about a
+  /// second on a 1080p iPhone frame (user report 2026-12-12: "the selfie
+  /// capture still delays on flutter").
   Future<bool> _takeChosenSelfie() async {
-    final chosen = await _selfieRun.encodeBest();
-    if (!mounted || chosen == null) return false;
-    // The frame it was cut from, for the review, encoded beside the
-    // sharpness measure rather than after it.
     final scene = _selfieRun.encodeBestScene();
-    double? score;
-    try {
-      score = await compute(measureSelfieSharpnessBytes, chosen);
-    } catch (_) {
-      score = null;
-    }
-    if (!mounted || isSelfieBlurry(score)) return false;
-    _softSelfie = false;
-    final shown = await scene;
-    if (!mounted) return false;
-    ref
-        .read(livenessNotifierProvider.notifier)
-        .captureSelfieEncoded(chosen, scene: shown);
+    final chosen = await _selfieRun.encodeBest(facing: _faceCameraFacing);
+    if (!mounted || chosen == null) return false;
+    ref.read(livenessNotifierProvider.notifier).captureSelfieEncoded(chosen);
+    _finishSelfieBehind(
+      chosen,
+      scene,
+      taken: ref.read(livenessNotifierProvider).selfieBase64,
+    );
     final nativeRecorder = _nativeRecorder;
     if (_useNativeRecorder && nativeRecorder != null) {
       _pendingRecordingStop = _stopNativeRecordingInBackground(nativeRecorder);
@@ -1073,6 +1193,58 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           _stopRecordingInBackground(ref.read(cameraNotifierProvider.notifier));
     }
     return true;
+  }
+
+  /// The review frame and the softness of the selfie just shown are still on
+  /// their way: the review (or the hand-over) waits for them. They take a
+  /// fraction of the close (kLivenessScanHoldMs), so in practice it never
+  /// waits.
+  bool _selfieExtrasPending = false;
+
+  /// Counts the selfies taken, so the extras of one a retake discarded are
+  /// dropped.
+  int _selfieExtrasRun = 0;
+
+  /// Measures [selfie]'s sharpness (utils/selfie_sharpness.dart) and attaches
+  /// [scene], the frame it was cut from, once both land, for the selfie
+  /// [taken] (the state's copy). Never throws.
+  void _finishSelfieBehind(
+    Uint8List selfie,
+    Future<SelfieScene?> scene, {
+    required String? taken,
+  }) {
+    if (taken == null) return;
+    final run = ++_selfieExtrasRun;
+    _selfieExtrasPending = true;
+    () async {
+      double? score;
+      SelfieScene? shown;
+      try {
+        final measured = compute(measureSelfieSharpnessBytes, selfie)
+            .catchError((Object _) => null);
+        shown = await scene.catchError((Object _) => null);
+        score = await measured;
+      } finally {
+        if (mounted && run == _selfieExtrasRun) {
+          _selfieExtrasPending = false;
+          final still =
+              identical(ref.read(livenessNotifierProvider).selfieBase64, taken);
+          if (still) {
+            _softSelfie = isSelfieBlurry(score);
+            if (shown != null) {
+              ref
+                  .read(livenessNotifierProvider.notifier)
+                  .attachSelfieScene(shown, forSelfie: taken);
+              // Centrally too: the liveness provider dies with the step, and
+              // "Selfie already taken" draws the scene from here.
+              ref
+                  .read(kYCNotifierProvider.notifier)
+                  .attachSelfieScene(shown, forSelfie: taken);
+            }
+          }
+        }
+      }
+    }();
   }
 
   /// Where the face is in a still taken without a candidate: the last
@@ -1346,11 +1518,17 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     if (call == SelfieShutterCall.useBest && await _takeChosenSelfie()) return;
     if (!mounted) return;
 
-    // No frame of the run qualified (or it would not encode, or measured
-    // soft): the photo is taken as it was, still cut to the standard frame
-    // around the last face.
-    await _awaitStraightFace();
+    // No frame of the run qualified (or it would not encode): the photo is
+    // taken as it was, still cut to the standard frame around the last face.
+    // When the shutter gave up after its own wait, a placed face is taken at
+    // once, one photo and no retakes, as the React Native SDK takes it: the
+    // straight-face wait and the soft retakes would only add seconds to a
+    // capture that has already waited.
+    final gaveUp = call == SelfieShutterCall.fallback && _selfieRunActive;
+    if (!gaveUp) await _awaitStraightFace();
     if (!mounted) return;
+    final burst = gaveUp ? 1 : kStillBurst;
+    final retakes = gaveUp ? 0 : kSoftRetakes;
 
     // Don't capture an empty frame. The face can leave during the flash and
     // every branch below would happily save whatever's there. Require a FRESH
@@ -1375,13 +1553,28 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       // the lift is tuned for takePicture stills and brightened this frame
       // past what the user saw on screen.
       final processed = await _sharpestStill(() async {
+        final misses = _selfieGateMisses;
+        final takenAt = DateTime.now();
         final selfie = await nativeRecorder.captureStill(
           quality: CaptureConfig.selfieImageQuality,
         );
-        return selfie == null
-            ? null
-            : processSelfieStreamStill(selfie, cut: _lastFaceInStill(ios: false));
-      });
+        // Never a still of the face leaving the circle (user report
+        // 2026-12-12): one taken as the face strayed is not kept.
+        if (selfie == null || !await _gateHeldSince(misses)) return null;
+        final processed = await processSelfieStreamStill(selfie,
+            cut: _lastFaceInStill(ios: false));
+        // The recorder's still is a frame it encoded itself (no EXIF): the
+        // selfie's details are what the capture knows of the frame.
+        rememberFileMetadata(
+            processed,
+            frameCaptureMetadata(
+              takenAt: takenAt,
+              width: math.min(nativeRecorder.previewWidth, nativeRecorder.previewHeight),
+              height: math.max(nativeRecorder.previewWidth, nativeRecorder.previewHeight),
+              facing: _faceCameraFacing,
+            ));
+        return processed;
+      }, burst: burst, retakes: retakes);
       if (!mounted) return;
 
       if (processed != null) {
@@ -1419,10 +1612,12 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       final selfie = await _sharpestStill(() async {
         final frame = _lastFaceFrameBytes;
         if (frame == null || _lastFaceFrameWidth <= 0) return null;
-        return processSelfieFrame(
+        final width = _lastFaceFrameWidth, height = _lastFaceFrameHeight;
+        final takenAt = _lastFaceFrameAt ?? DateTime.now();
+        final selfie = await processSelfieFrame(
           bytes: frame,
-          width: _lastFaceFrameWidth,
-          height: _lastFaceFrameHeight,
+          width: width,
+          height: height,
           bytesPerRow: _lastFaceFrameStride,
           bgra: true,           // iOS stream is BGRA8888
           // The iOS camera plugin already delivers front-camera stream frames
@@ -1431,7 +1626,20 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           mirror: false,
           cut: _lastFaceInStill(ios: true),
         );
-      });
+        // A stream frame carries no EXIF: the selfie's details are what the
+        // capture knows of the frame.
+        if (selfie != null) {
+          rememberFileMetadata(
+              selfie,
+              frameCaptureMetadata(
+                takenAt: takenAt,
+                width: width,
+                height: height,
+                facing: _faceCameraFacing,
+              ));
+        }
+        return selfie;
+      }, burst: burst, retakes: retakes);
       if (!mounted) return;
 
       if (selfie != null) {
@@ -1499,6 +1707,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       _capturingHandled = false;
       return;
     }
+    final takenAt = DateTime.now();
     final bytes = await cameraNotifier.captureImage();
     if (!mounted) return;
 
@@ -1519,6 +1728,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           cut: face == null
               ? null
               : SelfieFace(centreX: 0.5, centreY: 0.5, width: face.faceSizeRatio),
+          takenAt: takenAt,
+          facing: _faceCameraFacing,
         );
   }
 
@@ -1660,10 +1871,22 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
             flash: _flashResult,
           ),
         );
+    // The camera the face check used, and the phone's own front camera it is
+    // expected to be (config/capture_cameras.dart). The Android recorder opens
+    // the default front camera; the plugin path names the one it opened.
+    final opened =
+        ref.read(cameraNotifierProvider.notifier).controller?.description;
+    ref.read(kYCNotifierProvider.notifier).setFaceCamera(faceCameraIntegrity(
+          _useNativeRecorder ? frontCameraWireName() : cameraWireName(opened),
+          _useNativeRecorder ? frontCameraWireName() : _expectedFaceCamera,
+        ));
     // Keep the preview CENTRALLY too: this screen's state and the autoDispose
     // liveness provider die on step change, and the central copy is what lets
     // a return land on this review instead of a fresh gesture run.
-    ref.read(kYCNotifierProvider.notifier).setSelfieImage(selfieBase64);
+    // The frame it was cut from goes with it when it is already here (else
+    // _finishSelfieBehind attaches it), so a return draws the same scene.
+    ref.read(kYCNotifierProvider.notifier).setSelfieImage(selfieBase64,
+        scene: ref.read(livenessNotifierProvider).selfieScene);
     // The iPhone's depth frame, once the preview has gone (depth_frame.dart).
     // Before the upload starts, which waits on it.
     if (Platform.isIOS && !_useNativeRecorder) _pendingDepth = _takeDepthFrame();
@@ -1818,6 +2041,19 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       }
       report(() => notifier.setSelfieUpload(SelfieUploadState.failed(verificationError.message)));
       widget.onError?.call(verificationError);
+      // The sheet says why; Try again sends the same selfie and the same
+      // recording again, without a retake. The review keeps its alert and
+      // its Try Again. Not over a screen that has handed over, and not for a
+      // refused session (cancelled, declined, credits), which is no upload problem.
+      const sendFailures = {'upload_failed', 'network_error'};
+      if (mounted && sendFailures.contains(verificationError.code)) {
+        unawaited(showUploadErrorSheet(
+          context,
+          e,
+          onRetry: () => unawaited(_uploadSelfieAndVideo()),
+          messageKeys: kSelfieUploadMessageKeys,
+        ));
+      }
     }
   }
 
@@ -1831,28 +2067,33 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
   bool _handedOver = false;
 
   /// The review is shown when the workflow asks for it, and also when the
-  /// selfie stayed soft through every automatic retake: its notice and its
-  /// Retake are then the way out (liveness/sharpest_still.dart).
+  /// selfie kept measures soft (the run's chosen frame, or a photo still soft
+  /// after its automatic retakes): its notice and its Retake are then the way
+  /// out (liveness/sharpest_still.dart).
   bool get _selfieReviewShown =>
       ref.read(verificationConfigProvider).showsSelfieReviewOption || _softSelfie || _selfieCheckAdvice != null;
 
-  /// The selfie kept is still soft after the automatic retakes.
+  /// The selfie kept measures soft.
   bool _softSelfie = false;
 
-  /// Takes a few photos through [grab] and answers with the sharpest, taking
-  /// them again by itself while even that one is soft. Null only when no
-  /// photo could be taken at all.
-  Future<Uint8List?> _sharpestStill(Future<Uint8List?> Function() grab) async {
+  /// Takes [burst] photos through [grab] and answers with the sharpest, taking
+  /// them again by itself, at most [retakes] times, while even that one is
+  /// soft. Null only when no photo could be taken at all.
+  Future<Uint8List?> _sharpestStill(
+    Future<Uint8List?> Function() grab, {
+    int burst = kStillBurst,
+    int retakes = kSoftRetakes,
+  }) async {
     final notifier = ref.read(livenessNotifierProvider.notifier);
     ScoredStill? best;
-    for (var attempt = 0; attempt <= kSoftRetakes; attempt++) {
+    for (var attempt = 0; attempt <= retakes; attempt++) {
       if (attempt > 0) {
         notifier.askToHoldForRetake();
         await _awaitStraightFace();
         if (!mounted) return null;
       }
       final scoring = <Future<ScoredStill>>[];
-      for (var shot = 0; shot < kStillBurst; shot++) {
+      for (var shot = 0; shot < burst; shot++) {
         if (shot > 0) await Future<void>.delayed(kStillBurstGap);
         final bytes = await grab();
         if (!mounted) return null;
@@ -1901,6 +2142,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       immersive: kyc.selfieImage != null,
       done: true,
       selfieBase64: kyc.selfieImage,
+      scene: kyc.selfieScene,
       onRetake: () {},
       onContinue: _onSelfieAccepted,
       isUploading: _isUploadingSelfie,
@@ -1966,6 +2208,8 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
     _dropDepthFrame();
     setState(() {
       _softSelfie = false;
+      _selfieExtrasPending = false;
+      _selfieExtrasRun++;
       _capturingHandled = false;
       _completionHandled = false;
       _processing = false;
@@ -2188,6 +2432,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
 
     ref.listen<LivenessState>(livenessNotifierProvider, (prev, next) {
       final phaseChanged    = prev?.phase != next.phase;
+      _phase = next.phase;
 
       // Each line waits for the one before to finish (liveness_speaker.dart).
       // Nothing is said while "Leave verification?" is up.
@@ -2235,6 +2480,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       final review = _SelfieReviewView(
         immersive: verificationForReview.selfieImage != null,
         selfieBase64: verificationForReview.selfieImage,
+        scene: verificationForReview.selfieScene,
         onRetake: () {
           _noteRetakeForCheck();
           ref.read(kYCNotifierProvider.notifier).clearSelfie();
@@ -2337,7 +2583,15 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
       // read keeps the review instead (_selfieReviewShown). While it is asked,
       // the step says so, as the document step does while its photo is checked
       // (document_handover.dart), never the camera's "getting ready" loader.
-      if (_selfieCheckPending || (_isUploadingSelfie && _selfieCheck == null)) {
+      final selfieChecking = _selfieCheckPending || (_isUploadingSelfie && _selfieCheck == null);
+      // A pass keeps "Checking your selfie" up with its tick for the hold
+      // (config/check_passed_hold.dart), and only then hands over.
+      if (!selfieChecking && !_selfiePassed.over) {
+        _selfiePassed.start(() {
+          if (mounted) setState(() {});
+        });
+      }
+      if (selfieChecking || !_selfiePassed.over) {
         // The camera is done, so there is no face left to light: the flow goes
         // back to its own theme, header and footer included, and a dark flow
         // stays dark (user, 2026-12-02). A retake lights it again.
@@ -2349,7 +2603,7 @@ class _LivenessScreenState extends ConsumerState<LivenessScreen>
           context,
           (context) => ColoredBox(
             color: context.myazaColors.background,
-            child: SelfieChecking(retryInfo: _selfieRetryInfo),
+            child: SelfieChecking(retryInfo: _selfieRetryInfo, passed: _selfiePassed.passed),
           ),
         );
       }
@@ -3009,10 +3263,12 @@ class _SelfieReviewView extends StatelessWidget {
       return LivenessOwnTheme.wrap(context, (context) {
       final colors = context.myazaColors;
       return LivenessImmersiveFrame(
-        // No mirror: the JPEG is already selfie-mirrored (see below).
+        // No mirror: the JPEG is already selfie-mirrored (see below). One
+        // picture, the window a cutout onto it: the frame the selfie was cut
+        // from, else the selfie itself with its face on the window's centre.
         preview: scene != null
             ? ReviewScene(scene: scene!)
-            : Image.memory(imageBytes, fit: BoxFit.cover, gaplessPlayback: true),
+            : ReviewStill(jpeg: imageBytes),
         cutout: (window) => _ReviewWindow(size: window, busy: isUploading),
         above: (_) => Center(
           child: LivenessFrostedPill(

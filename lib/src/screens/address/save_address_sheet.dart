@@ -52,79 +52,65 @@ class _SaveAddressSheetState extends ConsumerState<SaveAddressSheet> {
     final hasPhoto = state.mediaIds.addressPhoto != null;
     final preview = state.addressPhotoPreview?.trim() ?? '';
     final hasDirections = address?.directions.trim().isNotEmpty == true;
-    final colors = context.myazaColors;
     final text = context.myazaText;
     final t = context.verificationText;
 
     return SingleChildScrollView(
-      padding: kSheetBodyPadding,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        AddressBookSheetHeading(
-          icon: UiIcons.bookUser,
-          title: t('address.book.save.title'),
-          description: t('address.book.save.description'),
-        ),
-        const SizedBox(height: UiSpacing.lg),
-        // The address on the chip intro's soft card, its pin in a round
-        // tinted tile (2026-12-02).
-        Container(
-          padding: const EdgeInsets.all(UiSpacing.md),
-          decoration: BoxDecoration(
-            color: colors.surfaceSoft,
-            borderRadius: BorderRadius.circular(UiRadius.lg),
+      child: SheetBodyPadding(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          AddressBookSheetHeading(
+            icon: UiIcons.bookUser,
+            title: t('address.book.save.title'),
+            description: t('address.book.save.description'),
           ),
-          child: Row(children: [
-            if (preview.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(UiRadius.sm),
-                child: Image.file(File(preview),
-                    width: 44,
-                    height: 44,
-                    fit: BoxFit.cover,
-                    semanticLabel: t('address.book.save.photo'),
-                    errorBuilder: (_, __, ___) => const SheetTile(icon: UiIcons.mapPin)),
-              )
-            else
-              const SheetTile(icon: UiIcons.mapPin),
-            const SizedBox(width: UiSpacing.md),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(address == null ? '' : displayAddressLine(address),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.heading3.copyWith(color: colors.textDark)),
-                if (hasPhoto) ...[
-                  const SizedBox(height: 2),
-                  Text(t('address.book.save.photo'), style: text.bodySmall.copyWith(color: colors.textSecondary)),
-                ],
-              ]),
+          const SizedBox(height: UiSpacing.lg),
+          // The address on the chip intro's soft card, its pin in a round
+          // tinted tile (2026-12-02): a one-row SheetCard, so it runs to the
+          // sheet's edges as every sheet's grouped card does (2026-12-11).
+          SheetCard(children: [
+            SheetRow(
+              first: true,
+              leading: preview.isNotEmpty
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(UiRadius.sm),
+                      child: Image.file(File(preview),
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.cover,
+                          semanticLabel: t('address.book.save.photo'),
+                          errorBuilder: (_, __, ___) => const SheetTile(icon: UiIcons.mapPin)),
+                    )
+                  : const SheetTile(icon: UiIcons.mapPin),
+              title: address == null ? '' : displayAddressLine(address),
+              titleMaxLines: 2,
+              caption: hasPhoto ? t('address.book.save.photo') : null,
             ),
           ]),
-        ),
-        if (hasDirections)
-          Padding(
-            padding: const EdgeInsets.only(top: UiSpacing.sm),
-            child: Semantics(
-              checked: _withDirections,
-              child: InkWell(
-                onTap: () => setState(() => _withDirections = !_withDirections),
-                borderRadius: BorderRadius.circular(UiRadius.xs),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: Row(children: [
-                    UiCheckBox(checked: _withDirections),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(t('address.book.save.directions'), style: text.bodyMedium)),
-                  ]),
+          if (hasDirections)
+            Padding(
+              padding: const EdgeInsets.only(top: UiSpacing.sm),
+              child: Semantics(
+                checked: _withDirections,
+                child: InkWell(
+                  onTap: () => setState(() => _withDirections = !_withDirections),
+                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(children: [
+                      UiCheckBox(checked: _withDirections),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(t('address.book.save.directions'), style: text.bodyMedium)),
+                    ]),
+                  ),
                 ),
               ),
             ),
-          ),
-        const SizedBox(height: UiSpacing.lg),
-        UiButton(label: t('address.book.save.confirm'), onPressed: () => _decide(true)),
-        const SizedBox(height: UiSpacing.sm),
-        UiButton.ghost(label: t('address.book.save.skip'), onPressed: () => _decide(false)),
-      ]),
+          const SizedBox(height: UiSpacing.lg),
+          UiButton(label: t('address.book.save.confirm'), onPressed: () => _decide(true)),
+          const SizedBox(height: UiSpacing.sm),
+          UiButton.ghost(label: t('address.book.save.skip'), onPressed: () => _decide(false)),
+        ]),
+      ),
     );
   }
 }

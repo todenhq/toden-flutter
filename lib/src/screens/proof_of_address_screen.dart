@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../config/photo_mode.dart';
+import '../config/photo_save.dart';
 import '../config/proof_of_address.dart';
 import '../config/scope.dart';
 import '../config/theme.dart';
@@ -16,7 +18,10 @@ import '../providers/verification_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/address_country_control.dart';
 import '../widgets/media_source_sheet.dart';
-import '../widgets/ui_button.dart';
+import '../widgets/photo_saving_preview.dart';
+import '../widgets/sample_document_action.dart';
+import '../widgets/step_footer.dart';
+import '../widgets/upload_error_sheet.dart';
 import 'proof_of_address_accepted.dart';
 import 'proof_of_address_kinds.dart';
 import 'proof_of_address_parts.dart';
@@ -63,6 +68,10 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
   Uint8List? _previewBytes;
   bool _previewIsPdf = false;
 
+  // A camera photo, shown at once and saved behind its preview
+  // (config/photo_save.dart) until its upload lands.
+  PendingPhoto<PoaPick>? _pendingPhoto;
+
   ProofOfAddressConfig get _cfg =>
       ref.read(verificationConfigProvider).proofOfAddress ??
       const ProofOfAddressConfig(enabled: true);
@@ -93,6 +102,8 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
     String labelFor(PoaDocumentType kind) => cfg.labelFor(kind, t);
     final uploaded = state.mediaIds.proofOfAddress != null;
     final business = context.scopedBusinessFlow;
+    final pending = _pendingPhoto;
+    final saving = pending?.saving ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,7 +126,7 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
           PoaKindList(
             kinds: offered,
             value: selected,
-            enabled: !uploaded && !_uploading,
+            enabled: !uploaded && !_uploading && pending == null,
             poa: cfg,
             labelFor: labelFor,
             language: config.language,
@@ -132,14 +143,26 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
         ),
         const SizedBox(height: 8),
 
-        if (uploaded && !_uploading)
+        // A camera photo being saved: its preview at once, in the card's place.
+        if (pending != null)
+          PhotoSavingPreview(
+            photo: pending,
+            label: labelFor(selected),
+            onRetry: () => _savePhoto(pending),
+            onRetake: _takePhoto,
+          )
+        else if (uploaded && !_uploading)
           PoaUploadedCard(
             fileName: _fileName,
             typeLabel: labelFor(selected),
             previewBytes: _previewBytes,
             isPdf: _previewIsPdf,
+            // A resumed session's upload has an id and no bytes: its file
+            // is fetched back for the page (services/restored_media.dart).
+            mediaId: state.mediaIds.proofOfAddress,
             country: poaCountry,
-            onReplace: () => cfg.capture == PoaCapture.camera ? _takePhoto() : _pickFile(),
+            onReplace: () =>
+                cfg.capture == PoaCapture.camera ? _takePhoto() : _pickFile(),
             onRemove: _remove,
           )
         else
@@ -149,6 +172,20 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
             onCamera: _takePhoto,
             onFile: _pickFile,
           ),
+        // Sandbox only: a sample of the chosen kind in place of a file. Its
+        // bytes are known as the sample, so the upload names it and sends nothing.
+        // Pinned above "Protected by" (widgets/step_footer.dart), so it is seen
+        // without scrolling (user, 2026-12-12), as on RN and the web.
+        if (!uploaded)
+          StepFooter(
+            child: SampleDocumentAction(
+              type: MediaType.proofOfAddress,
+              document: selected.key,
+              disabled: _uploading || saving,
+              onPick: (picked) => _upload(picked.first.bytes, 'image/jpeg',
+                  '${picked.first.sample.id}.jpg', UploadCapture.upload),
+            ),
+          ),
 
         if (_error != null) ...[
           const SizedBox(height: UiSpacing.sm),
@@ -156,10 +193,11 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
         ],
 
         // Continue arrives with the document: before it, the tiles are the
-        // action.
-        if (uploaded) ...[
+        // action. "Saving…" while a photo is saved behind its preview.
+        if (uploaded || saving) ...[
           const SizedBox(height: 20),
-          UiButton(
+          PhotoSavingButton(
+            saving: saving,
             label: context.verificationText('common.continue'),
             onPressed: !_uploading && poaCountry != null
                 ? () {
@@ -175,4 +213,3 @@ class _ProofOfAddressScreenState extends ConsumerState<ProofOfAddressScreen> {
     );
   }
 }
-

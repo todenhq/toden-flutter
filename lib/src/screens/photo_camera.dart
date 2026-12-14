@@ -1,14 +1,20 @@
 import 'dart:async';
 import 'dart:io' show Directory, File, Platform;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show HapticFeedback, SystemUiOverlayStyle;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
+import '../services/file_metadata/file_metadata.dart' show originalFileMetadata, rememberFileMetadata;
+import '../config/camera_choice.dart'
+    show cameraOptions, cameraWireName, chosenCameraName, rememberCamera;
+import '../config/capture_cameras.dart' show CameraRole, noteCameraOpened;
 import '../config/capture_config.dart';
 import '../config/immersive_layout.dart';
 import '../config/photo_mode.dart';
@@ -19,6 +25,7 @@ import '../services/native_document_camera.dart';
 import '../utils/permissions.dart';
 import '../widgets/camera_permission_priming_view.dart';
 import '../widgets/camera_permission_view.dart';
+import '../widgets/camera_chooser.dart' show CameraChoice;
 import '../widgets/flow_close.dart';
 import '../widgets/immersive_controls.dart';
 import '../widgets/photo_viewfinder.dart';
@@ -33,9 +40,11 @@ import '../widgets/ui_spinner.dart';
 // to hand over to the system camera through image_picker.
 //
 // A full-screen route of its own, as the cropper is: the step under it keeps
-// its state, and the camera has every pixel. The caller gets the photo back as
-// the XFile image_picker gave, re-encoded as image_picker's `imageQuality: 90`
-// did, so its existing size check and upload run unchanged.
+// its state, and the camera has every pixel. The caller gets the still back the
+// moment it exists, to show at once, and re-encodes it as image_picker's
+// `imageQuality: 90` did (PhotoCameraResult.prepare) behind that preview, so
+// its existing size check and upload run unchanged. The press itself is
+// answered in the same frame (config/photo_mode.dart PhotoShotState).
 //
 // Back closes only the camera and returns to the step. The X closes the whole
 // flow through the flow's own close (widgets/flow_close.dart), and is hidden
@@ -44,7 +53,9 @@ import '../widgets/ui_spinner.dart';
 // The camera is the scan's: on Android the SDK's own CameraX camera, started
 // with its frame analysis off (photoCameraSourceFor), whose preview is upright
 // on every phone; the Flutter camera plugin on iOS, and on Android only if the
-// native camera cannot start.
+// native camera cannot start. On the plugin it opens the camera picked from
+// "Select camera" this session, and offers the same list, captioned in the
+// bottom row (config/camera_choice.dart), as the document camera does.
 //
 // Mirrors the React Native SDK's components/PhotoCamera.tsx.
 
@@ -61,18 +72,30 @@ enum PhotoCameraExit {
 }
 
 /// The outcome of [openPhotoCamera].
+///
+/// A photo comes back the moment the camera has written it ([still]), so the
+/// caller can show it straight away; the re-encode the upload wants
+/// ([prepare]) runs behind that preview, never between the shutter and it.
 class PhotoCameraResult {
   final PhotoCameraExit exit;
 
-  /// The photo, a JPEG at quality 90, when [exit] is [PhotoCameraExit.photo].
-  final XFile? photo;
+  /// The still as the camera wrote it, when [exit] is
+  /// [PhotoCameraExit.photo]: for the preview at once (Image.file turns it
+  /// upright from its EXIF). Upload [prepare]'s photo, not this.
+  final XFile? still;
 
-  const PhotoCameraResult._(this.exit, [this.photo]);
+  const PhotoCameraResult._(this.exit, [this.still]);
 
   static const cancelled = PhotoCameraResult._(PhotoCameraExit.cancelled);
   static const upload = PhotoCameraResult._(PhotoCameraExit.upload);
-  factory PhotoCameraResult.taken(XFile photo) =>
-      PhotoCameraResult._(PhotoCameraExit.photo, photo);
+  factory PhotoCameraResult.taken(XFile still) =>
+      PhotoCameraResult._(PhotoCameraExit.photo, still);
+
+  static final _prepared = Expando<Future<XFile>>('photo');
+
+  /// The photo the callers upload: [still] as a JPEG at quality 90, upright
+  /// ([photoAsJpeg90]). Made once, however often it is asked for.
+  Future<XFile> prepare() => _prepared[this] ??= photoAsJpeg90(still!);
 }
 
 /// What the camera's route pops with. Null is Back (the button or the system
@@ -143,7 +166,8 @@ Future<PhotoCameraResult> openPhotoCamera(
     case PhotoCameraUpload():
       return PhotoCameraResult.upload;
     case PhotoCameraTaken(:final shot):
-      return PhotoCameraResult.taken(await photoAsJpeg90(shot));
+      // Straight back: the re-encode is the caller's, behind its preview.
+      return PhotoCameraResult.taken(shot);
   }
 }
 
@@ -167,6 +191,9 @@ Future<XFile> photoAsJpeg90(XFile shot) async {
   } catch (_) {
     bytes = raw;
   }
+  // The camera's own details (EXIF), read from the still before the re-encode
+  // drops them, kept for the photo's upload (services/file_metadata).
+  rememberFileMetadata(bytes, originalFileMetadata(raw, name: shot.name));
   final name = 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg';
   try {
     final path = '${File(shot.path).parent.path}/$name';
@@ -220,6 +247,10 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
   /// drops a second tap so two captures never contend for the camera.
   bool _capturing = false;
 
+  /// The press being answered: flash, veil, frozen frame and pill.
+  PhotoShotState _shot = PhotoShotState.live;
+  Timer? _slowTimer;
+
   /// Set once the route has been popped, so nothing pops it twice.
   bool _leaving = false;
 
@@ -244,6 +275,7 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _slowTimer?.cancel();
     // The controller is released by the camera provider when this route, its
     // only listener, goes. The native camera is ours to close.
     final native = _native;
@@ -302,6 +334,8 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
       await notifier.initialize(
         direction: CameraLensDirection.back,
         resolution: CaptureConfig.documentResolution,
+        // The camera picked from "Select camera" this session, if any.
+        cameraName: chosenCameraName(),
       );
       if (!mounted) return;
       final state = ref.read(cameraNotifierProvider);
@@ -321,7 +355,9 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
   Future<bool> _startNative() async {
     final camera = NativeDocumentCamera();
     try {
-      final textureId = await camera.start(analyze: false);
+      // The camera picked from "Select camera" this session, if any.
+      final textureId =
+          await camera.start(analyze: false, cameraId: chosenCameraName());
       if (!mounted) {
         unawaited(camera.dispose());
         return true; // the screen is gone; nothing to fall back to
@@ -344,6 +380,8 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
         _hasTorch = hasTorch;
         _torchOn = false;
       });
+      // The camera's name, for the uploads it takes (config/capture_cameras.dart).
+      noteCameraOpened(CameraRole.document, cameraWireName(camera.currentCamera));
       return true;
     } catch (_) {
       unawaited(camera.dispose());
@@ -364,6 +402,47 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
     _start();
   }
 
+  /// The "Select camera" list, as the document camera builds it: Android's
+  /// native camera lists its own cameras, the plugin the plugin's.
+  CameraChoice? _cameraChoice({required bool pluginLive}) {
+    final native = _native;
+    if (native != null && _nativeTextureId != null) {
+      return CameraChoice(
+        options: cameraOptions(native.cameras, context.verificationText),
+        currentName: native.cameraId,
+        onChoose: (id) => unawaited(_chooseCamera(id)),
+      );
+    }
+    if (!pluginLive || _nativeTextureId != null) return null;
+    final notifier = ref.read(cameraNotifierProvider.notifier);
+    return CameraChoice(
+      options: cameraOptions(notifier.cameras, context.verificationText),
+      currentName: ref.read(cameraNotifierProvider).cameraName,
+      onChoose: (name) => unawaited(_chooseCamera(name)),
+    );
+  }
+
+  /// Reopens the preview on the camera picked, and remembers it for the rest
+  /// of the session, so the document camera opens it too. On Android the
+  /// native camera is closed and started again on the pick.
+  Future<void> _chooseCamera(String name) async {
+    if (!mounted || _initializing || _capturing || _leaving) return;
+    rememberCamera(name);
+    final native = _native;
+    setState(() {
+      _torchOn = false;
+      if (native != null) {
+        _native = null;
+        _nativeTextureId = null;
+      }
+    });
+    if (native != null) {
+      await native.dispose();
+      if (!mounted) return;
+    }
+    await _start();
+  }
+
   Future<void> _toggleTorch() async {
     final next = !_torchOn;
     setState(() => _torchOn = next);
@@ -375,6 +454,33 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
     }
   }
 
+  /// The press, answered in the same frame: the haptic, the flash (or the
+  /// veil's fade under reduced motion) and the dimmed feed. "Hold still…"
+  /// follows only if the still is slow to come.
+  void _pressed() {
+    HapticFeedback.mediumImpact();
+    _slowTimer?.cancel();
+    setState(() => _shot = _shot.pressed());
+    _slowTimer = Timer(kPhotoHoldStillAfter, () {
+      if (mounted) setState(() => _shot = _shot.late());
+    });
+  }
+
+  /// The camera has the picture: the frame freezes and the pill says the
+  /// document can be put down.
+  void _taken({Uint8List? frozen}) {
+    _slowTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _shot = _shot.taken(frozen: frozen));
+  }
+
+  /// The still failed: the live feed again, and the shutter works.
+  void _missed() {
+    _slowTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _shot = _shot.failed());
+  }
+
   Future<void> _capture() async {
     if (_capturing || _leaving) return;
     final native = _native;
@@ -382,12 +488,32 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
     final controller = ref.read(cameraNotifierProvider.notifier).controller;
     if (controller == null || !controller.value.isInitialized) return;
     _capturing = true;
+    _pressed();
+    // iOS: the preview is paused as soon as the still is asked for, so the
+    // frame stops where the shutter was pressed while the photo is written.
+    // Not on Android's plugin fallback, where pausing unbinds the preview
+    // from the session taking the still.
+    final pause = defaultTargetPlatform == TargetPlatform.iOS;
+    var paused = false;
     try {
-      final shot = await controller.takePicture();
+      final taking = controller.takePicture();
+      if (pause) {
+        try {
+          await controller.pausePreview();
+          paused = true;
+          _taken();
+        } catch (_) {
+          // A preview that cannot pause only loses the frozen frame.
+        }
+      }
+      final shot = await taking;
       if (!mounted) return;
+      _taken();
       _leave(PhotoCameraTaken(shot));
     } catch (_) {
-      // A failed shutter is a no-op: the person can tap again.
+      // A failed shutter: the live feed again, and the person can tap again.
+      if (paused) unawaited(controller.resumePreview().catchError((_) {}));
+      _missed();
     } finally {
       _capturing = false;
     }
@@ -396,16 +522,26 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
   /// The native still: upright JPEG bytes (the rotation is baked in
   /// natively), kept as a file so the caller gets the same XFile the plugin
   /// gives. Quality 100 here: [photoAsJpeg90] makes the one lossy pass.
+  ///
+  /// Its preview cannot be paused, so the veil holds until the still arrives,
+  /// which is then drawn over the feed as the frozen frame.
   Future<void> _captureNative(NativeDocumentCamera native) async {
     _capturing = true;
+    _pressed();
     try {
       final bytes = await native.captureStill(quality: 100);
-      if (!mounted || bytes == null || bytes.isEmpty) return;
+      if (!mounted) return;
+      if (bytes == null || bytes.isEmpty) {
+        _missed();
+        return;
+      }
+      _taken(frozen: bytes);
       final shot = await _stillFile(bytes);
       if (!mounted) return;
       _leave(PhotoCameraTaken(shot));
     } catch (_) {
-      // A failed shutter is a no-op: the person can tap again.
+      // A failed shutter: the live feed again, and the person can tap again.
+      _missed();
     } finally {
       _capturing = false;
     }
@@ -482,6 +618,9 @@ class _PhotoCameraScreenState extends ConsumerState<PhotoCameraScreen>
             onUpload: _onUpload,
             torchOn: _torchOn,
             onToggleTorch: _hasTorch ? () => unawaited(_toggleTorch()) : null,
+            cameraChoice: _cameraChoice(
+                pluginLive: cameraState.isReady && controller != null),
+            shot: _shot,
           ),
         ),
       );

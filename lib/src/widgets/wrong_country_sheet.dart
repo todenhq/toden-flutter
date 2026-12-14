@@ -9,6 +9,7 @@ import 'country_flag.dart';
 import 'icons/icons.dart';
 import 'themed_sheet.dart';
 import 'ui_button.dart';
+import 'sheet_bar.dart' show UiSheetTitleMarker;
 
 // ─── A document from another country, in a sheet ─────────────────────────────
 //
@@ -124,11 +125,14 @@ class WrongCountrySheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: UiSpacing.md),
-          Semantics(
-            header: true,
-            child: Text(
-              facts.title(language, t),
-              style: text.heading2.copyWith(color: colors.textDark),
+          UiSheetTitleMarker(
+            title: facts.title(language, t),
+            child: Semantics(
+              header: true,
+              child: Text(
+                facts.title(language, t),
+                style: text.heading2.copyWith(color: colors.textDark),
+              ),
             ),
           ),
           const SizedBox(height: UiSpacing.xs),

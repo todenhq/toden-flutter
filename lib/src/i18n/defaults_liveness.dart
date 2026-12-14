@@ -17,6 +17,7 @@ const Map<String, String> kLivenessTexts = {
   'presence.challenge.flash': 'Hold still. The screen will flash briefly',
   'presence.challenge.passed': 'Good.',
   'presence.capture.holdStill': 'Hold still…',
+  'presence.capture.complete': 'Capture complete',
   'presence.capture.retake': 'Hold still, taking that again',
   'presence.failed.timeout': "Time's up. Please try again.",
   'presence.failed.startOver': "Let's start over. Please stay in frame.",
@@ -64,4 +65,7 @@ const Map<String, String> kLivenessTexts = {
       'Selfie already taken. You have completed this step. There is nothing more to do here.',
   'presence.check.handoverTitle': 'Checking your selfie',
   'presence.check.handoverDescription': 'This only takes a moment.',
+  // Once the check passed, with the tick: done, not still checking.
+  'presence.check.passedTitle': 'Your selfie looks good',
+  'presence.check.passedDescription': 'Your selfie is uploaded and checked.',
 };

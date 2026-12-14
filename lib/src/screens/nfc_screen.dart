@@ -19,6 +19,8 @@ import 'mrz_scan_view.dart';
 import '../widgets/nfc_scanned_summary.dart';
 import 'nfc_screen_parts.dart';
 import 'nfc_intro_view.dart';
+import 'nfc_mocked_screen.dart';
+import '../config/test_result.dart' show chipReadMockedFor;
 import '../config/nfc_intro.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/ui_spinner.dart';
@@ -52,16 +54,29 @@ import '../widgets/ready_primer_content.dart' show inSentence;
 // coverage high without dead ends. The chip read is a SOFT sub-result —
 // skipping never fails the verification.
 
-class NfcScreen extends ConsumerStatefulWidget {
+class NfcScreen extends ConsumerWidget {
   const NfcScreen({super.key});
 
+  /// Sandbox, or Development with a test result picked, mocks the read
+  /// (config/test_result.dart `chipReadMocked`): no reader is created, so no
+  /// NFC check, permission or challenge happens. Otherwise the real read.
   @override
-  ConsumerState<NfcScreen> createState() => _NfcScreenState();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(kYCNotifierProvider.select(chipReadMockedFor))
+          ? const NfcMockedScreen()
+          : const _ChipReadScreen();
+}
+
+class _ChipReadScreen extends ConsumerStatefulWidget {
+  const _ChipReadScreen();
+
+  @override
+  ConsumerState<_ChipReadScreen> createState() => _NfcScreenState();
 }
 
 enum _Phase { checking, intro, scanning, reading, success, failed }
 
-class _NfcScreenState extends ConsumerState<NfcScreen> {
+class _NfcScreenState extends ConsumerState<_ChipReadScreen> {
   final _reader = createNfcChipReader();
 
   _Phase _phase = _Phase.checking;

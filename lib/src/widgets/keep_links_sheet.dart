@@ -49,8 +49,9 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
   @override
   Widget build(BuildContext context) {
     final t = context.verificationText;
-    return Padding(
-      padding: kSheetBodyPadding,
+    return SingleChildScrollView(
+        // The body scrolls under the sheet's pinned bar (2026-12-12).
+        child: SheetBodyPadding(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,6 +97,6 @@ class _KeepLinksBodyState extends State<_KeepLinksBody> {
           ),
         ],
       ),
-    );
+    ));
   }
 }

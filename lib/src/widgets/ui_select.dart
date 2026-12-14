@@ -6,6 +6,7 @@ import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
+import 'ui_field.dart';
 
 // ─── Select ───────────────────────────────────────────────────────────────────
 //
@@ -34,12 +35,17 @@ class UiSelectOption<T> {
   /// "GMD" are one letter apart and mean different money.
   final String? description;
 
+  /// A last choice set apart after a hairline, offered whatever the search
+  /// ("My state or region isn't listed"). Mirrors the RN SDK's `footer`.
+  final bool footer;
+
   const UiSelectOption({
     required this.value,
     required this.label,
     this.leading,
     this.selectedLeading,
     this.description,
+    this.footer = false,
   });
 }
 
@@ -115,6 +121,53 @@ class UiSelect<T> extends StatelessWidget {
     final selected = _selected;
     final label = selected?.label;
     final hint = _hint(context);
+    // Inside a UiField the field's box draws the edge and the states, and a
+    // tap anywhere on it opens the sheet (the web SDK's select in its Field).
+    final inField = UiFieldScope.maybeOf(context);
+    if (inField != null) {
+      inField.setActivate(enabled ? () => _open(context) : null);
+      return Semantics(
+        button: true,
+        enabled: enabled,
+        label: '${inField.semanticLabel}, ${label ?? hint}',
+        hint: inField.semanticHint,
+        onTap: enabled ? () => _open(context) : null,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: enabled ? () => _open(context) : null,
+          child: SizedBox(
+            // Fills the box's height (48 less its border): the whole row is
+            // the touch target.
+            height: UiSizing.inputHeight - 2,
+            child: Opacity(
+              opacity: enabled ? 1 : 0.6,
+              child: Row(
+                children: [
+                  if ((selected?.selectedLeading ?? selected?.leading)
+                      case final Widget lead) ...[
+                    lead,
+                    const SizedBox(width: UiSpacing.sm),
+                  ],
+                  Expanded(
+                    child: Text(
+                      label ?? hint,
+                      overflow: TextOverflow.ellipsis,
+                      style: label == null
+                          ? text.input.copyWith(color: colors.textMuted)
+                          : text.input,
+                    ),
+                  ),
+                  const SizedBox(width: UiSpacing.sm),
+                  UiIcon(UiIcons.chevronsUpDown,
+                      size: 16,
+                      color: colors.textDark.withValues(alpha: 0.5)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final field = Container(
       // One fixed height, the inputs' (the web select is h-12 too), so the
@@ -199,7 +252,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
     final normalized = _query.trim().toLowerCase();
     final visible = widget.searchable && normalized.isNotEmpty
         ? widget.options
-            .where((o) => o.label.toLowerCase().contains(normalized))
+            .where((o) => o.footer || o.label.toLowerCase().contains(normalized))
             .toList(growable: false)
         : widget.options;
 
@@ -283,7 +336,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                   ],
                 ),
               ),
-            if (visible.isEmpty)
+            if (visible.every((o) => o.footer))
               Padding(
                 padding: const EdgeInsets.all(UiSpacing.md),
                 child: Text(
@@ -306,7 +359,7 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                   // The country picker's row (DialCodeRow; user, 2026-12-02):
                   // 56pt, rounded, the current answer filled rather than
                   // ticked, a fill under the finger too.
-                  return Semantics(
+                  final row = Semantics(
                     inMutuallyExclusiveGroup: true,
                     checked: isSelected,
                     child: Material(
@@ -355,6 +408,18 @@ class _OptionsSheetState<T> extends State<_OptionsSheet<T>> {
                         ),
                       ),
                     ),
+                  );
+                  if (!option.footer || i == 0) return row;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        height: 0.5,
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        color: colors.border,
+                      ),
+                      row,
+                    ],
                   );
                 },
               ),

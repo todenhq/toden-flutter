@@ -5,6 +5,7 @@ import '../config/bank_account.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import '../widgets/bank_logo.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/ui_input.dart';
 import '../widgets/ui_select.dart';
 
@@ -48,7 +49,9 @@ class _BankAccountFieldInputState extends State<BankAccountFieldInput> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(field.labelIn(context.verificationText), style: text.label),
+          // Every field of the account is needed: plain labels, "Required"
+          // only spoken.
+          UiFieldLabel(field.labelIn(context.verificationText), required: true),
           const SizedBox(height: UiSpacing.sm),
           UiSelect<String>(
             value: widget.value.isEmpty ? null : widget.value,
@@ -67,6 +70,7 @@ class _BankAccountFieldInputState extends State<BankAccountFieldInput> {
     final digits = field.kind == BankAccountFieldKind.digits;
     return UiInput(
       label: field.labelIn(context.verificationText),
+      required: true,
       controller: _controller,
       hint: field.placeholder,
       helperText: field.hint,

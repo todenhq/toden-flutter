@@ -54,7 +54,6 @@ const Map<String, String> kScreenTexts = {
   'keyPeople.form.name.errorCompany': 'Enter the registered company name.',
   'keyPeople.form.name.errorPerson': "Enter the person's full name.",
   'keyPeople.form.title.label': 'Position or title',
-  'keyPeople.form.optional': '(optional)',
   'keyPeople.form.title.placeholder': 'e.g. CFO, Board Member',
   'keyPeople.form.ownership.label': 'Ownership %',
   'keyPeople.form.ownership.placeholder': 'e.g. 60',
@@ -73,15 +72,17 @@ const Map<String, String> kScreenTexts = {
   'keyPeople.form.country.hintCompany': '(where it is registered)',
   'keyPeople.form.country.hintPerson': '(where their ID was issued)',
   'keyPeople.form.email.label': 'Email',
-  'keyPeople.form.email.optionalPerson':
-      '(optional, used to send their verification link)',
+  // Under an optional person's email, whose label carries the "Optional" pill.
+  'keyPeople.form.email.hintPerson': 'Used to send their verification link.',
   'keyPeople.form.email.placeholder': 'name@company.com',
   'keyPeople.form.email.invalid': 'Enter a valid email address.',
   'keyPeople.form.email.requiredHint':
       'Required: this is how they receive their own verification link.',
   // Key people: a company's owners, totals, the step
-  'keyPeople.form.owners.title': 'Who owns {company}? (optional)',
-  'keyPeople.form.owners.titleUnnamed': 'Who owns this company? (optional)',
+  // The heading carries the "Optional" pill, so no "(optional)" (the web
+  // SDK's words for the same keys).
+  'keyPeople.form.owners.title': 'Who owns {company}?',
+  'keyPeople.form.owners.titleUnnamed': 'Who owns this company?',
   'keyPeople.form.owners.description':
       'A company cannot verify an identity, so tell us the people behind it if you know them.',
   'keyPeople.form.owners.namePlaceholder': 'Full name',
@@ -109,6 +110,10 @@ const Map<String, String> kScreenTexts = {
   'business.check.notFoundTitle':
       'We could not find this business on the register',
   'business.check.notFoundBody': 'Check the registration number and try again.',
+  'business.check.registerGapTitle':
+      'We could not find this business on the register',
+  'business.check.registerGapBody':
+      "You can still continue. Enter your company's details as they appear on its incorporation documents.",
   'business.check.limitTitle': 'We have stopped looking this up for now',
   'business.check.limitBody':
       'This application has searched the register several times. Check the registration number is right; your details will still be verified when you submit.',
@@ -118,7 +123,9 @@ const Map<String, String> kScreenTexts = {
   'business.error.invalidEmail': 'Enter a valid email address.',
   'business.error.invalidWebsite':
       'Enter a valid website, for example company.com',
-  'business.optional': '(optional)',
+  // The pill beside an optional field's label (widgets/ui_field.dart
+  // UiOptionalTag); the web SDK's key and words.
+  'business.optional': 'Optional',
   'business.contactEmail.placeholder': 'admin@company.com',
   'business.details.productLabel': 'Verification type',
   'business.details.checking': 'Checking…',
@@ -138,12 +145,16 @@ const Map<String, String> kScreenTexts = {
       'We will confirm the name with the register',
   'business.details.change': 'Change',
   'business.search.regionLabel': 'State or region of registration',
+  'business.search.regionHint':
+      'Companies here are registered by state or region, not nationally. Choose the one your company was registered in so we check the right register.',
   'business.search.regionSheetTitle': 'State or region',
+  'business.search.regionNotListed': "My state or region isn't listed",
+  'business.search.regionFederalHint': 'Federally incorporated? Choose {name}.',
   'business.sandbox.verified': 'Verified',
   'business.sandbox.notFound': 'Not found',
   'business.sandbox.label': 'Test result',
   'business.sandbox.hint': 'Returned instead of calling the register.',
-  'business.search.placeholder': 'Search by company name',
+  'business.search.placeholder': 'Search by business name or registration number',
   'business.search.searching': 'Searching…',
   'business.search.button': 'Search',
   'business.search.noResults':
@@ -239,6 +250,9 @@ const Map<String, String> kScreenTexts = {
       'We could not read that photo. Please try another.',
   'uploadDocument.handover.title': 'Checking your {document}',
   'uploadDocument.handover.description': 'This only takes a moment.',
+  // Once the check passed, with the tick: done, not still checking.
+  'uploadDocument.handover.passedTitle': 'Your {document} looks good',
+  'uploadDocument.handover.passedDescription': 'Your photos are uploaded and checked.',
   'uploadDocument.review.retrying':
       'Upload failed. Retrying ({attempt}/{total})…',
   'uploadDocument.camera.deniedDocument':

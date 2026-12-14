@@ -8,6 +8,7 @@ import '../widgets/ui_alert.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/ui_input.dart';
 import '../config/business_search.dart';
+import 'business_not_listed.dart';
 import 'business_region_select.dart';
 import 'business_search_results.dart';
 import '../widgets/icons/icons.dart';
@@ -30,6 +31,8 @@ import '../i18n/text_scope.dart';
 class BusinessSearch extends ConsumerStatefulWidget {
   final String country;
   final ValueChanged<BusinessSearchHit> onPicked;
+
+  /// "Not in the registry?": straight to the full form, typed in.
   final VoidCallback onManualEntry;
 
   /// The server refused search by name for this attempt (its message, or
@@ -208,34 +211,8 @@ class _BusinessSearchState extends ConsumerState<BusinessSearch> {
 
         // Always offered, not only on failure: some companies are not in the
         // index at all, and a dead end at the first step ends the application.
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: InkWell(
-              onTap: widget.onManualEntry,
-              borderRadius: BorderRadius.circular(UiRadius.xs),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: UiSpacing.xs),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    UiIcon(UiIcons.pencil,
-                        size: 14, color: colors.textSecondary),
-                    const SizedBox(width: 6),
-                    Text(
-                      context.verificationText('business.search.manualEntry'),
-                      style: text.bodyMedium.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        // A card, not a faint link, so it is noticed (business_not_listed.dart).
+        BusinessNotListedCard(onTap: widget.onManualEntry),
       ],
     );
   }

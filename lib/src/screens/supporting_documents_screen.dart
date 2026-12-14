@@ -1,16 +1,23 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/photo_save.dart';
+import '../config/sample_documents.dart';
 import '../config/signature.dart';
 import '../config/supporting_documents.dart';
 import '../config/theme.dart';
 import '../config/upload_limits.dart';
+import '../config/upload_capture.dart';
 import '../providers/verification_provider.dart';
 import '../providers/step_order.dart';
 import '../services/api_service.dart';
-import '../widgets/ui_button.dart';
+import '../widgets/photo_saving_preview.dart';
+import '../widgets/sample_document_action.dart';
+import '../widgets/step_footer.dart';
+import '../widgets/upload_error_sheet.dart';
 import 'document_pick.dart';
 import 'supporting_document_card.dart';
 import 'supporting_document_carousel.dart';
@@ -58,6 +65,10 @@ class _SupportingDocumentsScreenState
   final Map<String, Uint8List> _previews = {};
   final Set<String> _pdfKeys = {};
 
+  // A camera photo per document, shown at once and saved behind its preview
+  // (config/photo_save.dart) until its upload lands.
+  final Map<String, PendingPhoto<PickedDocument>> _pending = {};
+
   // One document at a time, stacked like the business documents. The open
   // index lives in a provider because the flow's back arrow walks it too.
   bool _pinned = false;
@@ -93,12 +104,17 @@ class _SupportingDocumentsScreenState
   /// A camera document skips the source sheet and opens the camera, with no
   /// Upload in it: the workflow wants it photographed now.
   /// A file document leaves the camera out of the sheet.
+  /// [photo]: the card's "Take a photo" tile, the camera straight away with
+  /// its Upload, as proof of address (2026-12-12).
   Future<void> _pick(String key,
-      {bool camera = false, bool allowCamera = true, String label = ''}) async {
+      {bool camera = false,
+      bool photo = false,
+      bool allowCamera = true,
+      String label = ''}) async {
     setState(() => _errors.remove(key));
     final result = await pickDocument(context,
         slotKey: key,
-        source: camera ? MediaSource.camera : null,
+        source: camera || photo ? MediaSource.camera : null,
         allowCamera: allowCamera,
         cameraTitle: label,
         cameraUpload: !camera);
@@ -107,8 +123,37 @@ class _SupportingDocumentsScreenState
       _fail(key, result.error!);
       return;
     }
+    final taken = result.photo;
+    if (taken != null) {
+      await _savePhoto(key, taken);
+      return;
+    }
     final file = result.file;
     if (file == null) return; // cancelled
+    await _upload(key, file);
+  }
+
+  /// A photo off the camera: shown at once, then prepared and uploaded behind
+  /// its preview. Try again comes back here with the same photo.
+  Future<void> _savePhoto(String key, PendingPhoto<PickedDocument> photo) async {
+    setState(() {
+      _errors.remove(key);
+      _pending[key] = photo..retrying();
+    });
+    final PickedDocument file;
+    try {
+      file = await photo.prepared();
+    } on PhotoSaveException catch (e) {
+      if (_pending[key] == photo) _fail(key, e.message);
+      return;
+    } catch (_) {
+      if (!mounted || _pending[key] != photo) return;
+      _fail(key,
+          context.verificationText('uploadDocument.pick.photoUnreadable'));
+      return;
+    }
+    // Retaken meanwhile: the newer photo is the one saved.
+    if (!mounted || _pending[key] != photo) return;
     await _upload(key, file);
   }
 
@@ -132,9 +177,9 @@ class _SupportingDocumentsScreenState
     });
     try {
       final notifier = ref.read(kYCNotifierProvider.notifier);
-      final mediaId = await notifier.api
-          .upload(file.bytes, file.mimeType, MediaType.supportingDocument,
-              capture: file.capture);
+      final mediaId = await notifier.api.upload(
+          file.bytes, file.mimeType, MediaType.supportingDocument,
+          capture: file.capture);
       if (!mounted) return;
       notifier.setSupportingDocument(
         SupportingDocumentUpload(
@@ -146,16 +191,63 @@ class _SupportingDocumentsScreenState
           method: 'uploaded',
         ),
       );
-      setState(() => _uploadingKey = null);
+      setState(() {
+        _uploadingKey = null;
+        _pending.remove(key);
+      });
     } on VerificationApiException catch (e) {
       _fail(
           key,
           e.message ??
               context.verificationText('uploadDocument.error.uploadRetry'));
       widget.onError?.call(e);
-    } catch (_) {
+      _showUploadError(key, e, () => _upload(key, file));
+    } catch (e) {
       _fail(key, context.verificationText('uploadDocument.error.uploadRetry'));
+      _showUploadError(key, e, () => _upload(key, file));
     }
+  }
+
+  /// The failure in the upload error sheet, over the step as it was left: Try
+  /// again sends the same file (a camera photo through its own retry, so its
+  /// preview says Saving again); [resend] is the picked file's, or the
+  /// drawing's ([photo] false: a signature never resends a photo).
+  void _showUploadError(String key, Object error, VoidCallback resend,
+      {bool photo = true}) {
+    if (!mounted) return;
+    final pending = photo ? _pending[key] : null;
+    final slot = _slotFor(key);
+    unawaited(showUploadErrorSheet(
+      context,
+      error,
+      onRetry: () {
+        if (!mounted) return;
+        if (pending != null && _pending[key] == pending) {
+          _savePhoto(key, pending);
+        } else {
+          resend();
+        }
+      },
+      // A document the workflow wants photographed, or only signed, has no
+      // file to choose.
+      onChooseAnother: slot == null ||
+              slot.capture == SupportingDocumentCapture.camera ||
+              slot.capture == SupportingDocumentCapture.draw
+          ? null
+          : () {
+              if (mounted) _pick(key, allowCamera: false, label: slot.label);
+            },
+    ));
+  }
+
+  ResolvedSupportingDocument? _slotFor(String key) {
+    final config = ref.read(verificationConfigProvider);
+    final slots = resolveSupportingDocuments(config.supportingDocuments,
+        verifiedIdComposites(config, ref.read(kYCNotifierProvider)));
+    for (final s in slots) {
+      if (s.key == key) return s;
+    }
+    return null;
   }
 
   Future<void> _sign(
@@ -189,13 +281,29 @@ class _SupportingDocumentsScreenState
     } on VerificationApiException catch (e) {
       _fail(key, e.error == 'signature_empty' ? empty : failed);
       widget.onError?.call(e);
-    } catch (_) {
+      // An empty drawing is answered on the pad; the rest in the sheet, whose
+      // Try again saves the same drawing.
+      if (e.error != 'signature_empty') {
+        _showUploadError(key, e, () => _sign(slot, drawing), photo: false);
+      }
+    } catch (e) {
       _fail(key, failed);
+      _showUploadError(key, e, () => _sign(slot, drawing), photo: false);
     }
   }
 
   void _fail(String key, String message) {
     if (!mounted) return;
+    // A camera photo keeps its preview, with the message, Try again and
+    // Retake on it.
+    final pending = _pending[key];
+    if (pending != null) {
+      setState(() {
+        _uploadingKey = null;
+        pending.fail(message);
+      });
+      return;
+    }
     setState(() {
       _uploadingKey = null;
       _previews.remove(key);
@@ -206,6 +314,7 @@ class _SupportingDocumentsScreenState
 
   void _remove(String key) {
     setState(() {
+      _pending.remove(key);
       _previews.remove(key);
       _pdfKeys.remove(key);
       _errors.remove(key);
@@ -244,9 +353,12 @@ class _SupportingDocumentsScreenState
     final slot = slots.isEmpty ? null : slots[index];
     final last = index >= slots.length - 1;
     final provided = slot == null || uploadFor(slot.key) != null;
+    final pending = slot == null ? null : _pending[slot.key];
+    final saving = pending?.saving ?? false;
     final blocked = (slot != null && slot.required && !provided) ||
         (last && !requiredComplete) ||
-        _uploadingKey != null;
+        _uploadingKey != null ||
+        saving;
 
     // What a tucked card says it holds, or null when it holds nothing.
     String? heldBy(ResolvedSupportingDocument s) {
@@ -279,6 +391,8 @@ class _SupportingDocumentsScreenState
               fileName: uploadFor(slot.key)?.fileName,
               previewBytes: _previews[slot.key],
               previewPath: uploadFor(slot.key)?.previewPath,
+              // A resumed session's upload: its file is fetched back by it.
+              mediaId: uploadFor(slot.key)?.mediaId,
               isPdf: _pdfKeys.contains(slot.key) ||
                   (uploadFor(slot.key)?.isPdf ?? false),
               uploading: _uploadingKey == slot.key,
@@ -290,11 +404,56 @@ class _SupportingDocumentsScreenState
                   camera: slot.capture == SupportingDocumentCapture.camera,
                   allowCamera: slot.capture != SupportingDocumentCapture.file,
                   label: slot.label),
+              // The empty card's two tiles (2026-12-12): the camera, and the
+              // upload sheet without the camera, as proof of address.
+              onTakePhoto: () => _pick(slot.key,
+                  camera: slot.capture == SupportingDocumentCapture.camera,
+                  photo: true,
+                  label: slot.label),
+              onUpload: () =>
+                  _pick(slot.key, allowCamera: false, label: slot.label),
               onRemove: () => _remove(slot.key),
+              // A camera photo being saved, in place of the file.
+              pending: pending == null
+                  ? null
+                  : PhotoSavingPreview(
+                      photo: pending,
+                      label: slot.label,
+                      surface: context.myazaColors.background,
+                      onRetry: () => _savePhoto(slot.key, pending),
+                      onRetake: () => _pick(slot.key,
+                          camera:
+                              slot.capture == SupportingDocumentCapture.camera,
+                          photo: true,
+                          label: slot.label),
+                    ),
+              // Its bytes are known as the sample, so the upload names it
+              // and sends nothing (config/sample_documents.dart).
+              // Pinned above "Protected by" while this card is the open one
+              // and asks for a file (user, 2026-12-12), as on RN and the web.
+              sampleAction: StepFooter(
+                  child: SampleDocumentAction(
+                type: MediaType.supportingDocument,
+                document: supportingSampleDocument(slot.key,
+                    drawable: slot.capture == SupportingDocumentCapture.draw ||
+                        slot.capture == SupportingDocumentCapture.drawOrUpload),
+                disabled: _uploadingKey == slot.key || saving,
+                onPick: (picked) => _upload(
+                  slot.key,
+                  PickedDocument(
+                    bytes: picked.first.bytes,
+                    mimeType: 'image/jpeg',
+                    fileName: '${picked.first.sample.id}.jpg',
+                    capture: UploadCapture.upload,
+                  ),
+                ),
+              )),
             ),
           ),
         const SizedBox(height: UiSpacing.lg),
-        UiButton(
+        // "Saving…" while a photo is saved behind its preview.
+        PhotoSavingButton(
+          saving: saving,
           label: context.verificationText(
               slot != null && !slot.required && !provided
                   ? 'common.skip'

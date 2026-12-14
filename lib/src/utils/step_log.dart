@@ -72,6 +72,8 @@ const Map<String, Set<String>> kJourneyEventDetails = {
   'country_changed': {},
   'id_type_selected': {},
   'id_type_changed': {},
+  // The flow's language from and to (`en>fr`), checked by shape (2026-12-11).
+  'language_changed': {},
 };
 
 const String _country = '[A-Z]{2}';
@@ -87,6 +89,7 @@ final Map<String, RegExp> _kChoiceShapes = {
   'country_changed': RegExp('^$_country>$_country\$'),
   'id_type_selected': RegExp('^$_idPick\$'),
   'id_type_changed': RegExp('^$_idPick>$_idPick\$'),
+  'language_changed': RegExp(r'^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?>[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$'),
 };
 
 /// Codes after which the progress is saved at once, so the journey reaches the
@@ -192,6 +195,15 @@ class StepLog {
     final count = (_eventCounts[code] ?? 0) + 1;
     _eventCounts[code] = count;
     if (_kSaveAtOnce.contains(code) || (_kSaveFromSecond.contains(code) && count >= 2)) _askToSave(at);
+  }
+
+  /// Records the applicant switching the flow's language in its picker
+  /// (`language_changed`, `from>to`), so the timeline reads "Changed the
+  /// language from English to French" (user, 2026-12-11), as web and React
+  /// Native. Nothing for the same language.
+  static void recordLanguageChange(String from, String to, {DateTime? now}) {
+    if (from == to) return;
+    recordEvent('language_changed', detail: '$from>$to', now: now);
   }
 
   /// Records the applicant choosing the ID's country: `country_selected` when

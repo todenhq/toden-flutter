@@ -31,14 +31,20 @@ void main() {
   test('counts the required ones when the list is mixed', () {
     expect(
       supportingDocumentsIntro([..._req(1), ..._opt(2)]),
-      'We need 1 of these 3 documents to continue, marked with *. '
-      'Upload the others if you have them.',
+      'We need 1 of these 3 documents to continue. '
+      'Upload the ones marked Optional if you have them.',
     );
   });
 
-  test('never explains the asterisk where it marks everything or nothing', () {
-    expect(supportingDocumentsIntro(_req(2)), isNot(contains('*')));
-    expect(supportingDocumentsIntro(_opt(2)), isNot(contains('*')));
+  test('never mentions an asterisk', () {
+    for (final slots in [_req(2), _opt(2), [..._req(1), ..._opt(2)]]) {
+      expect(supportingDocumentsIntro(slots), isNot(contains('*')));
+    }
+  });
+
+  test('points at the Optional pill only when the list is mixed', () {
+    expect(supportingDocumentsIntro(_req(2)), isNot(contains('marked')));
+    expect(supportingDocumentsIntro(_opt(2)), isNot(contains('marked')));
   });
 
   test('never hedges the plural', () {

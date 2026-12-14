@@ -2,6 +2,7 @@ import '../config/address_collection.dart';
 import '../config/bank_account_resume.dart';
 import '../providers/verification_state.dart';
 import '../config/business.dart';
+import '../config/business_check_resume.dart';
 import '../utils/step_log.dart';
 
 // ─── The attempt session's progress snapshot ─────────────────────────────────
@@ -52,7 +53,26 @@ Map<String, dynamic> progressFromState(VerificationState s, {String? effectiveCo
         'email': s.businessEmail ?? '',
         'phone': s.businessPhone ?? '',
         'website': s.businessWebsite ?? '',
+        // The business contact the key-people invites go to, as web and RN save it.
+        'contactEmail': s.businessContactEmail ?? '',
+        // The registry facts the applicant states, the region answer and the
+        // test result pin, under the keys the web and RN SDKs save. Without
+        // them a session resumed past the details step submitted none of
+        // them, and a register gap or a company typed in by choice was
+        // refused with 422 missing_company_info.
+        'dateOfIncorporation': s.businessDateOfIncorporation ?? '',
+        'taxId': s.businessTaxId ?? '',
+        'vatNumber': s.businessVatNumber ?? '',
+        'companyType': s.businessCompanyType ?? '',
+        'natureOfBusiness': s.businessNatureOfBusiness ?? '',
+        'subdivisionCode': s.businessSubdivisionCode ?? '',
+        'regionNotListed': s.businessRegionNotListed,
+        if ((s.businessSandboxOutcome ?? '').isNotEmpty) 'sandboxOutcome': s.businessSandboxOutcome,
       },
+      // How the business check settled, when a resume must rebuild it: never
+      // the register's record or key people (config/business_check_resume.dart).
+      if (businessCheckProgressJson(s.businessCheck) case final Map<String, dynamic> check)
+        'businessCheck': check,
       'businessApplication': {
         'keyPeople': [for (final p in s.keyPeople) p.toJson()],
         // The company documents, ids and names only (never a preview). Left
@@ -99,6 +119,9 @@ Map<String, dynamic> progressFromState(VerificationState s, {String? effectiveCo
       // The bank account step's entry: what the submission needs, saved like
       // the ID number is (config/bank_account_resume.dart).
       if (s.bankAccount != null) 'bankAccount': bankAccountProgressJson(s.bankAccount!),
+      // The tester's Test result pick, so a resume keeps it (config/test_result.dart).
+      if (s.testOutcome != null) 'testOutcome': s.testOutcome,
+      if (s.testOutcomeChosen) 'testOutcomeChosen': true,
     },
   };
 }

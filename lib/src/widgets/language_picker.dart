@@ -8,8 +8,10 @@ import '../i18n/language_pack.dart';
 import '../i18n/languages.g.dart';
 import '../i18n/text_scope.dart';
 import '../providers/verification_provider.dart';
+import '../utils/step_log.dart';
 import 'icons/icons.dart';
 import 'language_filter.dart';
+import 'sheet_bar.dart' show UiSheetLargeTitle;
 import 'themed_sheet.dart';
 import 'ui_spinner.dart';
 
@@ -49,13 +51,18 @@ class _LanguageHeaderButtonState extends ConsumerState<LanguageHeaderButton> {
       isScrollControlled: true,
       title: context.verificationText('welcome.language.title'),
       closeLabel: context.verificationText('welcome.language.close'),
-      classicHeader: true,
+      // The house hero header (user, 2026-12-12), as the Test IDs and camera
+      // sheets: the globe in its rings and the large title scroll away under
+      // the pinned bar, the search pins under it.
+      heroIcon: UiIcons.globe,
       builder: (_) => _LanguageSheet(
         selected: current.code,
         load: (code) => _loadPack(config, code),
       ),
     );
     if (!mounted || picked == null || picked == current.code) return;
+    // On the journey: "Changed the language from English to French".
+    StepLog.recordLanguageChange(current.code, picked);
     ref.read(pickedFlowLanguageProvider.notifier).state = picked;
   }
 
@@ -175,39 +182,48 @@ class _LanguageSheetState extends State<_LanguageSheet> {
         top: false,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _searchRow(t('welcome.language.search')),
-              Flexible(
-                child: rows.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(UiSpacing.lg),
-                        child: Text(
-                          t('welcome.language.noMatch'),
-                          textAlign: TextAlign.center,
-                          style: context.myazaText.bodyMedium,
-                        ),
-                      )
-                    : ListView.builder(
-                        padding:
-                            const EdgeInsets.fromLTRB(6, 6, 6, UiSpacing.lg),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: rows.length,
-                        itemBuilder: (_, i) {
-                          final language = rows[i];
-                          return _LanguageRow(
-                            language: language,
-                            isSelected: language.code == widget.selected,
-                            loading: language.code == _loading,
-                            onTap: _loading == null
-                                ? () => _pick(language.code)
-                                : null,
-                          );
-                        },
-                      ),
+          // One scrolling list: the hero and the title scroll away, the
+          // search pins under the bar once it reaches the top so it is always
+          // in reach, and the languages scroll under it.
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              const SliverToBoxAdapter(
+                child: UiSheetLargeTitle(
+                  padding: EdgeInsetsDirectional.fromSTEB(UiSpacing.lg, UiSpacing.xs, UiSpacing.lg, UiSpacing.md),
+                ),
               ),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedSearch(child: _searchRow(t('welcome.language.search'))),
+              ),
+              if (rows.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(UiSpacing.lg),
+                    child: Text(
+                      t('welcome.language.noMatch'),
+                      textAlign: TextAlign.center,
+                      style: context.myazaText.bodyMedium,
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, UiSpacing.lg),
+                  sliver: SliverList.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final language = rows[i];
+                      return _LanguageRow(
+                        language: language,
+                        isSelected: language.code == widget.selected,
+                        loading: language.code == _loading,
+                        onTap: _loading == null ? () => _pick(language.code) : null,
+                      );
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -220,9 +236,13 @@ class _LanguageSheetState extends State<_LanguageSheet> {
     final colors = context.myazaColors;
     final style = context.myazaText.input;
     return Container(
+      key: kLanguageSearchKey,
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      // 24 in, as the title above it.
+      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.lg),
       decoration: BoxDecoration(
+        // Opaque: the languages scroll under it once it is pinned.
+        color: colors.background,
         border: Border(bottom: BorderSide(color: colors.border, width: 0.5)),
       ),
       child: Row(
@@ -249,6 +269,28 @@ class _LanguageSheetState extends State<_LanguageSheet> {
       ),
     );
   }
+}
+
+/// The search row, so a test can find it pinned.
+const Key kLanguageSearchKey = Key('myaza-language-search');
+
+/// The search, pinned under the sheet's bar once it reaches the top.
+class _PinnedSearch extends SliverPersistentHeaderDelegate {
+  const _PinnedSearch({required this.child});
+
+  final Widget child;
+
+  @override
+  double get minExtent => 44;
+
+  @override
+  double get maxExtent => 44;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => child;
+
+  @override
+  bool shouldRebuild(_PinnedSearch oldDelegate) => oldDelegate.child != child;
 }
 
 class _LanguageRow extends StatelessWidget {

@@ -25,9 +25,35 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
       case PhotoCameraExit.upload:
         await _pickFile();
       case PhotoCameraExit.photo:
-        await _pickFrom(
-            () => readPoaImage(shot.photo!), UploadCapture.camera);
+        // Shown at once from the still; re-encoded and uploaded behind it.
+        await _savePhoto(PendingPhoto(
+            shot.still!.path, () async => readPoaImage(await shot.prepare())));
     }
+  }
+
+  /// A photo off the camera: its preview at once, then prepared and uploaded
+  /// behind it. Try again comes back here with the same photo.
+  Future<void> _savePhoto(PendingPhoto<PoaPick> photo) async {
+    _rebuild(() {
+      _error = null;
+      _pendingPhoto = photo..retrying();
+    });
+    final PoaPick picked;
+    try {
+      picked = await photo.prepared();
+    } on PoaPickException catch (e) {
+      if (!mounted || _pendingPhoto != photo) return;
+      _failUpload(context.verificationText(e.textKey));
+      return;
+    } catch (_) {
+      if (!mounted || _pendingPhoto != photo) return;
+      _failUpload(
+          context.verificationText('uploadDocument.pick.photoUnreadable'));
+      return;
+    }
+    // Retaken meanwhile: the newer photo is the one saved.
+    if (!mounted || _pendingPhoto != photo) return;
+    await _upload(picked.bytes, picked.mime, picked.name, UploadCapture.camera);
   }
 
   /// "Upload a file": a PDF or an image. The native file picker opens the
@@ -86,14 +112,45 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
       ref
           .read(kYCNotifierProvider.notifier)
           .setProofOfAddress(mediaId, _type.key);
-      _rebuild(() => _uploading = false);
+      _rebuild(() {
+        _uploading = false;
+        _pendingPhoto = null;
+      });
     } on VerificationApiException catch (e) {
       _failUpload(e.message ??
           context.verificationText('uploadDocument.error.uploadRetry'));
       widget.onError?.call(e);
+      _showUploadError(e, bytes, mime, name, capture);
     } catch (e) {
       _failUpload(context.verificationText('uploadDocument.error.uploadRetry'));
+      _showUploadError(e, bytes, mime, name, capture);
     }
+  }
+
+  /// The failure in the upload error sheet, over the step as it was left: Try
+  /// again sends the same file (a camera photo through its own retry, so its
+  /// preview says Saving again).
+  void _showUploadError(Object error, Uint8List bytes, String mime,
+      String name, UploadCapture capture) {
+    if (!mounted) return;
+    final pending = _pendingPhoto;
+    unawaited(showUploadErrorSheet(
+      context,
+      error,
+      onRetry: () {
+        if (!mounted) return;
+        if (pending != null && _pendingPhoto == pending) {
+          _savePhoto(pending);
+        } else {
+          _upload(bytes, mime, name, capture);
+        }
+      },
+      onChooseAnother: _cfg.capture == PoaCapture.camera
+          ? null
+          : () {
+              if (mounted) _pickFile();
+            },
+    ));
   }
 
   void _failUpload(String message) {
@@ -103,13 +160,21 @@ extension _PoaUploadOps on _ProofOfAddressScreenState {
       _fileName = null;
       _previewBytes = null;
       _previewIsPdf = false;
-      _error = message;
+      // A camera photo keeps its preview, with the message, Try again and
+      // Retake on it.
+      final pending = _pendingPhoto;
+      if (pending != null) {
+        pending.fail(message);
+      } else {
+        _error = message;
+      }
     });
   }
 
   void _remove() {
     ref.read(kYCNotifierProvider.notifier).clearProofOfAddress();
     _rebuild(() {
+      _pendingPhoto = null;
       _fileName = null;
       _previewBytes = null;
       _previewIsPdf = false;

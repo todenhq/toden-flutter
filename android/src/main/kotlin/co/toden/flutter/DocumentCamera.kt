@@ -10,6 +10,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -99,6 +100,15 @@ class DocumentCamera(
   @Volatile var previewBufferHeight = 0
   val rotationDegrees: Int get() = sensorRotation
 
+  /** The Camera2 id of the camera bound, reported so Dart ticks it in
+   *  "Select camera"; null before binding or when CameraX cannot say. */
+  @Volatile var cameraId: String? = null
+    private set
+
+  /** Every camera the device offers, for "Select camera" ([DocumentCameraList]). */
+  @Volatile var cameras: List<DocumentCameraList.Entry> = emptyList()
+    private set
+
   /** Starts the camera + preview + analysis. [onReady] gets the texture id. */
   fun start(onReady: (Long) -> Unit, onError: (String) -> Unit) {
     val future = ProcessCameraProvider.getInstance(context)
@@ -160,14 +170,16 @@ class DocumentCamera(
     // distance the first frame saw; CameraX's default continuous AF instead
     // tracks the document as the user moves it in.
     provider.unbindAll()
-    val camera: androidx.camera.core.Camera = if (analysis != null) {
-      provider.bindToLifecycle(
-        this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis, capture,
-      )
-    } else {
-      provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
-    }
+    val useCases = listOfNotNull(preview, analysis, capture).toTypedArray()
+    val camera = bindCamera(provider, useCases)
     this.camera = camera
+    cameraId = DocumentCameraList.idOf(camera.cameraInfo)
+    cameras = try {
+      DocumentCameraList.list(provider.availableCameraInfos)
+    } catch (e: Exception) {
+      Log.w(tag, "camera list failed: ${e.message}")
+      emptyList()
+    }
     sensorRotation = camera.cameraInfo.sensorRotationDegrees
     lifecycleRegistry.currentState = Lifecycle.State.RESUMED
 
@@ -183,9 +195,32 @@ class DocumentCamera(
     }
     Log.i(
       tag,
-      "bound preview=${previewBufferWidth}x$previewBufferHeight " +
+      "bound camera=$cameraId preview=${previewBufferWidth}x$previewBufferHeight " +
         "capture=${capture.resolutionInfo?.resolution} rotation=$sensorRotation",
     )
+  }
+
+  /**
+   * Binds the camera picked in "Select camera" ([DocumentCameraMode.cameraId])
+   * when there is one, else the default back camera, the automatic choice. A
+   * pick that cannot be opened (gone from the device, or refused) opens the
+   * default instead. No zoom is set either way: each camera frames at its own
+   * 1x.
+   */
+  private fun bindCamera(
+    provider: ProcessCameraProvider,
+    useCases: Array<UseCase>,
+  ): androidx.camera.core.Camera {
+    val chosen = mode.cameraId
+    if (chosen != null) {
+      try {
+        return provider.bindToLifecycle(this, DocumentCameraList.selectorFor(chosen), *useCases)
+      } catch (e: Exception) {
+        Log.w(tag, "camera $chosen could not open, opening the default: ${e.message}")
+        provider.unbindAll()
+      }
+    }
+    return provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, *useCases)
   }
 
   private fun onFrame(proxy: ImageProxy) {

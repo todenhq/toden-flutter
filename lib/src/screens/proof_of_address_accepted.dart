@@ -8,6 +8,7 @@ import '../widgets/icons/icons.dart';
 import '../widgets/sheet_parts.dart';
 import '../widgets/themed_sheet.dart';
 import 'proof_of_address_kinds.dart';
+import '../widgets/sheet_bar.dart';
 
 // ─── Proof of Address — "See accepted documents" ─────────────────────────────
 //
@@ -119,36 +120,48 @@ class PoaAcceptedSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        // The title and its line are in the house sheet header.
-        padding: const EdgeInsets.fromLTRB(
-            UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
-        child: SheetCard(
-          children: [
-            for (var i = 0; i < kinds.length; i++)
-              Builder(builder: (context) {
-                final kind = kinds[i];
-                // The org's own name for 'other' stands alone.
-                final documents = kind == PoaDocumentType.other &&
-                        (otherLabel?.isNotEmpty ?? false)
-                    ? [otherLabel!]
-                    : [
-                        for (final s
-                            in acceptedPoaSubtypes(kind, poa.documentSubtypes))
-                          t(poaSubtypeKey(s))
-                      ];
-                final period = poaPeriodLabel(poaKindDays(poa, kind), t);
-                return SheetRow(
-                  key: ValueKey(kind),
-                  first: i == 0,
-                  icon: poaTypeIcon(kind),
-                  title: labelFor(kind),
-                  selected: kind == selected,
-                  semanticsLabel:
-                      '${labelFor(kind)}, $period: ${documents.join(', ')}',
-                  child: _KindDetails(period: period, documents: documents),
-                );
-              }),
-          ],
+        // The title and its line scroll first in the body, under the pinned
+        // bar (2026-12-12). The card runs to the sheet's edges over the
+        // body's sides (2026-12-11).
+        child: SheetBodyPadding(
+          padding: const EdgeInsets.fromLTRB(
+              kSheetBodyInset, 0, kSheetBodyInset, UiSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const UiSheetLargeTitle(),
+              SheetCard(
+                children: [
+                  for (var i = 0; i < kinds.length; i++)
+                    Builder(builder: (context) {
+                      final kind = kinds[i];
+                      // The org's own name for 'other' stands alone.
+                      final documents = kind == PoaDocumentType.other &&
+                              (otherLabel?.isNotEmpty ?? false)
+                          ? [otherLabel!]
+                          : [
+                              for (final s in acceptedPoaSubtypes(
+                                  kind, poa.documentSubtypes))
+                                t(poaSubtypeKey(s))
+                            ];
+                      final period = poaPeriodLabel(poaKindDays(poa, kind), t);
+                      return SheetRow(
+                        key: ValueKey(kind),
+                        first: i == 0,
+                        icon: poaTypeIcon(kind),
+                        title: labelFor(kind),
+                        selected: kind == selected,
+                        semanticsLabel:
+                            '${labelFor(kind)}, $period: ${documents.join(', ')}',
+                        child:
+                            _KindDetails(period: period, documents: documents),
+                      );
+                    }),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

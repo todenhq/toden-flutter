@@ -1,0 +1,1043 @@
+{
+  "version": 2,
+  "description": "M5 phone code engine v2: server answers to client state. Read by sdk-react, sdk-react-native and sdk-flutter. Change all three SDKs with it.",
+  "defaults": {
+    "context": { "contactChannel": "phone", "via": "sms", "previewMode": false },
+    "receivedAt": "2026-11-17T10:00:00.000Z",
+    "now": "2026-11-17T10:00:00.000Z",
+    "attempt": 1
+  },
+  "constants": {
+    "resendCooldownCapMs": 30000,
+    "rateLimitedWaitMs": 30000,
+    "catchAllWaitMs": 5000,
+    "defaultRetryAfterSeconds": 5,
+    "resendRequestId": "req_m5_00000001",
+    "keptRequestIdMs": 60000,
+    "retryBehindCheckMaxMs": 15000,
+    "maxSendInProgressBudgets": 3,
+    "whatsappWatchDelaysMs": [3000, 3000, 3000, 3000, 6000, 6000, 6000, 9000, 9000, 12000],
+    "maxRateLimitWaitSeconds": 3600
+  },
+  "rows": [
+    {
+      "name": "S1_send_200_legacy",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6 } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S2_send_200_pending_server_ahead",
+      "call": "send",
+      "response": { "status": 200, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT" }, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S3_send_200_pending_local_clock",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S3b_send_200_device_behind_120s_no_date_is_capped",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:02:30.000Z" }, "resendAvailableAt": "2026-11-17T10:02:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S3c_send_200_device_ahead_60s_no_date_reads_ready",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T09:59:30.000Z" }, "resendAvailableAt": "2026-11-17T09:59:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S4_send_200_accepted",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S5_send_200_unknown",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "unknown", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S6_send_200_failed_resend_now",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z" }, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S6b_send_200_failed_first_attempt_real_cooldown",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S7_send_200_resend_null",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S8_send_200_resend_absent_in_engine",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1 } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S9_send_200_sandbox_test_channel_reads_sms",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "test", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S10_send_200_server_chose_whatsapp",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "whatsapp", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S11_send_200_unrecognised_channel_falls_back_to_picked",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "voice", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S12_send_200_delivery_not_an_object_is_legacy",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": "pending" } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S13_send_200_status_core_does_not_send_reads_unknown",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "queued", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S14_send_502_with_challenge_is_adopted",
+      "call": "send",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed", "challengeId": "chal_m5_0001", "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": null, "codeLength": null, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S14b_send_502_adopted_real_cooldown",
+      "call": "send",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed", "challengeId": "chal_m5_0001", "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": null, "codeLength": null, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S15_send_502_plain_is_todays_error",
+      "call": "send",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed" } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.sendFailed", "errorText": "We could not send the code. Please try again.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S16_send_429_rate_limited_with_reason",
+      "call": "send",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "destination_limit" } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.destinationLimit", "errorText": "This number has had several codes recently. Please wait a few minutes and try again.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S17_send_400_country_not_supported_server_message_wins",
+      "call": "send",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "country_not_supported", "message": "Phone verification is not offered for this country yet." } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.countryNotSupported", "errorText": "Phone verification is not offered for this country yet.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S17a_legacy_send_after_engine_reason_refusal_stays_legacy",
+      "after": "S17_send_400_country_not_supported_server_message_wins",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6 } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S18_send_400_number_type_no_message_uses_default",
+      "call": "send",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "number_type_not_supported" } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.numberTypeNotSupported", "errorText": "This number cannot receive verification codes. Use a mobile number.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S19_email_undeliverable_flag_off_keeps_4_2_0_copy",
+      "context": { "contactChannel": "email", "via": "sms", "previewMode": false },
+      "call": "send",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "undeliverable", "message": "This email address cannot receive mail. Check it and try again." } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.invalidDestination", "errorText": "That does not look valid. Please check and try again.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S20_email_corporate_required_keeps_sdk_copy",
+      "context": { "contactChannel": "email", "via": "sms", "previewMode": false },
+      "call": "send",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "corporate_email_required", "message": "Use your work email address. Personal email services are not accepted for this verification." } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.corporateEmailRequired", "errorText": "Use your work email address. Personal email services such as Gmail are not accepted here.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S21_phone_invalid_destination_unrecognised_reason_keeps_generic",
+      "call": "send",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "something_new", "message": "Some future message." } },
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.invalidDestination", "errorText": "That does not look valid. Please check and try again.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S22_send_transport_failure",
+      "call": "send",
+      "response": null,
+      "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S23_send_409_session_declined",
+      "call": "send",
+      "response": { "status": 409, "headers": {}, "body": { "error": "session_declined", "reasonCode": "contact_attempts_exceeded", "message": "This verification has ended." } },
+      "expect": { "effect": "endSession" }
+    },
+    {
+      "name": "S24_send_200_failed_and_no_resend",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "failed", "sendCount": 3, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedNoResend", "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S25_send_refused_while_challenge_live_keeps_it",
+      "after": "S4_send_200_accepted",
+      "call": "send",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "destination_limit" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.destinationLimit", "errorText": "This number has had several codes recently. Please wait a few minutes and try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S26_other_channel_send_replays_same_challenge",
+      "after": "S4_send_200_accepted",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeAlreadySent", "errorText": "A code was already sent to this number. Enter that code to continue.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S27_failed_no_resend_send_new_replays_502",
+      "after": "S24_send_200_failed_and_no_resend",
+      "call": "send",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed", "challengeId": "chal_m5_0001", "delivery": { "status": "failed", "sendCount": 3, "resendAvailableAt": null } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedNoResend", "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.sendNotYet", "errorText": "We cannot send a new code to this number yet. Try again in a few minutes.", "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "S29_failed_with_resend_ready_other_channel_replays",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z" }, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.resendInstead", "errorText": "We cannot start a new code for this number yet. Resend the code instead.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R1_resend_200_pending_server_ahead",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 200, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT" }, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "focusCode", "requestId": "clear" }
+    },
+    {
+      "name": "R2_resend_200_last_code_no_more_resends",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 3, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "focusCode", "requestId": "clear" }
+    },
+    {
+      "name": "R3_resend_404_feature_unavailable_falls_back",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 404, "headers": {}, "body": { "error": "feature_unavailable" } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "fallbackSend", "requestId": "clear" }
+    },
+    {
+      "name": "R4_fallback_send_200_legacy",
+      "after": "R3_resend_404_feature_unavailable_falls_back",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0002", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6 } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0002", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R5_resend_404_challenge_not_found",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 404, "headers": {}, "body": { "error": "challenge_not_found" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeInvalid", "errorText": "This code is no longer valid. Request a new one.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R6_resend_409_challenge_verified",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "challenge_verified" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeAlreadyUsed", "errorText": "This code has already been used. Send a new code to continue.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "S28_send_new_after_verified_replays",
+      "after": "R6_resend_409_challenge_verified",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.sendNotYet", "errorText": "We cannot send a new code to this number yet. Try again in a few minutes.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R7_resend_410_challenge_expired_starts_fresh_send",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 410, "headers": {}, "body": { "error": "challenge_expired" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeExpired", "errorText": "This code has expired. Request a new one.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "freshSend", "requestId": "clear" }
+    },
+    {
+      "name": "R7a_fresh_send_after_expiry_refused",
+      "after": "R7_resend_410_challenge_expired_starts_fresh_send",
+      "call": "send",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "destination_limit" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.destinationLimit", "errorText": "This number has had several codes recently. Please wait a few minutes and try again.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R7b_check_used_up_before_the_fresh_send_keeps_send_new",
+      "after": "R7_resend_410_challenge_expired_starts_fresh_send",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": null, "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeExpired", "errorText": "This code has expired. Request a new one.", "primary": "sendNew", "codeField": "disabled", "expiresAt": null, "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R7c_fresh_send_after_the_check_adopts_the_new_challenge",
+      "after": "R7b_check_used_up_before_the_fresh_send_keeps_send_new",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0002", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0002", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R8_resend_429_too_soon_resets_countdown",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 429, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT" }, "body": { "error": "resend_too_soon", "resendAvailableAt": "2026-11-17T10:00:40.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 20, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R8b_device_ahead_no_date_429_too_soon_waits",
+      "after": "S3c_send_200_device_ahead_60s_no_date_reads_ready",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_too_soon", "resendAvailableAt": "2026-11-17T09:59:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R9_resend_429_too_soon_without_time_waits_default",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_too_soon" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R10_resend_429_limit_reached",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_limit_reached" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": "contact.delivery.resendLimit", "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R10b_failed_then_limit_reached_has_no_note",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_limit_reached" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedNoResend", "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R11_resend_429_paused",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_paused" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": "contact.delivery.resendPaused", "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R11b_failed_then_paused_has_no_note",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_paused" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedNoResend", "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R12_resend_409_send_in_progress_polls",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "send_in_progress" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "start", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R12a_status_404_after_send_in_progress_clears_busy",
+      "after": "R12_resend_409_send_in_progress_polls",
+      "call": "status",
+      "response": { "status": 404, "headers": {}, "body": { "error": "challenge_not_found" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R12b_poll_exhausted_after_send_in_progress_clears_busy",
+      "after": "R12_resend_409_send_in_progress_polls",
+      "call": "pollExhausted",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R12c_send_in_progress_after_a_spent_budget_polls_under_a_fresh_key",
+      "after": "P9_poll_exhausted_while_pending",
+      "now": "2026-11-17T10:00:31.000Z",
+      "receivedAt": "2026-11-17T10:00:31.000Z",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "send_in_progress" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "start", "effect": "none", "requestId": "clear", "pollBudget": "chal_m5_0001#1#1" }
+    },
+    {
+      "name": "R12d_fresh_budget_exhausted_reads_unknown",
+      "after": "R12c_send_in_progress_after_a_spent_budget_polls_under_a_fresh_key",
+      "now": "2026-11-17T10:01:01.000Z",
+      "call": "pollExhausted",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none", "pollBudget": "chal_m5_0001#1#1" }
+    },
+    {
+      "name": "R12e_second_send_in_progress_gets_another_fresh_key",
+      "after": "R12d_fresh_budget_exhausted_reads_unknown",
+      "now": "2026-11-17T10:01:02.000Z",
+      "receivedAt": "2026-11-17T10:01:02.000Z",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "send_in_progress" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "start", "effect": "none", "requestId": "clear", "pollBudget": "chal_m5_0001#1#2" }
+    },
+    {
+      "name": "R12f_resent_code_restarts_the_in_progress_count",
+      "after": "R12d_fresh_budget_exhausted_reads_unknown",
+      "now": "2026-11-17T10:01:02.000Z",
+      "receivedAt": "2026-11-17T10:01:02.000Z",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:01:32.000Z" }, "resendAvailableAt": "2026-11-17T10:01:32.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "focusCode", "requestId": "clear", "pollBudget": "chal_m5_0001#2#0" }
+    },
+    {
+      "name": "R12g_status_pending_after_send_in_progress_clears_busy",
+      "after": "R12e_second_send_in_progress_gets_another_fresh_key",
+      "now": "2026-11-17T10:01:05.000Z",
+      "receivedAt": "2026-11-17T10:01:05.000Z",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none", "pollBudget": "chal_m5_0001#1#2" }
+    },
+    {
+      "name": "R12h_third_send_in_progress_gets_the_last_fresh_key",
+      "after": "R12g_status_pending_after_send_in_progress_clears_busy",
+      "now": "2026-11-17T10:01:06.000Z",
+      "receivedAt": "2026-11-17T10:01:06.000Z",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "send_in_progress" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "start", "effect": "none", "requestId": "clear", "pollBudget": "chal_m5_0001#1#3" }
+    },
+    {
+      "name": "R12i_status_pending_after_the_last_fresh_key_clears_busy",
+      "after": "R12h_third_send_in_progress_gets_the_last_fresh_key",
+      "now": "2026-11-17T10:01:09.000Z",
+      "receivedAt": "2026-11-17T10:01:09.000Z",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none", "pollBudget": "chal_m5_0001#1#3" }
+    },
+    {
+      "name": "R12j_fourth_send_in_progress_starts_no_poll_and_reads_unknown",
+      "after": "R12i_status_pending_after_the_last_fresh_key_clears_busy",
+      "now": "2026-11-17T10:01:10.000Z",
+      "receivedAt": "2026-11-17T10:01:10.000Z",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "send_in_progress" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear", "pollBudget": "chal_m5_0001#1#3" }
+    },
+    {
+      "name": "R13_resend_502_send_failed",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed", "delivery": { "status": "failed", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.sendFailed", "errorText": "We could not send the code. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R13b_resend_502_with_accepted_delivery_still_alerts",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 502, "headers": {}, "body": { "error": "send_failed", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.sendFailed", "errorText": "We could not send the code. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R14_resend_429_rate_limited",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "org_limit" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.limitedTryLater", "errorText": "We can't send a code right now. Please try again in a few minutes.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R14b_resend_429_budget_exhausted_hides_resend",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "budget_exhausted" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": "contact.delivery.resendPaused", "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R14c_resend_429_limits_unavailable_waits",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "send_rate_limited", "reason": "limits_unavailable" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.generic", "errorText": "Something went wrong. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {"name": "RL1_send_429_wait_in_body_counts_down", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.waitSeconds", "errorText": "A code was just sent to this number. You can ask for a new one in 30 seconds.", "errorWaitSeconds": 30, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL2_send_429_wait_one_second_left", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30}}, "now": "2026-11-17T10:00:29.000Z", "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.waitSecond", "errorText": "A code was just sent to this number. You can ask for a new one in 1 second.", "errorWaitSeconds": 1, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL3_send_429_wait_over_clears_the_words", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30}}, "now": "2026-11-17T10:00:30.000Z", "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL4_send_429_retry_after_header_in_minutes", "call": "send", "response": {"status": 429, "headers": {"retry-after": "120"}, "body": {"error": "send_rate_limited"}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.waitMinutes", "errorText": "A code was just sent to this number. You can ask for a new one in 2 minutes.", "errorWaitSeconds": 120, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL5_send_429_minute_left_reads_one_minute", "call": "send", "response": {"status": 429, "headers": {"retry-after": "120"}, "body": {"error": "send_rate_limited"}}, "now": "2026-11-17T10:01:00.000Z", "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.waitMinute", "errorText": "A code was just sent to this number. You can ask for a new one in 1 minute.", "errorWaitSeconds": 60, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL6_send_429_body_wait_wins_over_header", "call": "send", "response": {"status": 429, "headers": {"retry-after": "120"}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 45}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.waitSeconds", "errorText": "A code was just sent to this number. You can ask for a new one in 45 seconds.", "errorWaitSeconds": 45, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL7_send_429_wait_past_an_hour_is_no_wait", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 7200}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.destinationLimit", "errorText": "This number has had several codes recently. Please wait a few minutes and try again.", "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL8_send_429_org_limit_never_blames_the_person", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "org_limit", "retryAfterSeconds": 30}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.limitedTryLater", "errorText": "We can't send a code right now. Please try again in a few minutes.", "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL9_send_429_no_reason_older_core", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited"}}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.rateLimited", "errorText": "We can't send a code right now. Please wait a moment and try again.", "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL10_email_send_429_names_no_number", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30}}, "context": {"contactChannel": "email", "via": "sms", "previewMode": false}, "expect": { "mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.limitedTryLater", "errorText": "We can't send a code right now. Please try again in a few minutes.", "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }},
+    {"name": "RL11_resend_429_wait_counts_down_on_resend_only", "after": "S6_send_200_failed_resend_now", "call": "resend", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 45}}, "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 45, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.destinationLimit", "errorText": "This number has had several codes recently. Please wait a few minutes and try again.", "errorWaitSeconds": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }},
+    {"name": "RL12_send_429_limits_unavailable_reads_generic", "call": "send", "response": {"status": 429, "headers": {}, "body": {"error": "send_rate_limited", "reason": "limits_unavailable", "retryAfterSeconds": 30}}, "expect": {"mode": "legacy", "challengeId": null, "channel": "requested", "delivery": null, "statusKey": null, "resend": "none", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.generic", "errorText": "Something went wrong. Please try again.", "errorWaitSeconds": null, "primary": "send", "codeField": "none", "expiresAt": null, "codeLength": null, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none"}},
+    {"name": "X1_code_not_yet_expired_shows_no_line", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "now": "2026-11-17T10:09:59.000Z", "expect": {"mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "expired": false, "resend": "ready", "resendSeconds": null, "primary": "verify", "codeField": "enabled"}},
+    {"name": "X2_code_expired_says_so_and_opens_resend", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "now": "2026-11-17T10:10:00.000Z", "expect": {"mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": "contact.delivery.expired", "expired": true, "resend": "ready", "resendSeconds": null, "resendTap": "resend", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z"}},
+    {"name": "X3_expired_with_no_resend_left_sends_a_new_code", "after": "S4_send_200_accepted", "call": "resend", "response": {"status": 429, "headers": {}, "body": {"error": "resend_limit_reached"}}, "now": "2026-11-17T10:10:00.000Z", "expect": {"mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": "contact.delivery.expired", "expired": true, "resend": "hidden", "resendNoteKey": null, "primary": "sendNew", "codeField": "disabled"}},
+    {"name": "X4_expiry_reads_cores_clock", "call": "send", "response": {"status": 200, "headers": {"date": "Tue, 17 Nov 2026 10:01:00 GMT"}, "body": {"challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "now": "2026-11-17T10:09:00.000Z", "expect": {"mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": "contact.delivery.expired", "expired": true, "resend": "ready"}},
+    {"name": "X5_expiry_ends_a_running_countdown", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:00:20.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "now": "2026-11-17T10:00:20.000Z", "expect": {"mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": "contact.delivery.expired", "expired": true, "resend": "ready", "resendSeconds": null, "resendTap": "resend"}},
+    {
+      "name": "R15_resend_400_country_not_supported",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_destination", "reason": "country_not_supported", "message": "Phone verification is not offered for this country yet." } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.countryNotSupported", "errorText": "Phone verification is not offered for this country yet.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R16_resend_503_engine_unavailable_keeps_challenge",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 503, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT", "retry-after": "5" }, "body": { "error": "engine_unavailable", "message": "Phone codes are briefly unavailable. Try again in a moment." } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.engineUnavailable", "errorText": "Phone codes are briefly unavailable. Try again in a moment.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R17_resend_503_after_the_wait",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "now": "2026-11-17T10:00:06.000Z",
+      "response": { "status": 503, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT", "retry-after": "5" }, "body": { "error": "engine_unavailable", "message": "Phone codes are briefly unavailable. Try again in a moment." } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.engineUnavailable", "errorText": "Phone codes are briefly unavailable. Try again in a moment.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R18_resend_503_headers_unreadable_no_message",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 503, "headers": {}, "body": { "error": "engine_unavailable" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.engineUnavailable", "errorText": "Phone codes are briefly unavailable. Try again in a moment.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R19_resend_409_session_declined",
+      "after": "S4_send_200_accepted",
+      "call": "resend",
+      "response": { "status": 409, "headers": {}, "body": { "error": "session_declined", "reasonCode": "contact_attempts_exceeded", "message": "This verification has ended." } },
+      "expect": { "effect": "endSession" }
+    },
+    {
+      "name": "R20_resend_transport_failure_first_try_retries_same_id",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "attempt": 1,
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "retrySameRequest", "requestId": "keep" }
+    },
+    {
+      "name": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "after": "R20_resend_transport_failure_first_try_retries_same_id",
+      "call": "resend",
+      "attempt": 2,
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resendSameId", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "keep" }
+    },
+    {
+      "name": "R20a_check_used_up_in_the_retry_gap_keeps_the_id_in_flight",
+      "after": "R20_resend_transport_failure_first_try_retries_same_id",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedSendNew", "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R20b_retry_after_the_check_runs_and_unlocks",
+      "after": "R20a_check_used_up_in_the_retry_gap_keeps_the_id_in_flight",
+      "now": "2026-11-17T10:00:01.000Z",
+      "receivedAt": "2026-11-17T10:00:01.000Z",
+      "call": "resend",
+      "attempt": 2,
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:31.000Z" }, "resendAvailableAt": "2026-11-17T10:00:31.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "focusCode", "requestId": "clear" }
+    },
+    {
+      "name": "R20c_retry_dropped_behind_a_check_keeps_the_id_stamped",
+      "after": "R20_resend_transport_failure_first_try_retries_same_id",
+      "now": "2026-11-17T10:00:16.000Z",
+      "receivedAt": "2026-11-17T10:00:16.000Z",
+      "call": "retryDropped",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resendSameId", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "keep" }
+    },
+    {
+      "name": "R20d_dropped_retry_id_is_reused_inside_60_s",
+      "after": "R20c_retry_dropped_behind_a_check_keeps_the_id_stamped",
+      "call": "pollExhausted",
+      "now": "2026-11-17T10:01:15.999Z",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resendSameId", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R20e_dropped_retry_id_expires_60_s_after_the_drop",
+      "after": "R20c_retry_dropped_behind_a_check_keeps_the_id_stamped",
+      "call": "pollExhausted",
+      "now": "2026-11-17T10:01:16.000Z",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R20f_used_up_after_a_dropped_retry_drops_the_id",
+      "after": "R20c_retry_dropped_behind_a_check_keeps_the_id_stamped",
+      "now": "2026-11-17T10:00:17.000Z",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedSendNew", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R22_resend_400_invalid_request_catch_all",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 400, "headers": {}, "body": { "error": "invalid_request", "message": "Invalid input" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.generic", "errorText": "Something went wrong. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R23_resend_5xx_without_error_code_retries_same_id",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 500, "headers": {}, "body": null },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "retrySameRequest", "requestId": "keep" }
+    },
+    {
+      "name": "R23b_gateway_5xx_again_keeps_id_and_waits",
+      "after": "R23_resend_5xx_without_error_code_retries_same_id",
+      "attempt": 2,
+      "call": "resend",
+      "response": { "status": 504, "headers": {}, "body": { "message": "<html>Gateway Timeout</html>" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.generic", "errorText": "Something went wrong. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "keep" }
+    },
+    {
+      "name": "R23c_resend_500_with_error_code_is_a_core_answer",
+      "after": "S6_send_200_failed_resend_now",
+      "call": "resend",
+      "response": { "status": 500, "headers": {}, "body": { "error": "internal_error" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "retryWait", "resendSeconds": 5, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.generic", "errorText": "Something went wrong. Please try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "P1_status_200_accepted_learns_offset",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": { "date": "Tue, 17 Nov 2026 10:00:20 GMT" }, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P2_status_200_still_pending",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P2b_status_repeating_the_same_time_keeps_the_cap",
+      "after": "S3_send_200_pending_local_clock",
+      "now": "2026-11-17T10:00:03.000Z",
+      "receivedAt": "2026-11-17T10:00:03.000Z",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 27, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P3_status_200_failed",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z" }, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P4_status_200_verified_hides_resend_keeps_verify",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": true, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P5_status_404_not_found_stops_quietly",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 404, "headers": {}, "body": { "error": "challenge_not_found" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P6_status_404_feature_unavailable_stops_quietly",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 404, "headers": {}, "body": { "error": "feature_unavailable" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P7_status_503_stops_quietly",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 503, "headers": { "retry-after": "5" }, "body": { "error": "engine_unavailable", "message": "Phone codes are briefly unavailable. Try again in a moment." } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P8_status_transport_failure_keeps_polling",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P9_poll_exhausted_while_pending",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "pollExhausted",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknown", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P10_status_200_resend_null",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P11_status_for_another_challenge_is_ignored",
+      "after": "S3_send_200_pending_local_clock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_9999", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "P12_status_requested_before_resend_is_dropped",
+      "after": "R1_resend_200_pending_server_ahead",
+      "statusGeneration": "stale",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U1_used_up_waits_for_resend",
+      "after": "S4_send_200_accepted",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U2_used_up_resend_ready_is_the_primary",
+      "after": "S8_send_200_resend_absent_in_engine",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U3_used_up_resend_200_accepted_unlocks",
+      "after": "U2_used_up_resend_ready_is_the_primary",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "sms", "codeLength": 4, "delivery": { "status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 4, "clearCode": true, "poll": "stop", "effect": "focusCode", "requestId": "clear" }
+    },
+    {
+      "name": "U4_used_up_resend_200_pending_stays_locked",
+      "after": "U2_used_up_resend_ready_is_the_primary",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "U5_used_up_status_accepted_after_resend_unlocks",
+      "after": "U4_used_up_resend_200_pending_stays_locked",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U5b_used_up_status_for_the_old_code_keeps_lock",
+      "after": "U1_used_up_waits_for_resend",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U6_used_up_no_resend_offers_fresh_send",
+      "after": "S7_send_200_resend_null",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U7_used_up_fresh_send_replays",
+      "after": "U6_used_up_no_resend_offers_fresh_send",
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": null }, "resendAvailableAt": null } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "hidden", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.sendNotYet", "errorText": "We cannot send a new code to this number yet. Try again in a few minutes.", "primary": "sendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U8_used_up_resend_200_unlocks_even_when_send_count_did_not_rise",
+      "after": "U2_used_up_resend_ready_is_the_primary",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "focusCode", "requestId": "clear" }
+    },
+    {
+      "name": "U9a_used_up_resend_refused_too_soon",
+      "after": "U1_used_up_waits_for_resend",
+      "call": "resend",
+      "response": { "status": 429, "headers": {}, "body": { "error": "resend_too_soon", "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "U9b_old_code_status_after_a_refused_resend_keeps_lock",
+      "after": "U9a_used_up_resend_refused_too_soon",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U10_used_up_while_delivery_unknown_says_send_new",
+      "after": "S5_send_200_unknown",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknownSendNew", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U11_used_up_resent_code_unconfirmed_says_send_new",
+      "after": "U4_used_up_resend_200_pending_stays_locked",
+      "call": "pollExhausted",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknownSendNew", "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U12_used_up_for_an_older_code_does_not_lock",
+      "after": "R1_resend_200_pending_server_ahead",
+      "call": "usedUp",
+      "checkedEpoch": 1,
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U12b_resent_code_accepted_after_an_older_used_up_keeps_verify",
+      "after": "U12_used_up_for_an_older_code_does_not_lock",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "U13_used_up_for_the_current_code_locks",
+      "after": "R1_resend_200_pending_server_ahead",
+      "call": "usedUp",
+      "checkedEpoch": 2,
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:12:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "X1_preview_mode_is_never_engine",
+      "context": { "contactChannel": "phone", "via": "sms", "previewMode": true },
+      "call": "send",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z" }, "resendAvailableAt": "2026-11-17T10:00:50.000Z" } },
+      "expect": { "mode": "legacy", "challengeId": "chal_m5_0001", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R24_kept_id_is_reused_inside_60_s",
+      "after": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "call": "pollExhausted",
+      "now": "2026-11-17T10:00:59.999Z",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resendSameId", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R25_kept_id_expires_60_s_after_the_lost_answer",
+      "after": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "call": "pollExhausted",
+      "now": "2026-11-17T10:01:00.000Z",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none" }
+    },
+    {
+      "name": "R26_used_up_after_a_lost_resend_drops_the_kept_id",
+      "after": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "call": "usedUp",
+      "response": null,
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failedSendNew", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "resendNew", "codeField": "disabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "P13_status_200_after_a_lost_resend_drops_the_kept_id",
+      "after": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "call": "status",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": { "status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:00.000Z" }, "resendAvailableAt": "2026-11-17T10:00:00.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "accepted", "statusKey": null, "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": "contact.error.network", "errorText": "Network error. Check your connection and try again.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "clear" }
+    },
+    {
+      "name": "R27_resend_200_for_another_challenge_is_dropped_with_the_id",
+      "after": "R21_resend_transport_failure_second_try_keeps_id_for_next_tap",
+      "call": "resend",
+      "response": { "status": 200, "headers": {}, "body": { "challengeId": "chal_m5_0002", "expiresAt": "2026-11-17T10:12:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": { "status": "pending", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z" }, "resendAvailableAt": "2026-11-17T10:00:30.000Z" } },
+      "expect": { "mode": "engine", "challengeId": "chal_m5_0001", "channel": "sms", "delivery": "failed", "statusKey": "contact.delivery.failed", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:10:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "clear" }
+    },
+    {"name": "W1_send_200_whatsapp_delivery_unknown", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "delivery": {"status": "unknown", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"mode": "engine", "channel": "whatsapp", "smsFallback": false, "delivery": "unknown"}},
+    {"name": "W2_status_one_more_code_on_whatsapp_is_core_sms_fallback", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "sms", "smsFallback": true, "delivery": "accepted", "statusKey": "contact.delivery.smsFallbackSent", "poll": "stop"}},
+    {"name": "W3_status_naming_sms_is_core_sms_fallback", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "sms", "smsFallback": true, "delivery": "accepted", "statusKey": "contact.delivery.smsFallbackSent", "poll": "stop"}},
+    {"name": "W4_status_same_single_whatsapp_code_keeps_whatsapp", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "whatsapp", "smsFallback": false, "delivery": "accepted", "poll": "keep"}},
+    {"name": "W5_status_more_codes_on_an_sms_code_is_no_fallback", "after": "S3_send_200_pending_local_clock", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": {"status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "sms", "smsFallback": false}},
+    {"name": "W6_whatsapp_unknown_after_the_last_poll_says_the_code_may_still_arrive", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "pollExhausted", "response": null, "expect": {"channel": "whatsapp", "delivery": "unknown", "statusKey": "contact.delivery.unknownWhatsapp", "textInsteadOpen": true, "primary": "verify", "codeField": "enabled", "poll": "stop"}},
+    {"name": "W7_grace_unknown_with_no_further_code_hides_text_me_instead", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "unknown", "sendCount": 1, "resendAvailableAt": null}, "resendAvailableAt": null}}, "expect": {"channel": "whatsapp", "delivery": "unknown", "statusKey": "contact.delivery.unknownWhatsappNoResend", "resend": "hidden", "textInsteadOpen": false, "primary": "verify", "codeField": "enabled"}},
+    {"name": "W8_grace_unknown_with_a_switch_allowed_keeps_text_me_instead", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "unknown", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z"}, "resendAvailableAt": "2026-11-17T10:00:00.000Z"}}, "expect": {"channel": "whatsapp", "delivery": "unknown", "statusKey": "contact.delivery.unknownWhatsapp", "resend": "ready", "textInsteadOpen": true, "primary": "verify", "codeField": "enabled"}},
+    {"name": "W9_failed_sms_fallback_refused_closed_says_neither_way_worked", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "failed", "sendCount": 1, "resendAvailableAt": null, "reason": "sms_fallback_refused"}, "resendAvailableAt": null}}, "expect": {"channel": "whatsapp", "delivery": "failed", "statusKey": "contact.delivery.failedFallbackRefusedNoResend", "resend": "hidden", "textInsteadOpen": false, "primary": "sendNew", "codeField": "disabled", "poll": "stop"}},
+    {"name": "W10_failed_sms_fallback_refused_with_a_resend_names_resend", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "failed", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:00.000Z", "reason": "sms_fallback_refused"}, "resendAvailableAt": "2026-11-17T10:00:00.000Z"}}, "expect": {"channel": "whatsapp", "delivery": "failed", "statusKey": "contact.delivery.failedFallbackRefused", "resend": "ready", "primary": "verify"}},
+    {"name": "W11_failed_with_a_reason_the_sdk_does_not_know_reads_as_failed", "after": "W1_send_200_whatsapp_delivery_unknown", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "failed", "sendCount": 1, "resendAvailableAt": null, "reason": "a_reason_from_a_later_core"}, "resendAvailableAt": null}}, "expect": {"delivery": "failed", "statusKey": "contact.delivery.failedNoResend", "primary": "sendNew"}},
+    {"name": "W12_sms_unknown_keeps_the_plain_line", "after": "S3_send_200_pending_local_clock", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": {"status": "unknown", "sendCount": 1, "resendAvailableAt": null}, "resendAvailableAt": null}}, "expect": {"channel": "sms", "delivery": "unknown", "statusKey": "contact.delivery.unknownNoResend", "textInsteadOpen": false, "codeField": "enabled"}},
+    {"name": "WF1_accepted_whatsapp_status_naming_sms_is_cores_fallback", "after": "S10_send_200_server_chose_whatsapp", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "sms", "delivery": {"status": "accepted", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "sms", "smsFallback": true, "textInsteadOpen": false, "delivery": "accepted", "statusKey": "contact.delivery.smsFallbackSent", "poll": "stop"}},
+    {"name": "WF2_accepted_whatsapp_unchanged_keeps_asking", "after": "S10_send_200_server_chose_whatsapp", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_0001", "verified": false, "expiresAt": "2026-11-17T10:10:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}, "resendAvailableAt": "2026-11-17T10:00:50.000Z"}}, "expect": {"channel": "whatsapp", "smsFallback": false, "textInsteadOpen": true, "delivery": "accepted", "statusKey": null, "poll": "keep"}},
+    {"name": "WF3_accepted_whatsapp_after_the_last_poll_stays_quiet", "after": "S10_send_200_server_chose_whatsapp", "call": "pollExhausted", "response": null, "expect": {"channel": "whatsapp", "smsFallback": false, "delivery": "accepted", "statusKey": null, "poll": "stop"}},
+    {"name": "SL1_send_200_sessionless_bearer_opens_engine", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "resendToken": "rt_Q2hhbGxlbmdlQmVhcmVyMDE"}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "whatsapp", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none"}},
+    {"name": "SL2_sessionless_status_200_names_resend_time", "after": "SL1_send_200_sessionless_bearer_opens_engine", "call": "status", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "verified": false, "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "delivery": {"status": "accepted", "sendCount": 1, "resendAvailableAt": "2026-11-17T10:00:30.000Z"}, "resendAvailableAt": "2026-11-17T10:00:30.000Z"}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "whatsapp", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": false, "poll": "keep", "effect": "none", "requestId": "none"}},
+    {"name": "SL3_sessionless_repeat_send_without_bearer_replays", "after": "SL2_sessionless_status_200_names_resend_time", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "whatsapp", "delivery": "accepted", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": "contact.error.codeAlreadySent", "errorText": "A code was already sent to this number. Enter that code to continue.", "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": false, "poll": "start", "effect": "none", "requestId": "none"}},
+    {"name": "SL4_sessionless_send_with_new_bearer_adopts_afresh", "after": "SL2_sessionless_status_200_names_resend_time", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "resendToken": "rt_U2Vjb25kQmVhcmVyVG9rZW4"}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "whatsapp", "delivery": "pending", "statusKey": null, "resend": "busy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "none", "requestId": "none"}},
+    {"name": "SL5_sessionless_status_404_bearer_refused_stops_quietly", "after": "SL1_send_200_sessionless_bearer_opens_engine", "call": "status", "response": {"status": 404, "headers": {}, "body": {"error": "feature_unavailable"}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "whatsapp", "delivery": "unknown", "statusKey": "contact.delivery.unknownWhatsapp", "resend": "ready", "resendSeconds": null, "resendNoteKey": null, "resendTap": "resend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "none", "requestId": "none"}},
+    {"name": "SL6_sessionless_resend_404_bearer_refused_falls_back", "after": "SL5_sessionless_status_404_bearer_refused_stops_quietly", "call": "resend", "response": {"status": 404, "headers": {}, "body": {"error": "feature_unavailable"}}, "expect": {"mode": "legacy", "challengeId": "chal_m5_sl01", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": false, "poll": "stop", "effect": "fallbackSend", "requestId": "clear"}},
+    {"name": "SL7_sessionless_switch_to_sms_200", "after": "SL5_sessionless_status_404_bearer_refused_stops_quietly", "call": "resend", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "sms", "codeLength": 6, "delivery": {"status": "pending", "sendCount": 2, "resendAvailableAt": "2026-11-17T10:00:45.000Z"}, "resendAvailableAt": "2026-11-17T10:00:45.000Z"}}, "expect": {"mode": "engine", "challengeId": "chal_m5_sl01", "channel": "sms", "delivery": "pending", "statusKey": null, "resend": "countdown", "resendSeconds": 30, "resendNoteKey": null, "resendTap": "none", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "start", "effect": "focusCode", "requestId": "clear"}},
+    {"name": "SL8_sessionless_send_in_preview_stays_legacy", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "resendToken": "rt_Q2hhbGxlbmdlQmVhcmVyMDE"}}, "context": {"contactChannel": "phone", "via": "whatsapp", "previewMode": true}, "expect": {"mode": "legacy", "challengeId": "chal_m5_sl01", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none"}},
+    {"name": "SL9_malformed_bearer_stays_legacy", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl01", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "whatsapp", "codeLength": 6, "resendToken": "short"}}, "expect": {"mode": "legacy", "challengeId": "chal_m5_sl01", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none"}},
+    {"name": "SL10_legacy_send_after_sessionless_leaves_engine", "after": "SL2_sessionless_status_200_names_resend_time", "call": "send", "response": {"status": 200, "headers": {}, "body": {"challengeId": "chal_m5_sl02", "expiresAt": "2026-11-17T10:05:00.000Z", "deliveryChannel": "sms", "codeLength": 6}}, "expect": {"mode": "legacy", "challengeId": "chal_m5_sl02", "channel": "requested", "delivery": null, "statusKey": null, "resend": "legacy", "resendSeconds": null, "resendNoteKey": null, "resendTap": "legacySend", "errorKey": null, "errorText": null, "primary": "verify", "codeField": "enabled", "expiresAt": "2026-11-17T10:05:00.000Z", "codeLength": 6, "clearCode": true, "poll": "stop", "effect": "none", "requestId": "none"}}
+  ],
+  "countdown": [
+    { "name": "server_ahead_20s", "date": "Tue, 17 Nov 2026 10:00:20 GMT", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:50.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 20000, "seconds": 30, "label": "0:30" },
+    { "name": "no_date_header_local_clock", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:25.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": 25, "label": "0:25" },
+    { "name": "unparseable_date_header_local_clock", "date": "yesterday", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:25.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": 25, "label": "0:25" },
+    { "name": "device_ahead_60s", "date": "Tue, 17 Nov 2026 09:59:00 GMT", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T09:59:30.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": -60000, "seconds": 30, "label": "0:30" },
+    { "name": "device_ahead_60s_no_date_reads_ready", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T09:59:30.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": 0, "label": null },
+    { "name": "device_behind_120s_no_date_capped_at_cooldown", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:02:30.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": 30, "label": "0:30" },
+    { "name": "cap_counts_from_receipt", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:02:30.000Z", "now": "2026-11-17T10:00:12.000Z", "offsetMs": 0, "seconds": 18, "label": "0:18" },
+    { "name": "rounds_up_partial_second", "date": "Tue, 17 Nov 2026 10:00:20 GMT", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:50.000Z", "now": "2026-11-17T10:00:29.400Z", "offsetMs": 20000, "seconds": 1, "label": "0:01" },
+    { "name": "elapsed_is_ready", "date": "Tue, 17 Nov 2026 10:00:20 GMT", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:50.000Z", "now": "2026-11-17T10:00:31.000Z", "offsetMs": 20000, "seconds": 0, "label": null },
+    { "name": "weekday_not_cross_checked", "date": "Wed, 17 Nov 2026 10:00:20 GMT", "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "2026-11-17T10:00:50.000Z", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 20000, "seconds": 30, "label": "0:30" },
+    { "name": "null_means_no_resend", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": null, "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": null, "label": null },
+    { "name": "unparseable_time_is_ready", "date": null, "receivedAt": "2026-11-17T10:00:00.000Z", "resendAvailableAt": "soon", "now": "2026-11-17T10:00:00.000Z", "offsetMs": 0, "seconds": 0, "label": null }
+  ],
+  "retryAfter": [
+    { "raw": "5", "seconds": 5 },
+    { "raw": "0", "seconds": 1 },
+    { "raw": "120", "seconds": 60 },
+    { "raw": "99999999999999999999", "seconds": 60 },
+    { "raw": "000000000000000000000000000005", "seconds": 5 },
+    { "raw": " 7 ", "seconds": 7 },
+    { "raw": "abc", "seconds": 5 },
+    { "raw": null, "seconds": 5 },
+    { "raw": "Tue, 17 Nov 2026 10:00:25 GMT", "seconds": 5 }
+  ],
+  "messages": [
+    { "name": "server_message_when_no_override", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": null, "language": "en", "text": "Phone verification is not offered for this country yet." },
+    { "name": "english_override_wins", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": { "en": { "contact.error.countryNotSupported": "Custom English copy." } }, "language": "en", "text": "Custom English copy." },
+    { "name": "own_language_override_wins", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": { "fr": { "contact.error.countryNotSupported": "Texte du client." } }, "language": "fr", "text": "Texte du client." },
+    { "name": "english_override_used_for_another_language", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": { "en": { "contact.error.countryNotSupported": "Custom English copy." } }, "language": "fr", "text": "Custom English copy." },
+    { "name": "other_language_override_ignored_in_english", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": { "fr": { "contact.error.countryNotSupported": "Texte du client." } }, "language": "en", "text": "Phone verification is not offered for this country yet." },
+    { "name": "blank_override_is_unset", "key": "contact.error.countryNotSupported", "serverMessage": "Phone verification is not offered for this country yet.", "texts": { "en": { "contact.error.countryNotSupported": "   " } }, "language": "en", "text": "Phone verification is not offered for this country yet." },
+    { "name": "no_server_message_uses_default", "key": "contact.error.countryNotSupported", "serverMessage": null, "texts": null, "language": "en", "text": "Phone verification is not available for numbers in this country yet." },
+    { "name": "blank_server_message_uses_default", "key": "contact.error.engineUnavailable", "serverMessage": "  ", "texts": null, "language": "en", "text": "Phone codes are briefly unavailable. Try again in a moment." },
+    { "name": "engine_unavailable_override_wins", "key": "contact.error.engineUnavailable", "serverMessage": "Phone codes are briefly unavailable. Try again in a moment.", "texts": { "en": { "contact.error.engineUnavailable": "Our codes are taking a short break." } }, "language": "en", "text": "Our codes are taking a short break." }
+  ],
+  "poller": {
+    "intervalMs": 3000,
+    "maxPolls": 10,
+    "transportRetryDelayMs": 1000,
+    "scenarios": [
+      { "name": "pending_throughout_is_bounded", "ticks": ["continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue"], "fetchAtMs": [3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000, 27000, 30000], "exhausted": true },
+      { "name": "terminal_on_third", "ticks": ["continue", "continue", "stop"], "fetchAtMs": [3000, 6000, 9000], "exhausted": false },
+      { "name": "unmount_after_two", "ticks": ["continue", "continue", "continue"], "unmountAtMs": 7000, "fetchAtMs": [3000, 6000], "exhausted": false },
+      { "name": "busy_tick_is_skipped_not_counted", "ticks": ["skip", "continue", "stop"], "fetchAtMs": [6000, 9000], "exhausted": false },
+      { "name": "restart_resets_the_count", "ticks": ["continue", "continue"], "restartAtMs": 6500, "restartFor": "newCode", "ticksAfterRestart": ["stop"], "fetchAtMs": [3000, 6000, 9500], "exhausted": false },
+      { "name": "stop_while_fetch_in_flight_schedules_nothing", "fetchDurationMs": 1000, "ticks": ["continue"], "stopAtMs": 3500, "fetchAtMs": [3000], "exhausted": false },
+      { "name": "restart_while_fetch_in_flight_keeps_one_chain", "fetchDurationMs": 1000, "ticks": ["continue"], "restartAtMs": 3500, "restartFor": "sameCode", "ticksAfterRestart": ["continue", "stop"], "fetchAtMs": [3000, 6500, 10500], "exhausted": false },
+      { "name": "restart_for_the_same_code_keeps_the_count", "ticks": ["continue", "continue"], "restartAtMs": 6500, "restartFor": "sameCode", "ticksAfterRestart": ["continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue"], "fetchAtMs": [3000, 6000, 9500, 12500, 15500, 18500, 21500, 24500, 27500, 30500], "exhausted": true },
+      { "name": "restart_after_the_budget_is_spent_fetches_nothing", "ticks": ["continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue", "continue"], "restartAtMs": 31000, "restartFor": "sameCode", "ticksAfterRestart": ["continue"], "fetchAtMs": [3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000, 27000, 30000], "exhausted": true, "exhaustedAtMs": [30000, 31000] }
+    ]
+  },
+  "rateLimits": [
+    {"name": "limits_unavailable_is_an_outage_with_no_countdown", "code": "send_rate_limited", "reason": "limits_unavailable", "retryAfterSeconds": 30, "retryAfter": null, "channel": "phone", "key": "contact.error.generic", "waitSeconds": null},
+    {"name": "oversized_retry_after_header_is_no_wait", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": null, "retryAfter": "99999999999999999999", "channel": "phone", "key": "contact.error.destinationLimit", "waitSeconds": null},
+    {"name": "session_number_limit", "code": "send_rate_limited", "reason": "session_number_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.sessionCodeLimit", "waitSeconds": null},
+    {"name": "session_dispatch_limit_with_wait", "code": "send_rate_limited", "reason": "session_dispatch_limit", "retryAfterSeconds": 30, "retryAfter": null, "channel": "phone", "key": "contact.error.sessionCodeLimit", "waitSeconds": null},
+    {"name": "session_verification_limit_code", "code": "session_verification_limit", "reason": "session_reverification_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.sessionCodeLimit", "waitSeconds": null},
+    {"name": "session_limit_on_email", "code": "send_rate_limited", "reason": "session_number_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "email", "key": "contact.error.sessionCodeLimit", "waitSeconds": null},
+    {"name": "org_limit", "code": "send_rate_limited", "reason": "org_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "ip_limit", "code": "send_rate_limited", "reason": "ip_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "range_limit", "code": "send_rate_limited", "reason": "range_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "budget_exhausted", "code": "send_rate_limited", "reason": "budget_exhausted", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "managed_org_limit", "code": "send_rate_limited", "reason": "managed_org_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "ip_limit_with_wait", "code": "send_rate_limited", "reason": "ip_limit", "retryAfterSeconds": 60, "retryAfter": "60", "channel": "phone", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "destination_limit_with_wait", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30, "retryAfter": null, "channel": "phone", "key": "contact.error.waitSeconds", "waitSeconds": 30},
+    {"name": "cooldown_reason_with_wait", "code": "send_rate_limited", "reason": "resend_cooldown", "retryAfterSeconds": 90, "retryAfter": null, "channel": "phone", "key": "contact.error.waitMinutes", "waitSeconds": 90},
+    {"name": "destination_limit_without_wait", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.destinationLimit", "waitSeconds": null},
+    {"name": "header_wait_only", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": null, "retryAfter": "30", "channel": "phone", "key": "contact.error.waitSeconds", "waitSeconds": 30},
+    {"name": "header_date_form_is_no_wait", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": null, "retryAfter": "Tue, 17 Nov 2026 10:01:00 GMT", "channel": "phone", "key": "contact.error.rateLimited", "waitSeconds": null},
+    {"name": "zero_wait_is_no_wait", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 0, "retryAfter": null, "channel": "phone", "key": "contact.error.destinationLimit", "waitSeconds": null},
+    {"name": "fractional_wait_is_no_wait", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": 2.5, "retryAfter": null, "channel": "phone", "key": "contact.error.rateLimited", "waitSeconds": null},
+    {"name": "longest_wait_counts", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": 3600, "retryAfter": null, "channel": "phone", "key": "contact.error.waitMinutes", "waitSeconds": 3600},
+    {"name": "wait_past_an_hour_is_no_wait", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": 3601, "retryAfter": null, "channel": "phone", "key": "contact.error.rateLimited", "waitSeconds": null},
+    {"name": "wait_on_email_names_no_number", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": 30, "retryAfter": null, "channel": "email", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "destination_limit_on_email", "code": "send_rate_limited", "reason": "destination_limit", "retryAfterSeconds": null, "retryAfter": null, "channel": "email", "key": "contact.error.limitedTryLater", "waitSeconds": null},
+    {"name": "unknown_reason", "code": "send_rate_limited", "reason": "something_new", "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.rateLimited", "waitSeconds": null},
+    {"name": "no_reason", "code": "send_rate_limited", "reason": null, "retryAfterSeconds": null, "retryAfter": null, "channel": "phone", "key": "contact.error.rateLimited", "waitSeconds": null}
+  ],
+  "waitPhrases": [
+    {"seconds": 1, "key": "contact.error.waitSecond", "count": 1},
+    {"seconds": 2, "key": "contact.error.waitSeconds", "count": 2},
+    {"seconds": 30, "key": "contact.error.waitSeconds", "count": 30},
+    {"seconds": 59, "key": "contact.error.waitSeconds", "count": 59},
+    {"seconds": 60, "key": "contact.error.waitMinute", "count": 1},
+    {"seconds": 61, "key": "contact.error.waitMinutes", "count": 2},
+    {"seconds": 120, "key": "contact.error.waitMinutes", "count": 2},
+    {"seconds": 121, "key": "contact.error.waitMinutes", "count": 3},
+    {"seconds": 3600, "key": "contact.error.waitMinutes", "count": 60}
+  ],
+  "requestId": {
+    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+    "valid": ["a1b2c3d4", "0f8fad5b-d9cb-469f-a165-70867728950e", "AbC_dEf-1234"],
+    "invalid": ["short", "has space here", "dots.are.not.ok", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+  },
+  "texts": {
+    "contact.delivery.smsFallbackSent": "We've sent your code by text message instead.",
+    "contact.delivery.expired": "This code has expired. Send a new one.",
+    "contact.delivery.unknown": "Your code may still arrive. Enter it when it does, or resend the code.",
+    "contact.delivery.unknownNoResend": "Your code may still arrive. Enter it when it does.",
+    "contact.delivery.unknownSendNew": "We could not confirm delivery yet. Wait a moment or send a new code.",
+    "contact.delivery.unknownWhatsapp": "Your code may still arrive on WhatsApp. Enter it when it does, or resend the code.",
+    "contact.delivery.unknownWhatsappNoResend": "Your code may still arrive on WhatsApp. Enter it when it does.",
+    "contact.delivery.failed": "We could not send the code. Resend the code to try again.",
+    "contact.delivery.failedNoResend": "We could not send the code.",
+    "contact.delivery.failedSendNew": "We could not send the code. Send a new code to try again.",
+    "contact.delivery.failedFallbackRefused": "We could not send your code by WhatsApp or by text message. Resend the code to try again.",
+    "contact.delivery.failedFallbackRefusedNoResend": "We could not send your code by WhatsApp or by text message.",
+    "contact.delivery.failedFallbackRefusedSendNew": "We could not send your code by WhatsApp or by text message. Send a new code to try again.",
+    "contact.delivery.resendIn": "{label} in {time}",
+    "contact.a11y.notAvailableYet": "not available yet",
+    "contact.delivery.resendReady": "You can resend the code now.",
+    "contact.delivery.sendNewReady": "You can send a new code now.",
+    "contact.delivery.resendLimit": "No more codes can be sent. Enter the last code you received.",
+    "contact.delivery.resendPaused": "Codes cannot be resent right now. Enter the last code you received.",
+    "contact.error.countryNotSupported": "Phone verification is not available for numbers in this country yet.",
+    "contact.error.numberTypeNotSupported": "This number cannot receive verification codes. Use a mobile number.",
+    "contact.error.engineUnavailable": "Phone codes are briefly unavailable. Try again in a moment.",
+    "contact.error.codeAlreadyUsed": "This code has already been used. Send a new code to continue.",
+    "contact.error.codeAlreadySent": "A code was already sent to this number. Enter that code to continue.",
+    "contact.error.resendInstead": "We cannot start a new code for this number yet. Resend the code instead.",
+    "contact.error.sendNotYet": "We cannot send a new code to this number yet. Try again in a few minutes.",
+    "contact.error.codeInvalid": "This code is no longer valid. Request a new one.",
+    "contact.error.codeExpired": "This code has expired. Request a new one.",
+    "contact.error.rateLimited": "We can't send a code right now. Please wait a moment and try again.",
+    "contact.error.waitSecond": "A code was just sent to this number. You can ask for a new one in {count} second.",
+    "contact.error.waitSeconds": "A code was just sent to this number. You can ask for a new one in {count} seconds.",
+    "contact.error.waitMinute": "A code was just sent to this number. You can ask for a new one in {count} minute.",
+    "contact.error.waitMinutes": "A code was just sent to this number. You can ask for a new one in {count} minutes.",
+    "contact.error.destinationLimit": "This number has had several codes recently. Please wait a few minutes and try again.",
+    "contact.error.sessionCodeLimit": "You've reached the number of codes for this verification. Please start again or contact {orgName}.",
+    "contact.error.limitedTryLater": "We can't send a code right now. Please try again in a few minutes.",
+    "contact.error.sendFailed": "We could not send the code. Please try again.",
+    "contact.error.network": "Network error. Check your connection and try again.",
+    "contact.error.generic": "Something went wrong. Please try again."
+  }
+}

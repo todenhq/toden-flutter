@@ -56,6 +56,7 @@ class _StubApi extends VerificationApiService {
     String? subdivisionCode,
     String? registrationName,
     String? product,
+    String? sandboxOutcome,
   }) async =>
       const BusinessSelectResponse(checked: false, found: false);
 
@@ -112,6 +113,9 @@ VerificationConfig config(Map<String, dynamic> businessJson) =>
           WorkflowBusinessConfig.fromJson({'country': 'NG', ...businessJson}),
     );
 
+/// The search box's placeholder, which names both ways to search.
+const _search = 'Search by business name or registration number';
+
 /// The screen's primary action (always the last UiButton on these screens).
 bool continueEnabled(WidgetTester tester) => buttonEnabled(tester, 'Continue');
 
@@ -147,14 +151,15 @@ void main() {
       await tester.pump();
 
       // The pick phase opens on the search; nothing is chosen yet.
-      expect(find.widgetWithText(TextField, 'Search by company name'),
-          findsOneWidget);
+      expect(find.widgetWithText(TextField, _search), findsOneWidget);
       expect(continueEnabled(tester), isFalse);
+    });
 
-      // Manual entry swaps the search for the number box on the SAME first
-      // screen; Continue then checks the register and opens the details.
-      await tester.tap(find.text('Enter the details myself'));
-      await tester.pumpAndSettle();
+    testWidgets('with no search, number entry gates Continue on the number',
+        (tester) async {
+      await tester.pumpWidget(
+          host(config({'nameSearch': false}), const BusinessDetailsScreen()));
+      await tester.pump();
       expect(continueEnabled(tester), isFalse);
       // The details form is not on this screen: the register fills it next.
       expect(find.textContaining('Registered address'), findsNothing);
@@ -185,6 +190,7 @@ void main() {
         (tester) async {
       await tester.pumpWidget(host(
         config({
+          'nameSearch': false,
           'companyInfo': {'address': 'required'},
         }),
         const BusinessDetailsScreen(),
@@ -192,12 +198,10 @@ void main() {
       await tester.pump();
 
       // Company fields live on the DETAILS phase: the number, then Continue.
-      await tester.tap(find.text('Enter the details myself'));
-      await tester.pumpAndSettle();
       await enterNumberAndContinue(tester);
 
-      // Labels are Text.rich (name + a " *" / " (optional)" suffix span), so
-      // match on the substring rather than the exact node text.
+      // An optional label carries the "Optional" pill beside it, so match on
+      // the substring rather than the exact node text.
       expect(find.textContaining('Registered address'), findsOneWidget);
       // The number alone isn't enough — the required address still blocks.
       expect(continueEnabled2(tester), isFalse);
@@ -212,13 +216,11 @@ void main() {
     testWidgets('collectCompanyInfo: false hides the whole section',
         (tester) async {
       await tester.pumpWidget(host(
-        config({'collectCompanyInfo': false}),
+        config({'nameSearch': false, 'collectCompanyInfo': false}),
         const BusinessDetailsScreen(),
       ));
       await tester.pump();
       // Even on the details phase, where the section would live.
-      await tester.tap(find.text('Enter the details myself'));
-      await tester.pumpAndSettle();
       await enterNumberAndContinue(tester);
       expect(continueEnabled2(tester), isTrue);
       expect(find.text('Company information'), findsNothing);
@@ -226,16 +228,19 @@ void main() {
     });
 
     testWidgets('a malformed company email blocks Continue', (tester) async {
-      await tester.pumpWidget(host(config({}), const BusinessDetailsScreen()));
+      await tester.pumpWidget(
+          host(config({'nameSearch': false}), const BusinessDetailsScreen()));
       await tester.pump();
 
-      await tester.tap(find.text('Enter the details myself'));
-      await tester.pumpAndSettle();
       await enterNumberAndContinue(tester);
       await tester.enterText(
           find.widgetWithText(TextField, 'hello@company.com'), 'not-an-email');
       await tester.pump();
       expect(continueEnabled2(tester), isFalse);
+      // The message waits until the person leaves the field (UiField).
+      expect(find.text('Enter a valid email address.'), findsNothing);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
       expect(find.text('Enter a valid email address.'), findsOneWidget);
     });
   });
@@ -247,7 +252,7 @@ void main() {
           host(config({}), const BusinessDetailsScreen(), api: api));
       await tester.pump();
       await tester.enterText(
-          find.widgetWithText(TextField, 'Search by company name'), 'Acme');
+          find.widgetWithText(TextField, _search), 'Acme');
       await tester.pump();
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
@@ -275,14 +280,14 @@ void main() {
           host(config({}), const BusinessDetailsScreen(), api: api));
       await tester.pump();
       await tester.enterText(
-          find.widgetWithText(TextField, 'Search by company name'), 'Acme');
+          find.widgetWithText(TextField, _search), 'Acme');
       await tester.pump();
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
 
       // Never "no matches": the search is gone and the number field is up.
       expect(find.textContaining('Nothing found'), findsNothing);
-      expect(find.widgetWithText(TextField, 'Search by company name'),
+      expect(find.widgetWithText(TextField, _search),
           findsNothing);
       expect(
           find.text('Searching this register needs the verification session.'),
@@ -301,12 +306,12 @@ void main() {
           host(config({}), const BusinessDetailsScreen(), api: api));
       await tester.pump();
       await tester.enterText(
-          find.widgetWithText(TextField, 'Search by company name'), 'Acme');
+          find.widgetWithText(TextField, _search), 'Acme');
       await tester.pump();
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
       expect(find.text('Search is unavailable'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Search by company name'),
+      expect(find.widgetWithText(TextField, _search),
           findsOneWidget);
     });
 
@@ -317,9 +322,9 @@ void main() {
           config({'nameSearch': false}), const BusinessDetailsScreen(),
           api: api));
       await tester.pump();
-      expect(find.widgetWithText(TextField, 'Search by company name'),
+      expect(find.widgetWithText(TextField, _search),
           findsNothing);
-      expect(find.text('Enter the details myself'), findsNothing);
+      expect(find.text('Not in the registry?'), findsNothing);
       // Just the number: the details form is not on this screen.
       expect(find.textContaining('Registered address'), findsNothing);
       await tester.enterText(
@@ -475,10 +480,11 @@ void main() {
       // Nothing asks which document it is: the server recognises it.
       expect(find.textContaining('Which document'), findsNothing);
       expect(find.textContaining('You do not need to say'), findsNothing);
-      // The whole upload area is the control; no separate buttons.
-      expect(find.text('Tap to choose a file'), findsOneWidget);
-      expect(find.text('Choose a file'), findsNothing);
-      expect(find.text('Take a photo'), findsNothing);
+      // Proof of address's two tiles (user, 2026-12-12): the camera and
+      // the file, in place of the one tap area.
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Upload a file'), findsOneWidget);
+      expect(find.text('Tap to choose a file'), findsNothing);
       // The next group is tucked behind at the top as one note listing what it
       // will ask for; later ones are unseen, and nothing is tucked below.
       expect(

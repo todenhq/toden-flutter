@@ -25,7 +25,8 @@ const Map<String, String> kFormTextDefaults = {
   'business.details.description':
       'Provide your business registration details for verification against the official registry.',
   'business.details.countryLabel': 'Country of registration',
-  'business.search.manualEntry': 'Enter the details myself',
+  'business.search.notListedTitle': 'Not in the registry?',
+  'business.search.notListedBody': 'Enter the details yourself.',
   'business.details.registrationNumberLabel': 'Registration number',
   'business.details.nameLabel': 'Registered business name',
   'business.companyInfo.title': 'Company information',

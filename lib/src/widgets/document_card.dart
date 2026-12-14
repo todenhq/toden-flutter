@@ -159,11 +159,14 @@ class _DocumentCardState extends State<DocumentCard>
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final ring = widget.ring;
-    final reach = ring ? kCardRingReach : 0.0;
     return LayoutBuilder(builder: (context, constraints) {
       final outer = constraints.maxWidth.isFinite
           ? constraints.maxWidth
           : constraints.maxHeight * widget.aspect;
+      // The ring for this width, as React Native's ringFor (2026-12-12): the
+      // full ring on a large card, a finer one on a small page or thumbnail.
+      final spec = cardRingFor(outer);
+      final reach = ring ? spec.reach : 0.0;
       final inner = math.max(0.0, outer - reach * 2);
       final own = widget.radius;
       final radius = own != null
@@ -193,6 +196,7 @@ class _DocumentCardState extends State<DocumentCard>
         painter: DocumentCardRingPainter(
           color: colors.textDark.withValues(alpha: 0.25),
           radius: radius,
+          ring: spec,
         ),
         child: Padding(padding: EdgeInsets.all(reach), child: card),
       );
@@ -300,28 +304,34 @@ class DocumentCardRingPainter extends CustomPainter {
   /// The card's own corner; the ring's follows it, grown by the gap.
   final double radius;
 
-  const DocumentCardRingPainter({required this.color, required this.radius});
+  /// The ring's line, gap and parts gap for the card's size (cardRingFor).
+  final CardRingSpec ring;
+
+  const DocumentCardRingPainter(
+      {required this.color, required this.radius, this.ring = kTileRing});
 
   @override
   void paint(Canvas canvas, Size size) {
-    const half = kCardRingStroke / 2;
+    final half = ring.line / 2;
     final rect = (Offset.zero & size).deflate(half);
     if (rect.isEmpty) return;
-    final outline = cardOutline(rect, radius + kCardRingGap + half);
+    final outline = cardOutline(rect, radius + ring.gap + half);
     final metric = outline.computeMetrics().first;
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = kCardRingStroke
+      ..strokeWidth = ring.line
       ..strokeCap = StrokeCap.round;
-    for (final part in ringParts(metric.length)) {
+    for (final part in ringParts(metric.length, gap: ring.partGap)) {
       canvas.drawPath(metric.extractPath(part.from, part.to), paint);
     }
   }
 
   @override
   bool shouldRepaint(DocumentCardRingPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.ring != ring;
 }
 
 /// The band of light crossing the card once.

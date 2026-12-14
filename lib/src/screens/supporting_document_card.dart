@@ -7,8 +7,11 @@ import '../config/signature.dart';
 import '../config/supporting_documents.dart';
 import '../config/theme.dart';
 import '../widgets/signature_preview.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/supporting_document_parts.dart';
-import 'business_document_slot.dart';
+import '../widgets/uploaded_document_card.dart';
+import 'proof_of_address_parts.dart';
+import '../config/upload_limits.dart';
 import 'supporting_document_signature.dart';
 
 // ─── One requested supporting document ───────────────────────────────────────
@@ -36,14 +39,26 @@ class SupportingDocumentCard extends StatefulWidget {
     required this.uploading,
     this.previewBytes,
     this.previewPath,
+    this.mediaId,
     this.isPdf = false,
     this.error,
     this.onTap,
+    this.onTakePhoto,
+    this.onUpload,
     this.onRemove,
     this.capture = SupportingDocumentCapture.upload,
     this.drawn = false,
     this.onSign,
+    this.sampleAction,
+    this.pending,
   });
+
+  /// "Use a sample document", in Sandbox (widgets/sample_document_action.dart).
+  final Widget? sampleAction;
+
+  /// A camera photo being saved (widgets/photo_saving_preview.dart), shown in
+  /// place of the tiles or the file until its upload lands.
+  final Widget? pending;
 
   /// How it is provided: a file, a signature drawn on screen, or either.
   final SupportingDocumentCapture capture;
@@ -67,10 +82,20 @@ class SupportingDocumentCard extends StatefulWidget {
   final String? fileName;
   final Uint8List? previewBytes;
   final String? previewPath;
+
+  /// The upload's media id. A restored upload (a resumed session) has no
+  /// bytes: its file, or the saved signature's PNG, is fetched back by it.
+  final String? mediaId;
   final bool isPdf;
   final bool uploading;
   final String? error;
   final VoidCallback? onTap;
+
+  /// "Take a photo": the SDK's own camera, as proof of address. Default onTap.
+  final VoidCallback? onTakePhoto;
+
+  /// "Upload": the photo library or the files app, never the camera. Default onTap.
+  final VoidCallback? onUpload;
   final VoidCallback? onRemove;
 
   @override
@@ -82,7 +107,8 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
   bool _uploadInstead = false;
 
   // What was signed, kept so it can be shown once saved and reopened by Edit.
-  // It lives only as long as this screen: a resumed session shows the pen mark.
+  // It lives only as long as this screen: a resumed session shows the saved
+  // PNG fetched back by the media id instead (the pen mark if it cannot).
   SignatureDrawing? _signed;
 
   @override
@@ -155,8 +181,13 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: UiSpacing.sm),
-                      DocumentStatePill(required: required),
+                      // The forms' convention: a required document is plain,
+                      // an optional one carries the "Optional" pill.
+                      if (!required) ...[
+                        const SizedBox(width: UiSpacing.sm),
+                        UiOptionalTag(context
+                            .verificationText('supportingDocuments.card.optional')),
+                      ],
                     ],
                   ),
                   if (reads.isNotEmpty) ...[
@@ -186,6 +217,9 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                               ? () => setState(() => _uploadInstead = true)
                               : null,
                         ),
+                        // The pad offers the sample signature too (user,
+                        // 2026-12-12), as the upload side does.
+                        if (widget.sampleAction != null) widget.sampleAction!,
                         if (error != null) ...[
                           const SizedBox(height: UiSpacing.sm),
                           Text(error,
@@ -198,9 +232,12 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (widget.drawn && done) ...[
+                        if (widget.pending != null)
+                          widget.pending!
+                        else if (widget.drawn && done) ...[
                           SignedSignatureRow(
                             drawing: _signed,
+                            mediaId: widget.mediaId,
                             label: label,
                             // Edit reopens the pad with the signature in it.
                             onEdit: widget.onRemove,
@@ -215,20 +252,45 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
                                 style: text.bodySmall
                                     .copyWith(color: UiColors.error)),
                           ],
-                        ] else
-                          BusinessDocumentSlot(
-                            label: label,
-                            required: required,
+                        ] else if (fileName == null)
+                          // Two ways in, side by side, as proof of address
+                          // has them (user, 2026-12-12: "one side should say
+                          // take a photo, the other one should say upload").
+                          // A camera-only document shows the camera alone, a
+                          // file-only one the upload alone, full width
+                          // (supportingTileCapture).
+                          _EmptyTiles(
+                            capture: widget.capture,
+                            uploading: uploading,
+                            onCamera: widget.onTakePhoto ?? widget.onTap,
+                            onFile: widget.onUpload ?? widget.onTap,
+                          )
+                        else
+                          // Proof of address's own uploaded card
+                          // (widgets/uploaded_document_card; user,
+                          // 2026-12-12: "the preview should look like the
+                          // preview from POA"): the ticked page, the file's
+                          // name, the document under it, Replace and Remove
+                          // as its foot. On the card's soft surface it takes
+                          // the page colour.
+                          UploadedDocumentCard(
                             fileName: fileName,
+                            label: label,
                             previewBytes: widget.previewBytes,
                             previewPath: widget.previewPath,
+                            mediaId: widget.mediaId,
                             isPdf: widget.isPdf,
-                            uploading: uploading,
-                            error: error,
-                            onTap: widget.onTap,
-                            onRemove: widget.onRemove,
-                            compact: true,
+                            detail: Text(label),
+                            removeLabel: context.verificationText(
+                                'supportingDocuments.signature.removeLabel',
+                                vars: {'document': label}),
+                            onReplace: widget.onTap ?? () {},
+                            onRemove: widget.onRemove ?? () {},
+                            surface: colors.background,
                           ),
+                        // Sandbox only: a sample in place of a file.
+                        if (fileName == null && widget.sampleAction != null)
+                          widget.sampleAction!,
                         if (both && _uploadInstead && fileName == null)
                           TextButton(
                             onPressed: uploading
@@ -247,6 +309,50 @@ class _SupportingDocumentCardState extends State<SupportingDocumentCard> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The empty card's two tiles and, under both, what the upload takes.
+class _EmptyTiles extends StatelessWidget {
+  const _EmptyTiles({
+    required this.capture,
+    required this.uploading,
+    required this.onCamera,
+    required this.onFile,
+  });
+
+  final SupportingDocumentCapture capture;
+  final bool uploading;
+  final VoidCallback? onCamera;
+  final VoidCallback? onFile;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.verificationText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PoaUploadActions(
+          capture: supportingTileCapture(capture),
+          uploading: uploading,
+          uploadingLabel: t('business.documents.uploading'),
+          onCamera: onCamera ?? () {},
+          onFile: onFile ?? () {},
+        ),
+        if (!uploading && capture != SupportingDocumentCapture.camera) ...[
+          const SizedBox(height: UiSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: UiSpacing.xs),
+            child: Text(
+              t(kUploadHintKey),
+              style: context.myazaText.bodySmall
+                  .copyWith(color: context.myazaColors.textSecondary),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

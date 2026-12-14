@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../config/business.dart';
 import '../config/theme.dart';
+import '../config/business_details_validity.dart';
 import '../config/website.dart';
-import '../widgets/ui_input.dart';
 import '../widgets/phone_number_input.dart';
+import '../widgets/ui_field.dart';
+import '../widgets/ui_field_input.dart';
 import 'business_company_date_field.dart';
-import 'business_details_parts.dart';
+import 'business_company_type_field.dart';
 import '../i18n/text_scope.dart';
 
 // ─── The company profile a KYB workflow asks for ─────────────────────────────
@@ -17,7 +19,7 @@ import '../i18n/text_scope.dart';
 // applicant STATES: asked as their own answer rather than filled from the
 // register, because where the two differ that is the finding. Field list,
 // labels, placeholders and controls mirror the web SDK's
-// BusinessCompanyInfoFields 1:1.
+// BusinessCompanyInfoFields 1:1; each field is a UiField (widgets/ui_field.dart).
 
 class BusinessCompanyInfoFields extends StatelessWidget {
   final Map<CompanyInfoField, CompanyInfoMode> modes;
@@ -34,6 +36,10 @@ class BusinessCompanyInfoFields extends StatelessWidget {
   /// so the register's number reaches it through this rather than the
   /// controller map.
   final String phoneValue;
+
+  /// Whether to say the details are checked against the register's record:
+  /// not when nothing came from a register (registerRecordNoteShown).
+  final bool showRegisterNote;
   final void Function(CompanyInfoField field, String value) onChanged;
 
   const BusinessCompanyInfoFields({
@@ -44,6 +50,7 @@ class BusinessCompanyInfoFields extends StatelessWidget {
     required this.phoneValue,
     required this.onChanged,
     this.geoCountry,
+    this.showRegisterNote = true,
   });
 
   @override
@@ -58,13 +65,18 @@ class BusinessCompanyInfoFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(context.verificationText('business.companyInfo.title'),
-            style: text.label),
-        const SizedBox(height: 2),
-        Text(
-          context.verificationText('business.companyInfo.description'),
-          style: text.bodySmall.copyWith(color: colors.textSecondary),
+        Semantics(
+          header: true,
+          child: Text(context.verificationText('business.companyInfo.title'),
+              style: text.label),
         ),
+        if (showRegisterNote) ...[
+          const SizedBox(height: 2),
+          Text(
+            context.verificationText('business.companyInfo.description'),
+            style: text.bodySmall.copyWith(color: colors.textSecondary),
+          ),
+        ],
         for (final field in visible) ...[
           const SizedBox(height: UiSpacing.md),
           _field(context, field),
@@ -74,11 +86,41 @@ class BusinessCompanyInfoFields extends StatelessWidget {
   }
 
   Widget _field(BuildContext context, CompanyInfoField field) {
+    final t = context.verificationText;
     final required = modes[field] == CompanyInfoMode.required;
     final ctrl = controllers[field]!;
-    final label = BusinessFieldLabel(
-        label: field.labelIn(context.verificationText), required: required);
+    final value = ctrl.text.trim();
+    // Emptiness holds Continue rather than showing an error; a malformed
+    // email or website shows one once the person leaves the box.
+    final error = switch (field) {
+      CompanyInfoField.email
+          when value.isNotEmpty && !isValidContactEmail(value) =>
+        t('business.error.invalidEmail'),
+      CompanyInfoField.website when value.isNotEmpty && !isValidWebsite(value) =>
+        t('business.error.invalidWebsite'),
+      _ => null,
+    };
+    // Keyed, so each field keeps its own blur state as others come and go.
+    return UiField(
+      key: ValueKey('company-${field.key}'),
+      label: field.labelIn(t),
+      // A required field has a plain label, an optional one the pill.
+      optionalTag: required ? null : t('business.optional'),
+      error: error,
+      prefilled: field == CompanyInfoField.phone
+          ? phoneValue.isNotEmpty
+          : value.isNotEmpty,
+      // No company is incorporated after today: a later date already held (a
+      // resumed session) shows in the error colour and holds Continue.
+      invalid: field == CompanyInfoField.dateOfIncorporation &&
+          isFutureIsoDate(ctrl.text),
+      child: _control(context, field, ctrl),
+    );
+  }
 
+  Widget _control(
+      BuildContext context, CompanyInfoField field, TextEditingController ctrl) {
+    final t = context.verificationText;
     switch (field) {
       case CompanyInfoField.phone:
         // The same control the phone-verification step uses: dial-code picker,
@@ -86,73 +128,57 @@ class BusinessCompanyInfoFields extends StatelessWidget {
         // phone number, and a bare text box gets back a dozen different
         // shapes of the same digits. `value` carries the register's number
         // when the lookup returned one.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            label,
-            const SizedBox(height: UiSpacing.xs),
-            PhoneNumberInput(
-              defaultCountry:
-                  country.isNotEmpty ? country : (geoCountry ?? 'NG'),
-              geoCountry: geoCountry,
-              value: phoneValue,
-              autofocus: false,
-              onChanged: (e164, _) => onChanged(field, e164),
-            ),
-          ],
+        return PhoneNumberInput(
+          defaultCountry: country.isNotEmpty ? country : (geoCountry ?? 'NG'),
+          geoCountry: geoCountry,
+          value: phoneValue,
+          autofocus: false,
+          onChanged: (e164, _) => onChanged(field, e164),
         );
       case CompanyInfoField.dateOfIncorporation:
-        // A date gets the picker, not a text box — same control the
-        // questionnaire uses; emits strict YYYY-MM-DD.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            label,
-            const SizedBox(height: UiSpacing.xs),
-            BusinessDateField(
-              value: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
-              placeholder: field.placeholderIn(context.verificationText),
-              onChanged: (iso) {
-                ctrl.text = iso;
-                onChanged(field, iso);
-              },
-            ),
-          ],
+        // The picker, not a text box (strict YYYY-MM-DD); no later day than
+        // today can be picked.
+        return BusinessDateField(
+          value: ctrl.text.trim().isEmpty ? null : ctrl.text.trim(),
+          placeholder: field.placeholderIn(t),
+          title: field.labelIn(t),
+          onChanged: (iso) {
+            ctrl.text = iso;
+            onChanged(field, iso);
+          },
+        );
+      case CompanyInfoField.companyType:
+        // The register country's own types when it has some.
+        return BusinessCompanyTypeField(
+          country: country,
+          controller: ctrl,
+          onChanged: (v) => onChanged(field, v),
         );
       default:
-        final value = ctrl.text.trim();
-        final error = switch (field) {
-          CompanyInfoField.email
-              when value.isNotEmpty && !isValidContactEmail(value) =>
-            context.verificationText('business.error.invalidEmail'),
-          CompanyInfoField.website
-              when value.isNotEmpty && !isValidWebsite(value) =>
-            context.verificationText('business.error.invalidWebsite'),
-          _ => null,
-        };
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            label,
-            const SizedBox(height: UiSpacing.xs),
-            UiInput(
-              controller: ctrl,
-              hint: field.placeholderIn(context.verificationText),
-              keyboardType: switch (field) {
-                CompanyInfoField.email => TextInputType.emailAddress,
-                CompanyInfoField.website => TextInputType.url,
-                CompanyInfoField.address => TextInputType.streetAddress,
-                _ => TextInputType.text,
-              },
-              // Names, IDs and URLs are proper nouns — autocorrect rewrites
-              // them right before submission.
-              autocorrect: field == CompanyInfoField.address ||
-                  field == CompanyInfoField.natureOfBusiness,
-              errorText: error,
-              onChanged: (v) => onChanged(field, v),
-            ),
-          ],
+        return UiFieldInput(
+          controller: ctrl,
+          hint: field.placeholderIn(t),
+          keyboardType: switch (field) {
+            CompanyInfoField.email => TextInputType.emailAddress,
+            CompanyInfoField.website => TextInputType.url,
+            CompanyInfoField.address => TextInputType.streetAddress,
+            _ => TextInputType.text,
+          },
+          // Names, IDs and URLs are proper nouns: autocorrect rewrites
+          // them right before submission.
+          autocorrect: field == CompanyInfoField.address ||
+              field == CompanyInfoField.natureOfBusiness,
+          autofillHints: companyInfoAutofill(field),
+          onChanged: (v) => onChanged(field, v),
         );
     }
   }
 }
+
+/// What the keyboard may fill in (web autocomplete); never a tax number.
+List<String>? companyInfoAutofill(CompanyInfoField field) => switch (field) {
+      CompanyInfoField.address => const [AutofillHints.fullStreetAddress],
+      CompanyInfoField.email => const [AutofillHints.email],
+      CompanyInfoField.website => const [AutofillHints.url],
+      _ => null,
+    };

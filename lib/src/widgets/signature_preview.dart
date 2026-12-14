@@ -6,6 +6,8 @@ import '../config/signature.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
+import 'media_skeleton.dart';
+import 'restored_media_view.dart';
 import 'signature_pad_parts.dart';
 
 // ─── A signature that has been kept ──────────────────────────────────────────
@@ -15,9 +17,11 @@ import 'signature_pad_parts.dart';
 // the pad. Fitted to the ink rather than to the pad, so a small signature in
 // one corner still fills the tile.
 //
-// The drawing lives only as long as the screen, so a resumed session has none
-// and shows the pen mark instead. MIRRORS the web SDK's SignaturePreview and
-// signed row, and the React Native ones.
+// The drawing lives only as long as the screen, so a resumed session has none:
+// it has the saved signature's media id, and the PNG kept for it is fetched
+// back (services/restored_media.dart) and drawn in the same tile, the tile's
+// skeleton while it comes and the pen mark if it cannot be had. MIRRORS the
+// web SDK's SignaturePreview and signed row, and the React Native ones.
 
 const double _kTileWidth = 72;
 const double _kTileHeight = 40;
@@ -28,6 +32,43 @@ class SignaturePreview extends StatelessWidget {
   const SignaturePreview({super.key, required this.drawing});
 
   final SignatureDrawing drawing;
+
+  @override
+  Widget build(BuildContext context) =>
+      _SignatureTile(child: CustomPaint(painter: _PreviewPainter(drawing.strokes)));
+}
+
+/// A signature kept before the session was closed: its saved PNG, in the
+/// same tile as a fresh drawing, fitted inside the tile's margin.
+class SignatureImagePreview extends StatelessWidget {
+  const SignatureImagePreview({super.key, required this.image});
+
+  final ImageProvider image;
+
+  @override
+  Widget build(BuildContext context) => _SignatureTile(
+        child: Padding(
+          padding: const EdgeInsets.all(_kTilePadding / 2),
+          child: Image(
+            key: const ValueKey('kyc.signaturePreview.restored'),
+            image: image,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            // Bytes that cannot be drawn: the pen mark, never a broken image.
+            errorBuilder: (context, _, __) => Center(
+              child: UiIcon(UiIcons.penLine,
+                  size: 16, color: context.myazaColors.primary),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Dark ink on a white tile in both themes, like the pad.
+class _SignatureTile extends StatelessWidget {
+  const _SignatureTile({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +84,7 @@ class SignaturePreview extends StatelessWidget {
           border: Border.all(color: const Color(0xFFD4D4D4)),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: CustomPaint(painter: _PreviewPainter(drawing.strokes)),
+        child: ExcludeSemantics(child: child),
       ),
     );
   }
@@ -106,9 +147,14 @@ class SignedSignatureRow extends StatelessWidget {
     required this.label,
     required this.onEdit,
     required this.onRemove,
+    this.mediaId,
   });
 
   final SignatureDrawing? drawing;
+
+  /// The saved signature's media id. With no [drawing] (a resumed session),
+  /// its PNG is fetched back for the tile when the id was restored.
+  final String? mediaId;
   final String label;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
@@ -132,21 +178,23 @@ class SignedSignatureRow extends StatelessWidget {
         children: [
           if (drawing != null)
             SignaturePreview(drawing: drawing)
+          else if (mediaId case final String id)
+            RestoredMediaView(
+              mediaId: id,
+              builder: (context, load, file) => switch (load) {
+                RestoredMediaLoad.loading => MediaSkeleton(
+                    width: _kTileWidth,
+                    height: _kTileHeight,
+                    radius: 8,
+                    label: t('supportingDocuments.signature.preview'),
+                  ),
+                RestoredMediaLoad.ready when file != null && !file.isPdf =>
+                  SignatureImagePreview(image: MemoryImage(file.bytes)),
+                _ => const _PenMark(),
+              },
+            )
           else
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primary50,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: UiIcon(
-                UiIcons.penLine,
-                size: 16,
-                color: colors.primary,
-              ),
-            ),
+            const _PenMark(),
           const SizedBox(width: UiSpacing.sm + 4),
           Expanded(
             child: Text(
@@ -176,6 +224,27 @@ class SignedSignatureRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A signature with no picture to show: the pen mark.
+class _PenMark extends StatelessWidget {
+  const _PenMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.myazaColors;
+    return Container(
+      key: const ValueKey('kyc.signaturePreview.penMark'),
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.primary50,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: UiIcon(UiIcons.penLine, size: 16, color: colors.primary),
     );
   }
 }

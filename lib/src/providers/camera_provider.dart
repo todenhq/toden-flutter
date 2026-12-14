@@ -4,9 +4,13 @@ import 'dart:ui' show Offset;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import '../config/camera_choice.dart'
+    show CombinedCameraDescription, cameraToOpen, cameraWireName;
+import '../config/capture_cameras.dart';
 import '../i18n/translate.dart';
 import '../liveness/depth_frame.dart';
 import '../liveness/flash_timeline.dart';
+import '../services/combined_cameras.dart';
 import '../utils/journey_client.dart';
 
 part 'camera_provider.g.dart';
@@ -30,6 +34,9 @@ class CameraState {
   final CameraLensDirection? lensDirection;
   final ResolutionPreset? resolution;
 
+  /// The plugin's name of the camera open now (CameraDescription.name).
+  final String? cameraName;
+
   const CameraState({
     this.status = CameraStatus.uninitialized,
     this.error,
@@ -37,6 +44,7 @@ class CameraState {
     this.errorVars,
     this.lensDirection,
     this.resolution,
+    this.cameraName,
   });
 
   /// [error] in the flow's language ([t]) when it is the SDK's own words;
@@ -59,6 +67,7 @@ class CameraState {
     TextVars? errorVars,
     CameraLensDirection? lensDirection,
     ResolutionPreset? resolution,
+    String? cameraName,
   }) =>
       CameraState(
         status: status ?? this.status,
@@ -70,6 +79,7 @@ class CameraState {
         errorVars: errorVars,
         lensDirection: lensDirection ?? this.lensDirection,
         resolution: resolution ?? this.resolution,
+        cameraName: cameraName ?? this.cameraName,
       );
 }
 
@@ -114,6 +124,10 @@ class CameraNotifier extends _$CameraNotifier {
   /// Access via `ref.read(cameraNotifierProvider.notifier).controller`.
   CameraController? get controller => _controller;
 
+  /// Every camera the plugin listed at the last [initialize].
+  List<CameraDescription> get cameras => List.unmodifiable(_cameras);
+  List<CameraDescription> _cameras = const [];
+
   /// Freezes/unfreezes auto-exposure.
   ///
   /// Used around a flash-liveness sequence: with AE running, the extra light
@@ -139,10 +153,14 @@ class CameraNotifier extends _$CameraNotifier {
   /// For liveness/selfie use [CameraLensDirection.front] with
   /// [ResolutionPreset.medium] (720p, per CLAUDE.md).
   /// For document capture use [CameraLensDirection.back].
+  ///
+  /// [cameraName] opens that camera instead, while the device still lists it
+  /// (the document camera's "Select camera", config/camera_choice.dart).
   Future<void> initialize({
     CameraLensDirection direction = CameraLensDirection.front,
     ResolutionPreset resolution = ResolutionPreset.medium,
     bool enableAudio = false,
+    String? cameraName,
   }) async {
     if (state.isLoading) return; // already initialising
 
@@ -153,7 +171,15 @@ class CameraNotifier extends _$CameraNotifier {
     await depthCameraFree();
 
     try {
-      final cameras = await availableCameras();
+      // A back camera may be one of an iPhone's combined cameras, which the
+      // plugin does not list (services/combined_cameras.dart). The face
+      // camera never is, so it skips the extra look. Either way the upload
+      // names its camera as iOS does (config/camera_system_names.dart).
+      await loadSystemCameraNames();
+      final cameras = direction == CameraLensDirection.front
+          ? await availableCameras()
+          : await availableCamerasWithCombined();
+      _cameras = cameras;
 
       // No camera on the device (e.g. an iOS Simulator). Surface a clean,
       // user-facing message rather than letting `cameras.first` throw a raw
@@ -167,10 +193,8 @@ class CameraNotifier extends _$CameraNotifier {
         return;
       }
 
-      final description = cameras.firstWhere(
-        (c) => c.lensDirection == direction,
-        orElse: () => cameras.first,
-      );
+      final description = cameraToOpen(cameras,
+          chosenName: cameraName, direction: direction)!;
 
       final controller = CameraController(
         description,
@@ -183,6 +207,14 @@ class CameraNotifier extends _$CameraNotifier {
       );
 
       await controller.initialize();
+      await _frameAsWideLens(controller, description);
+      // The camera's name, for the uploads it takes (config/capture_cameras.dart):
+      // by what it was opened for, the face check (front) or a document.
+      noteCameraOpened(
+          direction == CameraLensDirection.front
+              ? CameraRole.face
+              : CameraRole.document,
+          cameraWireName(description));
 
       // NOTE: do NOT call controller.lockCaptureOrientation() here. On Android's
       // camerax backend the preview is two nested RotatedBoxes — CameraPreview's
@@ -212,6 +244,7 @@ class CameraNotifier extends _$CameraNotifier {
         status: CameraStatus.ready,
         lensDirection: direction,
         resolution: resolution,
+        cameraName: description.name,
       );
     } on CameraException catch (e) {
       // The camera plugin surfaces a denied/blocked OS permission via these
@@ -245,6 +278,20 @@ class CameraNotifier extends _$CameraNotifier {
         errorVars: {'detail': '$e'},
       );
     }
+  }
+
+  /// A combined camera opens at its widest lens (zoom 1, the ultra wide on a
+  /// triple or dual wide); this frames it as the wide lens does, as every
+  /// other back camera opens. Best-effort: a refusal leaves it zoomed out.
+  static Future<void> _frameAsWideLens(
+      CameraController controller, CameraDescription description) async {
+    if (description is! CombinedCameraDescription ||
+        description.neutralZoom <= 1) {
+      return;
+    }
+    try {
+      await controller.setZoomLevel(description.neutralZoom);
+    } catch (_) {/* out of range or refused: keep zoom 1 */}
   }
 
   /// Switches between front and back cameras, re-initialising the controller.

@@ -79,14 +79,19 @@ Future<Map<String, dynamic>?> _appAttest(
   final attestation = _nonEmpty(out?['attestation']);
   final assertion = _nonEmpty(out?['assertion']);
   if (keyId == null) return null;
-  if (attest ? attestation == null : assertion == null) return null;
+  // An attestation when one was asked for. Asked for an assertion, the native
+  // half may still answer with an attestation: the stored key was unusable, so
+  // it attested a fresh one over the same challenge (AppAttest.swift), which
+  // Core accepts whatever it asked for.
+  final proof = attest ? attestation : (assertion ?? attestation);
+  if (proof == null) return null;
 
   return {
     'platform': 'ios',
     'kind': 'app_attest',
     'challengeId': challenge.id,
     'keyId': keyId,
-    if (attest) 'attestation': attestation else 'assertion': assertion,
+    if (proof == attestation) 'attestation': attestation else 'assertion': assertion,
   };
 }
 

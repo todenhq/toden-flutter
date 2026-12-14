@@ -54,3 +54,23 @@ DocumentCapturePreview? documentPreviewToRestore(VerificationState state) {
   if (preview.back != null && state.mediaIds.documentBack == null) return null;
   return preview;
 }
+
+/// The sides a resumed session uploaded for the working ID, when the capture
+/// can reopen on their review with the photos fetched back
+/// (services/restored_media.dart), or null for the camera.
+///
+/// Both of a two-sided ID's sides must be restored ids; a front alone is a
+/// capture to finish. Only ids [isRestored] says came back with the session's
+/// progress count: a fresh capture has its own photos.
+({String front, String? back})? restoredReviewSides(
+  VerificationState state, {
+  required bool Function(String? mediaId) isRestored,
+  required bool needsBack,
+}) {
+  final front = state.mediaIds.documentFront;
+  if (front == null || !isRestored(front)) return null;
+  if (!needsBack) return (front: front, back: null);
+  final back = state.mediaIds.documentBack;
+  if (back == null || !isRestored(back)) return null;
+  return (front: front, back: back);
+}

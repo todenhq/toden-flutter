@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
 
+import 'detection_frame.dart';
+
 // ─── Face data value object ───────────────────────────────────────────────────
 //
 // A snapshot of the face attributes we care about from a single camera frame.
@@ -181,41 +183,16 @@ class NativeFaceDetectorService implements FaceDetectorService {
     if (!Platform.isIOS && !Platform.isAndroid) return null;
     if (image.planes.isEmpty) return null;
 
-    // iOS delivers a single BGRA plane; Android delivers NV21. Send every
-    // plane's bytes + strides so the native side reads its expected format.
-    final planes = image.planes
-        .map((p) => <String, dynamic>{
-              'bytes': p.bytes,
-              'bytesPerRow': p.bytesPerRow,
-              'bytesPerPixel': p.bytesPerPixel,
-            })
-        .toList(growable: false);
-
+    // The frame cut down to the detection size (detection_frame.dart): a
+    // quarter of the bytes through the channel and into the detector, for the
+    // same face, pose and eyes. [image] is not changed.
+    final frame = detectionFrameOf(image);
     try {
-      final result = await _channel.invokeMapMethod<String, dynamic>('detect', {
-        'width': image.width,
-        'height': image.height,
-        'sensorOrientation': sensorOrientation,
-        'planes': planes,
-      });
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+          'detect', detectArguments(frame, sensorOrientation));
       if (result == null) return null;
-
-      double d(String k) => (result[k] as num).toDouble();
-      final faceCountRaw = result['faceCount'];
-      return LivenessFaceData(
-        headEulerAngleX: d('headEulerAngleX'),
-        headEulerAngleY: d('headEulerAngleY'),
-        headEulerAngleZ: d('headEulerAngleZ'),
-        smilingProbability: d('smilingProbability'),
-        leftEyeOpenProbability: d('leftEyeOpenProbability'),
-        rightEyeOpenProbability: d('rightEyeOpenProbability'),
-        faceSizeRatio: d('faceSizeRatio'),
-        // Older native plugins don't send a count — default to 1.
-        faceCount: faceCountRaw is num ? faceCountRaw.toInt() : 1,
-        faceCenterX: (result['faceCenterX'] as num?)?.toDouble(),
-        faceCenterY: (result['faceCenterY'] as num?)?.toDouble(),
-        trackingId: (result['trackingId'] as num?)?.toInt(),
-      );
+      return faceDataFromReply(result, frame,
+          sizeAlongHeight: Platform.isAndroid && frame.width > frame.height);
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -227,6 +204,92 @@ class NativeFaceDetectorService implements FaceDetectorService {
   Future<void> dispose() async {
     _disposed = true;
   }
+}
+
+// ─── The detector's frame and its answer ──────────────────────────────────────
+
+/// What the native detector is sent for [image]: a BGRA (iOS) or NV21
+/// (Android camera plugin) frame cut down to the detection size
+/// (detection_frame.dart); any other frame, or one too small to cut, as it is.
+DetectionFrame detectionFrameOf(CameraImage image) {
+  final planes = image.planes;
+  if (planes.length == 1) {
+    final plane = planes.first;
+    switch (image.format.group) {
+      case ImageFormatGroup.bgra8888
+          when plane.bytesPerRow >= image.width * 4 &&
+              plane.bytes.length >= plane.bytesPerRow * image.height:
+        return bgraForDetection(plane.bytes,
+            width: image.width, height: image.height, bytesPerRow: plane.bytesPerRow);
+      case ImageFormatGroup.nv21:
+        final cut = nv21ForDetection(plane.bytes,
+            width: image.width, height: image.height, bytesPerRow: plane.bytesPerRow);
+        if (cut != null) return cut;
+      default:
+        break;
+    }
+  }
+  return DetectionFrame(
+    width: image.width,
+    height: image.height,
+    step: 1,
+    fullWidth: image.width,
+    fullHeight: image.height,
+    planes: [
+      for (final p in planes)
+        DetectionPlane(p.bytes, bytesPerRow: p.bytesPerRow, bytesPerPixel: p.bytesPerPixel),
+    ],
+  );
+}
+
+/// The `detect` call's arguments for [frame]: its size and every plane's bytes
+/// and strides, which the native side reads as the frame (it takes the size
+/// from here, never from the camera).
+Map<String, Object?> detectArguments(DetectionFrame frame, int sensorOrientation) => {
+      'width': frame.width,
+      'height': frame.height,
+      'sensorOrientation': sensorOrientation,
+      'planes': [
+        for (final p in frame.planes)
+          <String, Object?>{
+            'bytes': p.bytes,
+            'bytesPerRow': p.bytesPerRow,
+            'bytesPerPixel': p.bytesPerPixel,
+          },
+      ],
+    };
+
+/// The native detector's answer as [LivenessFaceData] of the camera frame.
+/// The answer is in fractions of the frame it was sent, so the face's centre
+/// and size are carried onto the camera frame ([DetectionFrame.fullX]); the
+/// same numbers whenever the step divides the camera's size, as it does at
+/// 1080p. [sizeAlongHeight]: the size is a share of the frame's height (the
+/// Android detector's rule for a landscape frame), not of its width.
+LivenessFaceData faceDataFromReply(
+  Map<String, dynamic> result,
+  DetectionFrame frame, {
+  bool sizeAlongHeight = false,
+}) {
+  double d(String k) => (result[k] as num).toDouble();
+  double? maybe(String k) => (result[k] as num?)?.toDouble();
+  final faceCountRaw = result['faceCount'];
+  final size = d('faceSizeRatio');
+  final centreX = maybe('faceCenterX');
+  final centreY = maybe('faceCenterY');
+  return LivenessFaceData(
+    headEulerAngleX: d('headEulerAngleX'),
+    headEulerAngleY: d('headEulerAngleY'),
+    headEulerAngleZ: d('headEulerAngleZ'),
+    smilingProbability: d('smilingProbability'),
+    leftEyeOpenProbability: d('leftEyeOpenProbability'),
+    rightEyeOpenProbability: d('rightEyeOpenProbability'),
+    faceSizeRatio: sizeAlongHeight ? frame.fullY(size) : frame.fullX(size),
+    // Older native plugins don't send a count — default to 1.
+    faceCount: faceCountRaw is num ? faceCountRaw.toInt() : 1,
+    faceCenterX: centreX == null ? null : frame.fullX(centreX),
+    faceCenterY: centreY == null ? null : frame.fullY(centreY),
+    trackingId: (result['trackingId'] as num?)?.toInt(),
+  );
 }
 
 // ─── Detector registry ────────────────────────────────────────────────────────

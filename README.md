@@ -12,7 +12,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  toden_flutter: ^4.8.0
+  toden_flutter: ^4.9.0
 ```
 
 Then run `flutter pub get`.
@@ -26,7 +26,9 @@ Android) and uses the camera, so it has native platform minimums:
 | --- | --- |
 | **Flutter** | **3.27** (Dart **3.6**) |
 | **iOS** deployment target | **13.0** |
-| **Android** `minSdkVersion` | **21** (Android 5.0) · `compileSdk` 34 |
+| **Android** `minSdkVersion` | **24** (Android 7.0) · `compileSdk` 36 |
+
+**Upgrading to 4.9.0: rebuild the app**, as native code changed (the camera list and the signed document photos), and on Android set `minSdkVersion` to at least 24 (Android 7.0), up from 21. A hot restart is not enough. On Android the SDK now uses Play Integrity 1.6.0.
 
 > ML Kit is pulled **Android-only** (native Gradle) — there is no cross-platform
 > ML Kit iOS pod, so the SDK builds and runs on Apple-Silicon iOS simulators.
@@ -55,7 +57,7 @@ text-to-speech output only.
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.INTERNET" />
   ```
-  Ensure `minSdkVersion` is **21** or higher in `android/app/build.gradle`.
+  Ensure `minSdkVersion` is **24** or higher in `android/app/build.gradle` (Flutter's own default; the plugin's camera, NFC, voice and web view dependencies need it too).
 
 #### Microphone (only if your workflow records audio)
 
@@ -140,22 +142,39 @@ submission by more than about 5 seconds: whatever cannot be read is left out.
 The upload requests also carry the same per-install id in a device ID
 header.
 
-The attestation needs a little setup on your side; without it the SDK simply
-sends no attestation.
+The same platform proof also signs the capture, whether or not Device
+Intelligence is on: the selfie, the liveness video and the document photos the
+SDK's own camera took are hashed and the platform signs those hashes, so Toden
+can show that the files it received are the exact ones your genuine app sent
+from a genuine device. A photo picked from the gallery is never signed.
 
+The proof needs a little setup on your side, once; without it the SDK simply
+sends none.
+
+- **Both platforms: register your apps.** In the Toden console, open
+  **Settings, Organisation, Mobile apps** and add your iOS App ID (Team ID, a
+  dot, then the bundle id, for example `ABCDE12345.com.example.app`) and your
+  Android package name. A proof from an app that is not registered cannot be
+  matched to you and reads as not checked.
 - **iOS (App Attest).** Add the **App Attest** capability to your app target in
   Xcode, which writes
   `com.apple.developer.devicecheck.appattest-environment` to your entitlements
-  (`development` while testing, `production` for release builds). Then register
-  your iOS App ID (Team ID + bundle id) with Toden. Simulators and iOS 13 report
-  App Attest as unsupported and send nothing.
-- **Android (Play Integrity, Standard API).** Toden serves the Google Cloud
-  project number the tokens are requested for. In Play Console, open
-  **App integrity → Play Integrity API** and link your app to that Cloud
-  project, then register your package name with Toden. Tokens are only issued
-  to builds distributed through Play (internal testing tracks included);
-  devices without Google Play services send nothing. The SDK adds the
-  `com.google.android.play:integrity` dependency itself.
+  (`development` while testing, `production` for release builds). Simulators
+  and iOS 13 report App Attest as unsupported and send nothing.
+- **Android (Play Integrity, Standard API).** There is nothing to link in Play
+  Console and no Google Cloud project of your own to set up: Toden asks Google
+  Play for tokens with its own Google Cloud project, whose number the SDK reads
+  from the server. What matters is how the app reaches the phone: distribute it
+  through Google Play (an internal testing track counts). Google Play recognises
+  your app by the certificate it signs your releases with, so a debug build, an
+  APK installed by hand or a build signed outside Play is reported as not
+  recognised, and Toden marks its capture as not from your genuine app. Devices
+  without Google Play services send nothing. The SDK adds the
+  `com.google.android.play:integrity` dependency and its shrinker rules itself.
+
+To check it works, install your app from a Play internal testing track, run a
+verification with a selfie, and open it in the console: the capture shows as
+signed.
 
 Root checks on Android look only at packages Android lets an app see without a
 `<queries>` declaration, so the SDK does not add one to your manifest.
@@ -384,6 +403,32 @@ success: const VerificationSuccessContent(
   description: "We'll email you once your verification is reviewed.",
 ),
 ```
+
+## Phone codes on WhatsApp
+
+When the workflow offers WhatsApp for the phone step (the served `channels`, or
+the number's own country list in `countryChannels`, name it; Core lists it only
+when it can route it), WhatsApp is the default whenever Core also serves
+`whatsappSender` (`toden`, `organisation` or `simulated`). Under the number one
+row says which channel sends the code ("Send the code by WhatsApp", with
+Change), shown when the number's country has more than one channel. Change opens
+a sheet listing only the channels Core serves (WhatsApp and SMS), the chosen one
+ticked. The step follows the dial code: a country with its own list starts on
+its own default. There is no notice paragraph and no fallback line.
+
+With WhatsApp chosen the main button reads "Send code on WhatsApp", and its press
+is the opt-in: it sends `via: 'whatsapp'` and `consent.whatsappOptIn` (`noticeId`
+`whatsapp_otp_toden_v4` for Toden's WhatsApp sender, the default, or
+`whatsapp_otp_v4` when Core serves `whatsappSender: 'organisation'`; `locale`,
+`shownAt`, and `fallbackShown`, always false). The text Core records as shown
+is that label, "Send code on WhatsApp", which is Core's own wording and not
+customisable. With SMS chosen the button reads "Send code" and sends
+`via: 'sms'` and no consent. The step names the channel Toden actually used (the
+server's `deliveryChannel`), and after a WhatsApp code offers "Get it by SMS",
+which resends the same challenge by SMS. Each WhatsApp code needs its own press:
+a fresh code that Core asks for by itself carries no consent and returns to
+the entry screen for a new press. A class that overrides `VerificationApiService.contactSend` must
+accept the optional `consent` argument.
 
 ## Business verification (KYB)
 

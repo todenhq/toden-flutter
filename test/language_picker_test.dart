@@ -12,6 +12,11 @@ import 'package:toden_flutter/src/providers/verification_state.dart';
 import 'package:toden_flutter/src/services/api_service.dart';
 import 'package:toden_flutter/src/widgets/language_filter.dart';
 import 'package:toden_flutter/src/widgets/language_picker.dart';
+import 'package:toden_flutter/src/config/theme.dart';
+import 'package:toden_flutter/src/widgets/icons/icons.dart';
+import 'package:toden_flutter/src/widgets/sheet_bar.dart';
+import 'package:toden_flutter/src/widgets/sheet_parts.dart' show SheetHero;
+import 'package:toden_flutter/src/widgets/themed_sheet.dart' show UiSheetCloseButton;
 import 'package:toden_flutter/src/widgets/verification_bottom_sheet.dart'
     show kFlowCloseKey;
 
@@ -174,6 +179,58 @@ void main() {
       expect(find.text('FR'), findsOneWidget);
       expect(tester.getSemantics(find.byKey(kFlowCloseKey)).label, 'Fermer');
       semantics.dispose();
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets(
+        'opens with the house hero: the globe in its rings, the large title, '
+        'then the search 24 in (user, 2026-12-12)', (tester) async {
+      await _open(tester, _config(languageSelector: true));
+      await tester.tap(find.byKey(kLanguageButtonKey));
+      await tester.pumpAndSettle();
+
+      final hero = find.byType(SheetHero);
+      expect(hero, findsOneWidget);
+      expect(tester.widget<SheetHero>(hero).icon, UiIcons.globe);
+      final title = find.descendant(
+          of: find.byType(UiSheetLargeTitle), matching: find.text('Language'));
+      expect(title, findsOneWidget);
+      expect(tester.widget<Text>(title).style?.fontSize,
+          tester.element(hero).myazaText.heading2.fontSize);
+
+      // The hero, the title and the search start 24 in from the sheet's edge.
+      final search = tester.getRect(find.byKey(kLanguageSearchKey));
+      final icon = tester.getRect(find.descendant(
+          of: find.byKey(kLanguageSearchKey), matching: find.byType(UiIcon)));
+      expect(icon.left - search.left, 24);
+      expect(tester.getRect(hero).left - search.left, 24);
+      expect(tester.getRect(title).left - search.left, 24);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets(
+        'the hero scrolls away, the search pins under the bar and the compact '
+        'title shows', (tester) async {
+      await _open(tester, _config(languageSelector: true));
+      await tester.tap(find.byKey(kLanguageButtonKey));
+      await tester.pumpAndSettle();
+
+      final bar = tester.getRect(find.byKey(kUiSheetBarKey));
+      final close = tester.getRect(find.byType(UiSheetCloseButton));
+      await tester.drag(
+          find.byType(CustomScrollView).last, const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SheetHero).hitTestable(), findsNothing,
+          reason: 'the hero scrolled away under the bar');
+      expect(tester.getRect(find.byKey(kLanguageSearchKey)).top, bar.bottom,
+          reason: 'the search is pinned right under the bar');
+      expect(tester.getRect(find.byType(UiSheetCloseButton)), close);
+      expect(
+          tester
+              .widget<AnimatedOpacity>(find.byKey(kUiSheetCompactTitleKey))
+              .opacity,
+          1);
       await tester.pump(const Duration(seconds: 2));
     });
 

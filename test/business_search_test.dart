@@ -125,22 +125,19 @@ void main() {
     ({bool numberEntry, bool search, bool card}) view({
       bool searchOffered = true,
       bool refused = false,
-      bool manualEntry = false,
       bool picked = false,
     }) =>
         businessPickView(
           searchOffered: searchOffered,
           refused: refused,
-          manualEntry: manualEntry,
           picked: picked,
         );
 
-    test('asks for the registration number when search is off, refused or skipped', () {
+    test('asks for the registration number when search is off or refused', () {
       for (final picked in [false, true]) {
         for (final v in [
           view(searchOffered: false, picked: picked),
           view(refused: true, picked: picked),
-          view(manualEntry: true, picked: picked),
         ]) {
           expect(v, (numberEntry: true, search: false, card: false));
         }

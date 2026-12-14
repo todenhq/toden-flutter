@@ -48,4 +48,31 @@ void main() {
       expect(phoneDigitsValid('12', 'ZZ'), isFalse);
     });
   });
+
+  group('phoneE164', () {
+    // REL-01: the payload must never carry the national trunk 0, whatever the
+    // parser's display format does, and whether or not the user typed the 0.
+    test('a Nigerian number with or without its leading 0', () {
+      expect(phoneE164('8031234567', 'NG'), '+2348031234567');
+      expect(phoneE164('08031234567', 'NG'), '+2348031234567');
+      expect(phoneE164('0803 123 4567', 'NG'), '+2348031234567');
+    });
+
+    test('a UK number with or without its leading 0', () {
+      expect(phoneE164('7400123456', 'GB'), '+447400123456');
+      expect(phoneE164('07400123456', 'GB'), '+447400123456');
+      expect(phoneE164('07400 123456', 'GB'), '+447400123456');
+    });
+
+    test('the displayed value round-trips to the same E.164', () {
+      final shown = formatNationalDigits('08031234567', 'NG');
+      expect(phoneE164(shown, 'NG'), '+2348031234567');
+    });
+
+    test('partial and unknown-country digits are used as typed', () {
+      expect(phoneE164('803', 'NG'), '+234803');
+      expect(phoneE164('', 'NG'), '+234');
+      expect(phoneE164('12345678', 'ZZ'), '+23412345678');
+    });
+  });
 }

@@ -339,6 +339,41 @@ void main() {
     handle.dispose();
   });
 
+  // User, 2026-12-11: an uploaded page must be as large as the room allows,
+  // not a small picture in a lot of black. At fit the picture is contained
+  // in the whole stage: one side meets the stage's, the shape is kept.
+  for (final (name, aspect, size) in [
+    ('a portrait page', 88 / 114, const Size(390, 844)),
+    ('a portrait page on a wide window', 88 / 114, const Size(1000, 820)),
+    ('a landscape card', 1.586, const Size(390, 844)),
+    ('a landscape card on a phone turned sideways', 1.586, const Size(844, 390)),
+  ]) {
+    testWidgets('at fit $name fills the stage, contained', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Bytes of its own, so no picture decoded by an earlier test lends
+      // this one its 1:1 shape: the page's shape is the one given.
+      await _open(tester, pages: [
+        DocumentViewerPage(
+            label: 'Document',
+            image: MemoryImage(Uint8List.fromList(_png)),
+            aspect: aspect),
+      ]);
+      final stage =
+          tester.getRect(find.byKey(const ValueKey('kyc.viewer.stageClip')));
+      final picture = tester.getRect(find.byType(Image));
+      expect(picture.width / picture.height, closeTo(aspect, 1e-3));
+      expect(picture.width, lessThanOrEqualTo(stage.width + 0.5));
+      expect(picture.height, lessThanOrEqualTo(stage.height + 0.5));
+      final fill = math.max(
+          picture.width / stage.width, picture.height / stage.height);
+      expect(fill, closeTo(1, 1e-3), reason: 'no margin inside the stage');
+      expect(picture.center.dx, closeTo(stage.center.dx, 0.5));
+      expect(picture.center.dy, closeTo(stage.center.dy, 0.5));
+    });
+  }
+
   testWidgets('a zoomed picture stays clipped to its stage, under no control',
       (tester) async {
     await _open(tester, pages: [

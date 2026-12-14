@@ -9,7 +9,9 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../services/file_metadata/file_metadata.dart' show originalFileMetadata, rememberFileMetadata;
 import '../config/capture_config.dart';
+import '../config/check_passed_hold.dart';
 import '../config/capture_hints.dart';
 import '../config/document_capture_check.dart';
 import '../config/document_capture_preview.dart';
@@ -25,6 +27,8 @@ import '../config/verification_config.dart';
 import '../config/silent_capture.dart';
 import '../config/theme.dart';
 import '../config/upload_capture.dart';
+import '../config/sample_documents.dart';
+import '../widgets/sample_document_action.dart';
 import '../providers/camera_provider.dart';
 import '../providers/step_order.dart' show countryChangeStep, effectiveCountry;
 import '../providers/verification_state.dart' show VerificationStep;
@@ -44,9 +48,13 @@ import '../services/api_service.dart';
 import '../services/image_service.dart';
 import '../services/verification_error_mapper.dart';
 import '../services/media_compress_service.dart';
+import '../services/restored_media.dart';
 import '../services/retry.dart';
 import '../services/silent_front_camera.dart';
+import '../config/biometric_consent_flow.dart' show hasAgreedInFlow;
+import '../config/silent_capture_consent.dart';
 import '../utils/permissions.dart';
+import 'document_capture_restored.dart';
 import 'document_handover.dart';
 import 'document_turn_reading.dart';
 import '../widgets/document_capture_check_notice.dart';
@@ -65,6 +73,10 @@ import '../widgets/ready_primer_content.dart';
 import '../widgets/ui_alert.dart';
 import '../widgets/document_cropper.dart';
 import '../widgets/document_viewfinder.dart';
+import '../widgets/camera_chooser.dart' show CameraChoice;
+import '../config/camera_choice.dart'
+    show cameraOptions, cameraWireName, chosenCameraName, rememberCamera;
+import '../config/capture_cameras.dart' show CameraRole, noteCameraOpened;
 import '../config/same_face.dart';
 import '../widgets/ui_button.dart';
 import '../services/model_readiness.dart';
@@ -72,6 +84,7 @@ import '../widgets/icons/icons.dart';
 import '../i18n/text_scope.dart';
 import '../utils/click_log.dart';
 import '../widgets/ui_spinner.dart';
+import '../widgets/upload_error_sheet.dart';
 import '../config/scope.dart';
 import '../utils/journey_client.dart'
     show recordCountryChoice, recordJourneyEvent, captureRejectionDetail;
@@ -153,10 +166,17 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
   // problem drops back to the review.
   bool _handingOver = false;
 
+  // A pass on that loading screen shows its tick before the step moves on.
+  final CheckPassedHold _checkPassed = CheckPassedHold();
+
   // Reopened on a review kept from earlier (multi-ID Back, see
   // config/document_capture_preview.dart): its sides are already uploaded, so
   // Continue moves on without sending them again. Any retake ends it.
   bool _restored = false;
+
+  // A resumed session's sides being fetched back for that review
+  // (screens/document_capture_restored.dart): the card's skeleton meanwhile.
+  bool _fetchingRestored = false;
 
   // Asked once for the screen: a retake or the next side reuses the answer.
   bool _microphoneAsked = false;
@@ -287,6 +307,7 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _restoreReview();
+    if (!_restored) _fetchRestoredReview();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrime());
   }
 
@@ -306,6 +327,48 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     _ready = true;
     _restored = true;
     // The header follows the phase; a provider write must wait for the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(kYCNotifierProvider.notifier).setDocReviewPhase('review');
+      }
+    });
+  }
+
+  /// Opens on the review of sides a resumed session uploaded before it was
+  /// closed: their ids came back with its progress, their photos are fetched
+  /// back. Until they come nothing opens the camera (`_ready` stays false); if
+  /// either cannot be had, the screen carries on to the camera as before.
+  void _fetchRestoredReview() {
+    final media = ref.read(restoredMediaProvider);
+    final sides = restoredReviewSides(
+      ref.read(kYCNotifierProvider),
+      isRestored: media.isRestored,
+      needsBack: _needsBack,
+    );
+    if (sides == null) return;
+    final load = RestoredReviewLoad.start(media, sides);
+    if (load == null) return;
+    if (load.isDone) {
+      _openRestoredReview(load.photos);
+      return;
+    }
+    _fetchingRestored = true;
+    load.settled.then((_) {
+      if (!mounted || !_fetchingRestored) return;
+      setState(() {
+        _fetchingRestored = false;
+        _openRestoredReview(load.photos);
+      });
+    });
+  }
+
+  void _openRestoredReview(({Uint8List front, Uint8List? back})? photos) {
+    if (photos == null) return;
+    _frontBytes = photos.front;
+    _backBytes = photos.back;
+    _phase = _ScanPhase.review;
+    _ready = true;
+    _restored = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(kYCNotifierProvider.notifier).setDocReviewPhase('review');
@@ -349,6 +412,7 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
   @override
   void dispose() {
     _turnOverTimer?.cancel();
+    _checkPassed.cancel();
     _silentCancelled = true;
     WidgetsBinding.instance.removeObserver(this);
     // The plugin controller is released by the camera provider's onDispose; the
@@ -430,6 +494,8 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
             // video is shrunk by VideoCompress at encode time instead.
             resolution: CaptureConfig.documentResolution,
             enableAudio: _recordAudio,
+            // The camera picked from "Select camera" this session, if any.
+            cameraName: chosenCameraName(),
           );
       if (!mounted) return;
       setState(
@@ -460,7 +526,9 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     primeTextModel();
     final camera = NativeDocumentCamera();
     try {
-      final textureId = await camera.start(onText: _onNativeText);
+      // The camera picked from "Select camera" this session, if any.
+      final textureId = await camera.start(
+          onText: _onNativeText, cameraId: chosenCameraName());
       if (!mounted) {
         unawaited(camera.dispose());
         return true; // screen is gone; nothing to fall back to
@@ -490,6 +558,8 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
         _nativePreviewW = camera.previewWidth;
         _nativePreviewH = camera.previewHeight;
       });
+      // The camera's name, for the uploads it takes (config/capture_cameras.dart).
+      noteCameraOpened(CameraRole.document, cameraWireName(camera.currentCamera));
       // A new camera reads upright until told otherwise.
       _turn.forgetNativeTurns();
       _turn.syncNative(camera);
@@ -518,6 +588,50 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
       if (!mounted) return;
       ref.read(kYCNotifierProvider.notifier).setImmersiveCapture(wanted);
     });
+  }
+
+  /// The "Select camera" list for the top bar (widgets/camera_chooser.dart):
+  /// Android's native camera lists its own cameras, the plugin (iOS, and the
+  /// Android fallback) the plugin's.
+  CameraChoice? _cameraChoice({required bool pluginLive}) {
+    final native = _nativeCamera;
+    if (native != null && _nativeTextureId != null) {
+      return CameraChoice(
+        options: cameraOptions(native.cameras, context.verificationText),
+        currentName: native.cameraId,
+        onChoose: (id) => unawaited(_chooseCamera(id)),
+      );
+    }
+    if (!pluginLive || _nativeTextureId != null) return null;
+    final notifier = ref.read(cameraNotifierProvider.notifier);
+    return CameraChoice(
+      options: cameraOptions(notifier.cameras, context.verificationText),
+      currentName: ref.read(cameraNotifierProvider).cameraName,
+      onChoose: (name) => unawaited(_chooseCamera(name)),
+    );
+  }
+
+  /// Reopens the preview on the camera picked, and remembers it for the rest
+  /// of the session. The side's clip starts again on the new camera. On
+  /// Android the native session is closed (its clip with it) and started
+  /// again on the pick; the plugin is never opened for it.
+  Future<void> _chooseCamera(String name) async {
+    if (!mounted || _initializing || _isCapturing) return;
+    rememberCamera(name);
+    final native = _nativeCamera;
+    setState(() {
+      _torchOn = false;
+      if (native != null) {
+        _nativeCamera = null;
+        _nativeTextureId = null;
+      }
+    });
+    if (native != null) {
+      _clipStartedAt = null;
+      await native.dispose();
+      if (!mounted) return;
+    }
+    await _restartCamera();
   }
 
   /// Toggles the torch on whichever camera is driving the feed. Best-effort:
@@ -1054,6 +1168,8 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
   // silent_front_camera.dart) while the person looks at their photo. A retake
   // reopens the rear camera through _resumeCaptureForSide, which waits for this
   // to finish first. Best-effort throughout: a lost frame costs a photo only.
+  // A face capture, so it is taken only once biometric consent allows it
+  // (config/silent_capture_consent.dart).
 
   Future<void> _takeSilentFrontFrame() async {
     final notifier = ref.read(kYCNotifierProvider.notifier);
@@ -1063,6 +1179,15 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     _silentCancelled = false;
     bool cancelled() => _silentCancelled || !mounted;
     final grab = () async {
+      final sessionId = ref.read(kYCNotifierProvider).sessionId;
+      final allowed = await consentAllowsSilentCapture(
+        check: () => notifier.api.biometricConsentCheck({
+          if (sessionId != null) 'sessionId': sessionId,
+          'step': 'selfie',
+        }),
+        agreedInFlow: hasAgreedInFlow(notifier, sessionId),
+      );
+      if (!allowed || cancelled()) return;
       await _releaseRearCamera();
       if (cancelled()) return;
       await notifier.captureSilently(
@@ -1195,6 +1320,9 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
       final cropped =
           await rotateJpegClockwise(framedRaw, _turn.captureUndoDegrees);
       if (!mounted) return;
+      // The camera's own details (EXIF), read from the whole still before the
+      // crop dropped them, kept for the side's upload (services/file_metadata).
+      rememberFileMetadata(cropped, originalFileMetadata(bytes));
 
       // A side taken shows the liveness step's tick in the frame for a moment,
       // is felt and is announced (2026-12-02), before the flow moves on.
@@ -1373,12 +1501,14 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     if (_isCapturing || _isUploading) return;
 
     final Uint8List rawBytes;
+    String? pickedName;
     try {
       final picker = ImagePicker();
       final picked =
           await picker.pickImage(source: ImageSource.gallery, imageQuality: 90);
       if (picked == null || !mounted) return;
       rawBytes = await picked.readAsBytes();
+      pickedName = picked.name;
     } catch (_) {
       if (mounted) {
         setState(
@@ -1433,6 +1563,9 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
       // A gallery photo is still an OCR document — compress conservatively.
       final compressed = await compressDocumentImage(cropped);
       if (!mounted) return;
+      // The picked photo's own details, read from it before the crop and the
+      // compression dropped them (services/file_metadata).
+      rememberFileMetadata(compressed, originalFileMetadata(rawBytes, name: pickedName));
 
       if (_phase == _ScanPhase.cameraFront) {
         setState(() {
@@ -1468,6 +1601,49 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
   }
 
   // ── Navigation between phases ──────────────────────────────────────────────
+
+  /// A Sandbox sample stands in for this side, or, picked for an ID card's
+  /// front, for both sides at once. Its bytes are the photo, not encoded
+  /// again, so the upload still knows them as the sample
+  /// (config/sample_documents.dart). Then on as after any picked photo.
+  void _takeSamples(List<PickedSample> picked) {
+    if (picked.isEmpty || !mounted) return;
+    final isBack = _phase == _ScanPhase.cameraBack;
+    final both = !isBack && _needsBack && picked.length > 1;
+    setState(() {
+      _pickError = null;
+      if (isBack) {
+        _backBytes = picked.first.bytes;
+        _backSource = DocumentSideSource.upload;
+        _backCapture = UploadCapture.upload;
+        _backVideoPath = null;
+      } else {
+        _frontBytes = picked.first.bytes;
+        _frontSource = DocumentSideSource.upload;
+        _frontCapture = UploadCapture.upload;
+        _frontVideoPath = null;
+      }
+      if (both) {
+        _backBytes = picked[1].bytes;
+        _backSource = DocumentSideSource.upload;
+        _backCapture = UploadCapture.upload;
+        _backVideoPath = null;
+      }
+    });
+    _afterSide(isBack: isBack || both);
+  }
+
+  /// "Use a sample document" for the side on screen: Sandbox only, nothing elsewhere.
+  Widget _sampleOffer(IdTypeConfig idTypeConfig) {
+    final isBack = _phase == _ScanPhase.cameraBack;
+    return SampleDocumentAction(
+      type: isBack ? MediaType.documentBack : MediaType.documentFront,
+      passport: isPassportIdType(idTypeConfig.key),
+      withBack: !isBack && _needsBack,
+      disabled: _isCapturing,
+      onPick: _takeSamples,
+    );
+  }
 
   /// Where a captured side leads. `documentReview` decides whether a scan stops
   /// on a screen first; see config/document_capture_methods.dart.
@@ -1723,7 +1899,15 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
         if (isWrongCountry(problems)) unawaited(_openWrongCountrySheet());
         return;
       }
-      _advance();
+      // "Checking your {document}" turns into a tick before the step moves
+      // on (config/check_passed_hold.dart); the review's Continue goes at once.
+      if (_handingOver) {
+        setState(() => _checkPassed.start(() {
+              if (mounted) _advance();
+            }));
+      } else {
+        _advance();
+      }
     } on VerificationApiException catch (e) {
       if (!mounted) return;
       // Retries exhausted — show the inline error AND report a typed error.
@@ -1736,6 +1920,7 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
         _uploadError = verificationError.message;
       });
       widget.onError?.call(verificationError);
+      _showUploadError(e);
     } catch (e) {
       if (!mounted) return;
       final verificationError = mapToVerificationError(e,
@@ -1747,7 +1932,20 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
         _uploadError = verificationError.message;
       });
       widget.onError?.call(verificationError);
+      _showUploadError(e);
     }
+  }
+
+  /// The failure in the upload error sheet, over the review as it was left
+  /// (its photos and the inline error kept): Try again sends the same sides.
+  void _showUploadError(Object error) {
+    unawaited(showUploadErrorSheet(
+      context,
+      error,
+      onRetry: () {
+        if (mounted) _onContinue();
+      },
+    ));
   }
 
   /// The chip's access key the check read off the zone, taken as the photo
@@ -1936,6 +2134,15 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     final idTypeConfig = verificationState.selectedIdType!;
     final uploadOnly = _uploadOnly;
 
+    // A resumed session's sides on their way back for the review.
+    if (_fetchingRestored) {
+      _syncImmersive(false);
+      return RestoredReviewSkeleton(
+        aspect: documentGuideAspect(idTypeConfig),
+        label: context.verificationText('uploadDocument.review.front'),
+      );
+    }
+
     // Upload-only never touches the camera provider: each side is a picked
     // photo, and the preview and review below are shared with the camera path.
     if (uploadOnly) {
@@ -2003,6 +2210,8 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
               },
             ),
           ),
+          // Sandbox only: a sample before the camera ever opens.
+          _sampleOffer(idTypeConfig),
         ],
       );
     }
@@ -2134,6 +2343,7 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
                       .upload
                   ? _onUpload
                   : null,
+          cameraChoice: _cameraChoice(pluginLive: controller != null),
         );
 
     // ── Full-screen camera ────────────────────────────────────────────────
@@ -2190,14 +2400,22 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
     required IdTypeConfig idTypeConfig,
     required bool isBack,
   }) {
-    return DocumentUploadOnlyView(
-      idTypeLabel: idTypeConfig.labelIn(context.verificationText),
-      isBack: isBack,
-      aspect: documentGuideAspect(idTypeConfig),
-      isBusy: _isCapturing,
-      error: _pickError,
-      onDismissError: () => setState(() => _pickError = null),
-      onPick: _onUpload,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DocumentUploadOnlyView(
+          idTypeLabel: idTypeConfig.labelIn(context.verificationText),
+          isBack: isBack,
+          aspect: documentGuideAspect(idTypeConfig),
+          isBusy: _isCapturing,
+          error: _pickError,
+          onDismissError: () => setState(() => _pickError = null),
+          onPick: _onUpload,
+        ),
+        // Sandbox only: a sample in place of a picked photo.
+        _sampleOffer(idTypeConfig),
+      ],
     );
   }
 
@@ -2295,6 +2513,7 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen>
       return DocumentHandover(
         retryInfo: _uploadRetryInfo,
         documentName: shortDocumentLabel(idTypeConfig, '', context.verificationText),
+        passed: _checkPassed.passed,
       );
     }
     final busyOverlay = _isUploading

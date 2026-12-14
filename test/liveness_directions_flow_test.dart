@@ -398,6 +398,70 @@ void main() {
     expect(run.state.phase, LivenessPhase.challengePassed);
     expect(run.state.completedCount, 1);
   });
+
+  test('at a slow analysis rate a look down lands a tenth of a second past the line',
+      () async {
+    final run = _Run();
+    addTearDown(run.dispose);
+    run.notifier.startDetection();
+    run.answers.single.complete(const DirectionPlan(
+      planId: 'clx0plan0002',
+      prompts: [LivenessChallenge.lookDown, LivenessChallenge.turnLeft],
+    ));
+    await _settle();
+    run.frame(0, _face(pitch: 4));
+    run.frame(1500, _face(pitch: 4)); // the rest: 4
+    expect(run.state.activeChallenge, LivenessChallenge.lookDown);
+    run.frame(1583, _face(pitch: -4)); // 8 down: not yet
+    run.frame(1666, _face(pitch: -13)); // 17 down: past the line
+    expect(run.state.phase, LivenessPhase.challenge);
+    run.frame(1749, _face(pitch: -18));
+    expect(run.state.phase, LivenessPhase.challenge);
+    run.frame(1832, _face(pitch: -20)); // 166 ms past the line, still going down
+    expect(run.state.phase, LivenessPhase.challengePassed);
+  });
+
+  test('gestures after a flash fallback measure up and down from the first pose',
+      () async {
+    final run = _Run(mode: 'flash', asks: false);
+    addTearDown(run.dispose);
+    run.notifier.startDetection();
+    run.notifier.startFallbackGestures();
+    var at = 0;
+    final asks = <LivenessChallenge>[];
+    while (run.state.phase == LivenessPhase.challenge) {
+      final asked = run.state.activeChallenge!;
+      asks.add(asked);
+      final passedBefore = run.state.completedCount;
+      // The person rests tipped back at 6 degrees, then does what is asked.
+      run.frame(at += 100, _face(pitch: 6));
+      final toward = switch (asked) {
+        LivenessChallenge.lookUp => _face(pitch: 6 + 20),
+        LivenessChallenge.lookDown => _face(pitch: 6 - 20),
+        LivenessChallenge.turnLeft => _face(yaw: 35, pitch: 6),
+        LivenessChallenge.turnRight => _face(yaw: -35, pitch: 6),
+        _ => fail('not a head direction: $asked'),
+      };
+      for (var i = 0; i < 4 && run.state.completedCount == passedBefore; i++) {
+        run.frame(at += 100, toward);
+      }
+      expect(run.state.completedCount, passedBefore + 1, reason: '$asked');
+      // Past the "Good." pause, which runs on the wall clock, the face
+      // staying in view (a gap would read as a face come back).
+      for (var i = 0; i < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        run.frame(at += 100, _face(pitch: 6));
+      }
+    }
+    // Three directions always hold a look up or down.
+    expect(asks, hasLength(3));
+    expect(asks, everyElement(isIn(kDirectionChallenges)));
+    expect(
+        asks,
+        anyElement(
+            isIn(const [LivenessChallenge.lookUp, LivenessChallenge.lookDown])));
+    expect(run.state.phase, LivenessPhase.capturing);
+  });
 }
 
 extension on LivenessFaceData {

@@ -41,7 +41,12 @@ const double kFrontalMaxYaw = 10;
 const double kFrontalMaxPitch = 10;
 const double kFrontalMaxRoll = 10;
 
-/// Both eyes at least this open (the detectors' 0..1 probability).
+/// The two eyes' mean open probability at least this (the detectors' 0..1
+/// scale). The React Native SDK's MIN_EYES_OPEN, and its rule: the mean, not
+/// each eye. On iPhone the probability is read from each eye's outline
+/// (Vision landmarks), and one eye of a face looking straight at the camera
+/// often reads just under the line while the other reads well over it; asking
+/// both to clear it alone kept frames of open eyes from ever qualifying.
 const double kSelfieEyesOpen = 0.5;
 
 /// Sharpness (Laplacian variance) counts up to this, so a noisy frame cannot
@@ -82,10 +87,9 @@ bool isFrontal(SelfiePose? pose) =>
     pose.pitch.abs() <= kFrontalMaxPitch &&
     pose.roll.abs() <= kFrontalMaxRoll;
 
-/// Both eyes open.
+/// Eyes open: the mean of the two at least [kSelfieEyesOpen].
 bool eyesOpen(LivenessFaceData face) =>
-    face.leftEyeOpenProbability >= kSelfieEyesOpen &&
-    face.rightEyeOpenProbability >= kSelfieEyesOpen;
+    (face.leftEyeOpenProbability + face.rightEyeOpenProbability) / 2 >= kSelfieEyesOpen;
 
 /// How good a candidate is: more squarely facing the camera and sharper wins.
 /// The pose terms are each 0..1 (1 = straight on); an unmeasured sharpness
@@ -156,6 +160,9 @@ const double kSelfieSteadyScale = 0.1;
 /// [kSelfieSteadyFor]. Generous, the detectors' yaw is noisy.
 const double kSelfieSteadyTurn = 8;
 
+/// Readings in the steadiness window needed before one stray is forgiven.
+const int kSelfieSteadyOutvote = 4;
+
 /// Whether the face has held still (user report 2026-11-08: an iPhone kept a
 /// frame from the moment the phone swung into place, smeared sideways).
 ///
@@ -163,8 +170,12 @@ const double kSelfieSteadyTurn = 8;
 /// a straight face, and the 120px measuring copy of a smeared frame still
 /// reached [kSelfieSharpnessCap]. Movement is what smears a frame, so it is
 /// asked directly: every analysed face is fed in, and a frame counts as
-/// steady only once the face has stayed put for [kSelfieSteadyFor]. The first
-/// frames of a run are never steady (there is nothing yet to compare with).
+/// steady only once the face has stayed put for [kSelfieSteadyFor]. One stray
+/// reading in the window is forgiven when there are enough readings to
+/// outvote it (a detector's box jumps on a single frame now and then; a real
+/// movement moves every frame after it), as the React Native SDK does. The
+/// first frames of a run are never steady (there is nothing yet to compare
+/// with).
 class SelfieSteadiness {
   final List<({DateTime at, LivenessFaceData face})> _seen = [];
 
@@ -186,7 +197,8 @@ class SelfieSteadiness {
     final last = _seen.last;
     final from = last.at.subtract(kSelfieSteadyFor);
     if (_seen.first.at.isAfter(from)) return false;
-    return _seen.every((s) => !_moved(s.face, last.face));
+    final moved = _seen.where((s) => _moved(s.face, last.face)).length;
+    return moved <= (_seen.length >= kSelfieSteadyOutvote ? 1 : 0);
   }
 
   static bool _moved(LivenessFaceData a, LivenessFaceData b) {
@@ -230,6 +242,21 @@ class SelfieFace {
       width: face.faceSizeRatio,
     );
   }
+}
+
+/// How near the picture's side edges (a share of its width) the face may come.
+const double kFaceEdgeMargin = 0.02;
+
+/// The whole width of the face inside the picture, from the detector's centre
+/// and width; true when the detector gave no centre (nothing to judge).
+/// Symmetric, so the detectors' mirrored spaces ([SelfieFace.inStill]) agree.
+/// Part of the selfie gate: a face cut off at the edge is never the selfie
+/// (user report 2026-12-12, on web).
+bool faceInFrame(LivenessFaceData face, {double margin = kFaceEdgeMargin}) {
+  final centre = face.faceCenterX;
+  if (centre == null) return true;
+  final half = face.faceSizeRatio / 2;
+  return centre - half >= margin && centre + half <= 1 - margin;
 }
 
 /// A rectangle in pixels.

@@ -1,0 +1,372 @@
+{
+  "_comment": "The WhatsApp choice on the phone step, one table for all three SDKs. User decision 2026-12-13: WhatsApp is the default. Under the phone number one row says which channel sends the code ('Send the code by' and the channel's name, with Change), shown only when the number's country is offered more than one channel; Change opens a sheet listing only the channels Core serves (offered, WhatsApp first). The main button reads whatsappButton while WhatsApp is chosen, and its press is the opt-in (tap to consent): the notice Core records as the text shown is that label, with no organisation name in it, and Core keeps its SHA-256 as consent evidence, so the words must match Core's byte for byte. With SMS chosen the button is the ordinary translated 'Send code' and sends no consent. Each notice names one sender: Toden's (whatsapp_otp_toden_v4, also for the served sender 'simulated', where Sandbox and Development only pretend to send) or the organisation's own WhatsApp account (whatsapp_otp_v4). consent.whatsappOptIn carries fallbackShown false, since no fallback line is shown. The channels for a number are the served countryChannels list for its country when that list is non-empty, else the served channels (unknown values dropped, never empty: SMS). WhatsApp is on offer when that list names it; the workflow's consent.whatsappOptIn flag alone does not offer it. The step starts on WhatsApp (initialVia) when it is on offer and Core served a whatsappSender (toden, organisation or simulated) or it is the only channel, else on the first other channel, else SMS, and starts again on the new country's default when the country changes. Consent is per send. Changed wording is a new notice id in Core first; v3 ('Send on WhatsApp', the two-button choice) stays accepted for older SDKs.",
+  "locale": "en",
+  "noticeIds": {
+    "toden": "whatsapp_otp_toden_v4",
+    "organisation": "whatsapp_otp_v4"
+  },
+  "copy": {
+    "whatsappButton": "Send code on WhatsApp"
+  },
+  "texts": [
+    {
+      "noticeId": "whatsapp_otp_toden_v4",
+      "text": "Send code on WhatsApp"
+    },
+    {
+      "noticeId": "whatsapp_otp_v4",
+      "text": "Send code on WhatsApp"
+    }
+  ],
+  "senders": [
+    {
+      "served": null,
+      "kind": "toden"
+    },
+    {
+      "served": "toden",
+      "kind": "toden"
+    },
+    {
+      "served": "simulated",
+      "kind": "toden"
+    },
+    {
+      "served": "Organisation",
+      "kind": "toden"
+    },
+    {
+      "served": 7,
+      "kind": "toden"
+    },
+    {
+      "served": "organisation",
+      "kind": "organisation"
+    }
+  ],
+  "notices": [
+    {
+      "channels": null,
+      "optInFlag": null,
+      "sender": null,
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "optInFlag": null,
+      "sender": null,
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "optInFlag": false,
+      "sender": null,
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "optInFlag": true,
+      "sender": null,
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "optInFlag": true,
+      "sender": "organisation",
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "optInFlag": null,
+      "sender": null,
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "sms",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "whatsapp",
+        "sms"
+      ],
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "optInFlag": null,
+      "sender": "simulated",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "whatsapp",
+        "sms"
+      ],
+      "optInFlag": null,
+      "sender": null,
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "sms",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "whatsapp"
+      ],
+      "optInFlag": null,
+      "sender": null,
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp"
+      ]
+    },
+    {
+      "channels": [
+        "whatsapp"
+      ],
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "optInFlag": true,
+      "sender": "organisation",
+      "noticeId": "whatsapp_otp_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp",
+        "telegram",
+        "viber"
+      ],
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "countryChannels": {
+        "GB": [
+          "sms"
+        ]
+      },
+      "country": "GB",
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "countryChannels": {
+        "GB": [
+          "sms"
+        ]
+      },
+      "country": "NG",
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "countryChannels": {
+        "NG": [
+          "whatsapp",
+          "sms"
+        ]
+      },
+      "country": "NG",
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms"
+      ],
+      "countryChannels": {
+        "NG": [
+          "whatsapp",
+          "sms"
+        ]
+      },
+      "country": "KE",
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": null,
+      "initialVia": "sms",
+      "offered": [
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "countryChannels": {
+        "GH": []
+      },
+      "country": "GH",
+      "optInFlag": null,
+      "sender": "toden",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    },
+    {
+      "channels": [
+        "sms",
+        "whatsapp"
+      ],
+      "countryChannels": {
+        "GB": [
+          "sms"
+        ]
+      },
+      "optInFlag": null,
+      "sender": "simulated",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "initialVia": "whatsapp",
+      "offered": [
+        "whatsapp",
+        "sms"
+      ]
+    }
+  ],
+  "bodies": [
+    {
+      "via": "whatsapp",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "shownAt": "2026-12-08T10:00:00.000Z",
+      "consent": {
+        "whatsappOptIn": {
+          "noticeId": "whatsapp_otp_toden_v4",
+          "locale": "en",
+          "shownAt": "2026-12-08T10:00:00.000Z",
+          "fallbackShown": false
+        }
+      }
+    },
+    {
+      "via": "whatsapp",
+      "noticeId": "whatsapp_otp_v4",
+      "shownAt": "2026-12-08T10:00:00.000Z",
+      "consent": {
+        "whatsappOptIn": {
+          "noticeId": "whatsapp_otp_v4",
+          "locale": "en",
+          "shownAt": "2026-12-08T10:00:00.000Z",
+          "fallbackShown": false
+        }
+      }
+    },
+    {
+      "via": "sms",
+      "noticeId": "whatsapp_otp_toden_v4",
+      "shownAt": "2026-12-08T10:00:00.000Z",
+      "consent": null
+    },
+    {
+      "via": "whatsapp",
+      "noticeId": null,
+      "shownAt": "2026-12-08T10:00:00.000Z",
+      "consent": null
+    }
+  ]
+}

@@ -7,8 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../config/capture_config.dart';
-import '../liveness/selfie_pick.dart' show SelfieFace, selfieFrame, selfieOutputSize;
+import '../liveness/selfie_pick.dart'
+    show PixelRect, SelfieFace, mirrorRect, selfieFrame, selfieOutputSize;
 import 'document_quad_crop.dart' show encodeDocumentStill;
+import 'frame_region.dart';
 
 // ─── Isolate param/result types ───────────────────────────────────────────────
 // compute() requires top-level functions, so we pass everything as plain maps.
@@ -248,25 +250,42 @@ class _SelfieFrameParams {
 }
 
 Uint8List _selfieFrameWorker(_SelfieFrameParams p) {
-  // CameraImage plane bytes are frequently a *view* into a larger ByteBuffer
-  // (non-zero offsetInBytes). Passing `.buffer` directly would start decoding at
-  // the wrong place and misalign the BGRA channels (purple/green cast). Copy to a
-  // fresh, zero-offset buffer of exactly the plane length first.
-  final clean = Uint8List.fromList(p.bytes);
-  var im = img.Image.fromBytes(
+  // The standard selfie frame (or, with no face to cut around, the whole frame
+  // within the selfie's longest edge), read straight from the plane's bytes
+  // (services/frame_region.dart): the same pixels the general path made
+  // (mirror, then cut, then an averaging resize), in a fiftieth of the time.
+  // Front camera: mirrored when asked, to match what the user saw in the
+  // preview; the cut is placed on the mirrored frame, as before.
+  final face = p.cut;
+  final cut = face == null
+      ? null
+      : selfieFrame(face, p.width, p.height, allowSmall: true);
+  final ({int width, int height}) size;
+  final PixelRect rect;
+  if (cut == null) {
+    rect = PixelRect(0, 0, p.width, p.height);
+    const maxSide = CaptureConfig.selfieMaxLongEdge;
+    final scale = math.min(1.0, maxSide / math.max(p.width, p.height));
+    size = (width: (p.width * scale).round(), height: (p.height * scale).round());
+  } else {
+    rect = p.mirror ? mirrorRect(cut, p.width) : cut;
+    size = selfieOutputSize(cut);
+  }
+  final im = frameRegionRgb(
+    p.bytes,
     width: p.width,
     height: p.height,
-    bytes: clean.buffer,
-    rowStride: p.bytesPerRow,
-    order: p.bgra ? img.ChannelOrder.bgra : img.ChannelOrder.rgba,
-    numChannels: 4,
+    bytesPerRow: p.bytesPerRow,
+    rect: rect,
+    outWidth: size.width,
+    outHeight: size.height,
+    bgra: p.bgra,
+    mirror: p.mirror,
   );
-  // Front camera: mirror to match what the user saw in the preview.
-  if (p.mirror) im = img.flipHorizontal(im);
   // Stream frames are already at preview exposure — run the LEAN encode (resize +
   // encode only). The heavy dark-face lift is tuned for stills and blows preview
   // frames out, so it is skipped here.
-  return _resizeAndEncodeSelfie(_cutSelfie(im, p.cut));
+  return _resizeAndEncodeSelfie(im);
 }
 
 /// Encodes a selfie [from a stream frame]: BGRA bytes → enhanced JPEG. Runs in an
@@ -441,16 +460,28 @@ SelfieSceneImage _sceneOf(img.Image im) {
 }
 
 SelfieSceneImage? _sceneFrameWorker(_SelfieFrameParams p) {
-  final clean = Uint8List.fromList(p.bytes);
-  final im = img.Image.fromBytes(
+  // Read straight from the plane's bytes, already at the review's width
+  // (services/frame_region.dart), rather than through the image package's
+  // channel reorder and resize: on a 1080p frame those took longer than the
+  // encode. 4:2:0 chroma, as camera JPEGs are: it is shown, never uploaded.
+  final width = math.min(p.width, kSelfieSceneMaxWidth);
+  final height = (p.height * width / p.width).round();
+  final shown = frameRegionRgb(
+    p.bytes,
     width: p.width,
     height: p.height,
-    bytes: clean.buffer,
-    rowStride: p.bytesPerRow,
-    order: p.bgra ? img.ChannelOrder.bgra : img.ChannelOrder.rgba,
-    numChannels: 4,
+    bytesPerRow: p.bytesPerRow,
+    rect: PixelRect(0, 0, p.width, p.height),
+    outWidth: width,
+    outHeight: height,
+    bgra: p.bgra,
+    mirror: p.mirror,
   );
-  return _sceneOf(p.mirror ? img.flipHorizontal(im) : im);
+  return SelfieSceneImage(
+    img.encodeJpg(shown, quality: 80, chroma: img.JpegChroma.yuv420),
+    shown.width,
+    shown.height,
+  );
 }
 
 SelfieSceneImage? _sceneStillWorker(Uint8List bytes) {

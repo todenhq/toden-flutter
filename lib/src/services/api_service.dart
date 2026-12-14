@@ -1,8 +1,12 @@
 import '../config/address_book.dart';
 import '../config/bank_account.dart';
 import '../config/business_search.dart' show businessSearchQueryParameters;
+import '../config/company_types.dart' show parseCompanyTypes;
 import '../config/signature.dart';
 import '../config/upload_capture.dart';
+import '../config/capture_cameras.dart' show uploadCamera;
+import 'file_metadata/file_metadata.dart' show uploadFileMetadata;
+import '../liveness/signed_capture.dart' show uploadSha256;
 import '../config/selfie_capture_check.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -13,6 +17,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../i18n/translate.dart';
 import '../nfc/emrtd_active_auth.dart';
 import '../liveness/camera_colour_switch.dart' show cameraColourCheckServed;
+import '../config/test_result.dart' show testResultPickerServed;
 import '../liveness/direction_plan.dart';
 import '../utils/map_tiles.dart' show MapLatLng;
 import '../utils/resolve_url.dart' show rebaseServerAssets;
@@ -27,6 +32,9 @@ export 'sdk_branding.dart';
 import 'sdk_branding.dart';
 import 'upload_refusal.dart';
 import '../config/ownership_pending.dart' show summaryOwnershipPending;
+import '../config/sample_documents.dart';
+import '../config/test_ids.dart' show SandboxTestId, sandboxTestIdsFrom;
+import '../config/test_contacts.dart' show TestContact, TestContactChannel, testContactsFrom;
 
 // The Address Intelligence surface. Parts rather than sibling libraries
 // because the calls need the private Dio client and error mapper.
@@ -34,7 +42,13 @@ part 'api_address.dart';
 part 'api_address_calls.dart';
 part 'api_address_book.dart';
 part 'api_device.dart';
+part 'api_contact_engine.dart';
 part 'api_bank_account.dart';
+part 'api_sample_documents.dart';
+part 'api_test_ids.dart';
+part 'api_test_contacts.dart';
+part 'api_biometric_consent.dart';
+part 'api_session_media.dart';
 
 // ─── SDK version ─────────────────────────────────────────────────────────────
 //
@@ -42,7 +56,7 @@ part 'api_bank_account.dart';
 // which SDK versions are in the wild and gate breaking API changes by version.
 // Keep in sync with pubspec.yaml `version`.
 
-const String kSdkVersion = '4.8.0';
+const String kSdkVersion = '4.9.0';
 
 // ─── Exception ────────────────────────────────────────────────────────────────
 
@@ -319,6 +333,15 @@ class VerifyBusiness {
   final String? registrationName;
   final String? product;
 
+  /// The registry region (ISO 3166-2) chosen, where the register is split by
+  /// state or region. Never sent with [regionNotListed].
+  final String? subdivisionCode;
+
+  /// "My state or region isn't listed": Core asks no register and treats the
+  /// company as not found, so the workflow's not-found rule decides. Sent
+  /// only when true, and then instead of [subdivisionCode].
+  final bool regionNotListed;
+
   /// Contact email for key-people verification — the server emails this address
   /// the invite links when the workflow's `keyPeople.invite.channel` is 'email'
   /// and a role needs full KYC.
@@ -363,6 +386,8 @@ class VerifyBusiness {
     required this.registrationNumber,
     this.registrationName,
     this.product,
+    this.subdivisionCode,
+    this.regionNotListed = false,
     this.contactEmail,
     this.address,
     this.email,
@@ -385,6 +410,10 @@ class VerifyBusiness {
         'registrationNumber': registrationNumber,
         if (_has(registrationName)) 'registrationName': registrationName,
         if (product != null) 'product': product,
+        if (regionNotListed)
+          'regionNotListed': true
+        else if (_has(subdivisionCode?.trim()))
+          'subdivisionCode': subdivisionCode!.trim(),
         if (_has(contactEmail)) 'contactEmail': contactEmail,
         if (_has(address)) 'address': address,
         if (_has(email)) 'email': email,
@@ -563,6 +592,11 @@ class VerifyRequest {
   /// non-chip IDs; the SDK also only sends it for chip-capable selected IDs.
   final VerifyNfc? nfc;
 
+  /// A mocked chip read (Sandbox, or Development with a test result picked:
+  /// config/test_result.dart `chipReadMocked`), sent as `chip: {simulated:
+  /// true}` in place of [nfc]. Core refuses it anywhere else.
+  final bool chipSimulated;
+
   /// KYB registry block — present for business submissions (`idType` then
   /// carries the product key).
   final VerifyBusiness? business;
@@ -570,6 +604,11 @@ class VerifyRequest {
   /// `'business'` for KYB submissions (omitted for individual). The server
   /// derives the real subject type from the workflow; this is additive.
   final String? subjectType;
+
+  /// The tester's "Test result" pick (`approved`, `review`, `declined`), sent
+  /// only while the card is shown (config/test_result.dart). Null leaves the
+  /// key out: the real result.
+  final String? testOutcome;
   final VerifyMetadata metadata;
 
   const VerifyRequest({
@@ -592,9 +631,11 @@ class VerifyRequest {
     this.deviceIntelligence,
     this.contact,
     this.nfc,
+    this.chipSimulated = false,
     this.idChecks,
     this.business,
     this.subjectType,
+    this.testOutcome,
     required this.metadata,
   });
 
@@ -624,8 +665,10 @@ class VerifyRequest {
           'deviceIntelligence': deviceIntelligence,
         if (contact != null && !contact!.isEmpty) 'contact': contact!.toJson(),
         if (nfc != null) 'nfc': nfc!.toJson(),
+        if (chipSimulated) 'chip': {'simulated': true},
         if (business != null) 'business': business!.toJson(),
         if (subjectType != null) 'subjectType': subjectType,
+        if (testOutcome != null) 'testOutcome': testOutcome,
         'metadata': metadata.toJson(),
       };
 }
@@ -1146,6 +1189,10 @@ class SdkConfigResponse {
   /// true) is on (liveness/camera_colour_switch.dart).
   final bool cameraColourCheck;
 
+  /// Whether Core offers the tester's "Test result" card
+  /// (config/test_result.dart): `testResultPicker: true` only.
+  final bool testResultPicker;
+
   const SdkConfigResponse({
     required this.environment,
     required this.idTypes,
@@ -1157,6 +1204,7 @@ class SdkConfigResponse {
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
     this.cameraColourCheck = true,
+    this.testResultPicker = false,
   });
 
   factory SdkConfigResponse.fromJson(Map<String, dynamic> json) =>
@@ -1177,6 +1225,7 @@ class SdkConfigResponse {
         playIntegrityCloudProjectNumber: playIntegrityProjectOf(json),
         addressBook: AddressBookSwitches.fromJson(json['addressBook']),
         cameraColourCheck: cameraColourCheckServed(json['cameraColourCheck']),
+        testResultPicker: testResultPickerServed(json['testResultPicker']),
       );
 }
 
@@ -1285,6 +1334,10 @@ class WorkflowResolution {
   /// here, never merged into the VerificationConfig a host shapes.
   final bool cameraColourCheck;
 
+  /// Whether Core offers the tester's "Test result" card: served beside the
+  /// config or inside it (config/test_result.dart).
+  final bool testResultPicker;
+
   const WorkflowResolution({
     required this.flowId,
     required this.flowName,
@@ -1301,6 +1354,7 @@ class WorkflowResolution {
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
     this.cameraColourCheck = true,
+    this.testResultPicker = false,
   });
 
   factory WorkflowResolution.fromJson(Map<String, dynamic> json) {
@@ -1339,6 +1393,8 @@ class WorkflowResolution {
       addressBook: AddressBookSwitches.fromJson(json['addressBook']),
       cameraColourCheck: cameraColourCheckServed(config['cameraColourCheck']) &&
           cameraColourCheckServed(applicant?.config['cameraColourCheck']),
+      testResultPicker: testResultPickerServed(json['testResultPicker']) ||
+          testResultPickerServed(config['testResultPicker']),
     );
   }
 }
@@ -1407,12 +1463,20 @@ class VerificationApiService {
   /// a service the host provided.
   TextFn text;
 
+  /// Told the media id and SHA-256 of every document upload this SDK's own
+  /// camera took ([UploadCapture.camera]), so the submission can sign it
+  /// (liveness/signed_capture.dart). Never a picked file or a Sandbox sample.
+  /// Settable, like [uploadSession], so the notifier can bind a service the
+  /// host provided.
+  void Function(String mediaId, String sha256)? onCameraUpload;
+
   VerificationApiService({
     required this.baseUrl,
     required this.apiKey,
     this.deviceId,
     this.uploadSession,
     this.text = defaultText,
+    this.onCameraUpload,
     @visibleForTesting HttpClientAdapter? httpClientAdapter,
   }) : _dio = Dio(BaseOptions(
           baseUrl: baseUrl,
@@ -1457,7 +1521,10 @@ class VerificationApiService {
   // later in the verify request.
   // [type] must be one of MediaType.* (document_front | document_back | selfie | *_video).
   // [capture] says whether a document was taken by the SDK's own camera or
-  // picked from a file; only documents send it.
+  // picked from a file; only documents send it. Each live capture also names
+  // the camera last opened for its kind of capture (config/capture_cameras.dart),
+  // never a file or a sample. No new parameter: this class is public, and an
+  // integrator's override of upload must keep compiling.
 
   Future<String> upload(
     Uint8List bytes,
@@ -1465,6 +1532,10 @@ class VerificationApiService {
     String type, {
     UploadCapture? capture,
   }) async {
+    // A Sandbox sample (config/sample_documents.dart): nothing is sent, the
+    // server stores its own copy and answers the mediaId.
+    final sampleId = sampleIdOfBytes(bytes);
+    if (sampleId != null) return uploadSample(sampleId, type);
     try {
       final ext = switch (mimeType) {
         'image/jpeg' => 'jpg',
@@ -1487,6 +1558,13 @@ class VerificationApiService {
       if (capture != null) {
         form.fields.add(MapEntry('capture', capture.wireValue));
       }
+      // Which camera took it (config/capture_cameras.dart), only for a live capture.
+      final cameraName = uploadCamera(type, capture: capture);
+      if (cameraName != null) form.fields.add(MapEntry('camera', cameraName));
+      // The original's own details (services/file_metadata): best effort,
+      // bounded, never a reason to fail the upload. An older server ignores it.
+      final details = await uploadFileMetadata(bytes, mimeType, type, capture);
+      if (details != null) form.fields.add(MapEntry('fileMetadata', jsonEncode(details)));
       // The attempt session, so the server can count a document's retries.
       final sessionId = _uploadSessionId();
       if (sessionId != null) form.fields.add(MapEntry('sessionId', sessionId));
@@ -1506,11 +1584,25 @@ class VerificationApiService {
         ),
       );
 
-      return UploadResponse.fromJson(res.data!).mediaId;
+      final mediaId = UploadResponse.fromJson(res.data!).mediaId;
+      if (capture == UploadCapture.camera) _reportCameraUpload(mediaId, bytes);
+      return mediaId;
     } on DioException catch (e) {
       final detail = uploadDetail(type);
       if (detail != null) recordJourneyEvent('upload_failed', detail: detail);
       throw _mapDioError(e, fallbackError: 'upload_failed');
+    }
+  }
+
+  /// Hands [onCameraUpload] the hash of the very bytes the request carried.
+  /// Best-effort: a listener that fails costs the signature, never the upload.
+  void _reportCameraUpload(String mediaId, Uint8List bytes) {
+    final listener = onCameraUpload;
+    if (listener == null) return;
+    try {
+      listener(mediaId, uploadSha256(bytes));
+    } catch (_) {
+      // Unsigned, not failed.
     }
   }
 
@@ -1766,6 +1858,7 @@ class VerificationApiService {
     String? subdivisionCode,
     String? registrationName,
     String? product,
+    String? sandboxOutcome,
   }) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
@@ -1779,6 +1872,8 @@ class VerificationApiService {
           if (registrationName != null && registrationName.isNotEmpty)
             'registrationName': registrationName,
           if (product != null) 'product': product,
+          // Outside production only; the server ignores it in production.
+          if (sandboxOutcome != null) 'sandboxOutcome': sandboxOutcome,
         },
         options: Options(contentType: 'application/json'),
       );
@@ -1863,6 +1958,20 @@ class VerificationApiService {
         queryParameters: {'country': country},
       );
       return BusinessRegionsResponse.fromJson(response.data!);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  /// The register country's company types, in their own local names
+  /// (config/company_types.dart). Empty when none are known.
+  Future<List<String>> businessCompanyTypes(String country) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/business/company-types',
+        queryParameters: {'country': country},
+      );
+      return parseCompanyTypes(response.data);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -1961,26 +2070,11 @@ class VerificationApiService {
     int? codeLength,
     int? maxAttempts,
     String? sessionId,
-  }) async {
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        '/api/v1/contact/send',
-        data: {
-          'channel': channel,
-          'destination': destination,
-          if (country != null) 'country': country,
-          if (via != null) 'via': via,
-          if (codeLength != null) 'codeLength': codeLength,
-          if (maxAttempts != null) 'maxAttempts': maxAttempts,
-          if (sessionId != null) 'sessionId': sessionId,
-        },
-        options: Options(contentType: 'application/json'),
-      );
-      return ContactSendResponse.fromJson(response.data!);
-    } on DioException catch (e) {
-      throw _mapDioError(e);
-    }
-  }
+    /// The WhatsApp opt-in the person gave on the phone step
+    /// (config/whatsapp_optin.dart whatsappConsent). Phone only.
+    Map<String, dynamic>? consent,
+  }) =>
+      _sendContactCode(channel: channel, destination: destination, country: country, via: via, codeLength: codeLength, maxAttempts: maxAttempts, sessionId: sessionId, consent: consent);
 
   /// Checks an OTP against a challenge. Returns the single-use proof `token`.
   /// Check the typed code. [sessionId] names the attempt, as the web SDK

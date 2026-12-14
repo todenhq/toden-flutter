@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/src/config/document_card_geometry.dart';
 import 'package:toden_flutter/src/screens/liveness_window_line.dart'
-    show kRingGap, kRingSegmentGap;
+    show kRingGap;
 
 // A captured document drawn as the card it is: a real card's corners, the
 // selfie camera's ring, and a review that keeps both sides readable.
@@ -20,9 +20,9 @@ void main() {
       expect(documentCardRadius(600, cap: 0), 0);
     });
 
-    test('the ring keeps the selfie camera gap and part gap', () {
+    test('the ring keeps the selfie camera gap, with React Native\'s part gap of 10', () {
       expect(kCardRingGap, kRingGap);
-      expect(kCardRingPartGap, kRingSegmentGap);
+      expect(kCardRingPartGap, 10);
       expect(kCardRingParts, 4);
       expect(kCardRingReach, kCardRingGap + kCardRingStroke);
     });
@@ -59,11 +59,11 @@ void main() {
     test('four equal parts with the gap centred on each boundary', () {
       final parts = ringParts(400);
       expect(parts, hasLength(4));
-      expect(parts.first.from, 6);
-      expect(parts.first.to, 94);
-      expect(parts.last.to, 394);
+      expect(parts.first.from, 5);
+      expect(parts.first.to, 95);
+      expect(parts.last.to, 395);
       for (final p in parts) {
-        expect(p.to - p.from, closeTo(88, 0.001));
+        expect(p.to - p.from, closeTo(90, 0.001));
       }
     });
 

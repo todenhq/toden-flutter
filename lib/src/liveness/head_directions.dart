@@ -33,6 +33,22 @@ const double kDirectionLookDegrees = 15;
 /// is not taken for the gesture. The web's DIRECTION_HOLD_FRAMES.
 const int kDirectionHoldFrames = 4;
 
+/// Or for this long, over at least [kDirectionMinFrames] frames: the web's
+/// four frames are about a tenth of a second, and React Native's four come
+/// a little slower. On iPhone this SDK hands every frame to the detector
+/// over a platform channel (a full 1080p BGRA copy), so it analyses fewer
+/// frames a second than React Native, which reads the camera's buffer where
+/// it lies. Counted in frames alone, the look down then held for a third of
+/// a second or more before it counted, and a natural look down was already
+/// on its way back up (user report, 2026-12-12: "only counts when you are
+/// taking your head back up"). Timed, it counts as soon after the line is
+/// crossed as on the other SDKs, at any frame rate.
+const int kDirectionHoldMs = 100;
+
+/// The fewest frames a timed hold takes: one frame past the line is never a
+/// gesture, however long the detector took over the next.
+const int kDirectionMinFrames = 2;
+
 /// A head held the wrong way this many frames (about a second) is shown the
 /// way again. Never a failure.
 const int kWrongWayFrames = 30;
@@ -78,31 +94,45 @@ enum DirectionStep {
 /// Counts the frames of one head direction being asked for. The wrong way is
 /// never a failure and never a red warning: it does not count, and after a
 /// second of it the narrator shows the way again.
+///
+/// The asked way counts the moment it has held past its line (the frames or
+/// the time, whichever comes first): on the way there, never on the way back.
 class DirectionWatch {
   int _right = 0;
+  int? _rightSince;
   int _wrong = 0;
 
   void reset() {
     _right = 0;
+    _rightSince = null;
     _wrong = 0;
   }
 
+  /// One analysed frame. [atMs] is when it was analysed, in milliseconds;
+  /// without it the hold is counted in frames alone.
   DirectionStep update(
     LivenessChallenge expected,
     LivenessFaceData face,
-    double restPitch,
-  ) {
+    double restPitch, {
+    int? atMs,
+  }) {
     final way = facing(face, restPitch);
     if (way == expected) {
       _wrong = 0;
       _right++;
-      if (_right >= kDirectionHoldFrames) {
+      final since = _rightSince ??= atMs;
+      final heldLongEnough = atMs != null &&
+          since != null &&
+          _right >= kDirectionMinFrames &&
+          atMs - since >= kDirectionHoldMs;
+      if (_right >= kDirectionHoldFrames || heldLongEnough) {
         reset();
         return DirectionStep.done;
       }
       return DirectionStep.waiting;
     }
     _right = 0;
+    _rightSince = null;
     if (way == oppositeDirection(expected)) {
       _wrong++;
       if (_wrong == kWrongWayFrames) return DirectionStep.wrongWay;

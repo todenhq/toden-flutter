@@ -5,6 +5,7 @@
 // re-exported by it, so existing imports keep working. The server is the
 // source of truth; these are declarations, never validation.
 
+import '../config/business_register_gap.dart' as register_gap;
 import '../config/ownership_pending.dart' show selectOwnershipPending;
 
 /// One officer as the register names them — the key-people prefill's input.
@@ -129,6 +130,11 @@ class BusinessSelectResponse {
   /// owners; the server adds them later. False when absent (an older server).
   final bool ownershipPending;
 
+  /// Only on `found: false` in a KYB flow: the company details the applicant
+  /// types in instead (`registerGap.requiredFields`). The flow then continues
+  /// (config/business_register_gap.dart). Null on an older server.
+  final List<String>? registerGapRequiredFields;
+
   const BusinessSelectResponse({
     required this.checked,
     this.reason,
@@ -136,6 +142,7 @@ class BusinessSelectResponse {
     this.business,
     this.officers = const [],
     this.ownershipPending = false,
+    this.registerGapRequiredFields,
   });
 
   factory BusinessSelectResponse.fromJson(Map<String, dynamic> json) {
@@ -155,6 +162,7 @@ class BusinessSelectResponse {
               .toList()
           : const [],
       ownershipPending: selectOwnershipPending(business),
+      registerGapRequiredFields: register_gap.registerGapRequiredFields(json),
     );
   }
 }

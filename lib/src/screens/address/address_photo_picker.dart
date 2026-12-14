@@ -65,7 +65,8 @@ Future<AddressPhotoPickResult> pickAddressPhoto(BuildContext context) async {
       case PhotoCameraExit.cancelled:
         return const AddressPhotoPickResult();
       case PhotoCameraExit.photo:
-        return _vet(shot.photo!, t, UploadCapture.camera);
+        // The entrance photo is vetted as it was: the re-encoded photo.
+        return _vet(await shot.prepare(), t, UploadCapture.camera);
       case PhotoCameraExit.upload:
         return _pickFromLibrary(t);
     }

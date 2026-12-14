@@ -1,10 +1,15 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart' show XFile;
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toden_flutter/src/config/camera_choice.dart'
+    show CameraOption, chosenCameraName, rememberCamera;
+import 'package:toden_flutter/src/config/capture_cameras.dart'
+    show CameraRole, cameraOpenedFor, resetCaptureCameras;
 import 'package:toden_flutter/src/config/immersive_layout.dart';
 import 'package:toden_flutter/src/config/photo_mode.dart';
 import 'package:toden_flutter/src/screens/photo_camera.dart';
@@ -12,10 +17,16 @@ import 'package:toden_flutter/src/services/document_framing_gate.dart';
 import 'package:toden_flutter/src/widgets/document_ghost.dart';
 import 'package:toden_flutter/src/widgets/document_scan_overlay.dart';
 import 'package:toden_flutter/src/widgets/document_viewfinder.dart';
+import 'package:toden_flutter/src/widgets/camera_chooser.dart' show CameraChoice;
 import 'package:toden_flutter/src/widgets/flow_close.dart';
 import 'package:toden_flutter/src/widgets/icons/icons.dart';
 import 'package:toden_flutter/src/widgets/immersive_controls.dart'
-    show ImmersiveViewfinderPlaceholder, kDocumentTorchKey, kImmersiveCloseKey;
+    show
+        ImmersiveViewfinderPlaceholder,
+        kCameraChooserCaptionedKey,
+        kCameraChooserKey,
+        kDocumentTorchKey,
+        kImmersiveCloseKey;
 import 'package:toden_flutter/src/widgets/native_camera_preview.dart';
 import 'package:toden_flutter/src/widgets/photo_viewfinder.dart';
 import 'icon_finder.dart';
@@ -43,6 +54,7 @@ PhotoViewfinder _photo({
   VoidCallback? onClose,
   VoidCallback? onUpload,
   VoidCallback? onToggleTorch,
+  CameraChoice? cameraChoice,
 }) =>
     PhotoViewfinder(
       controller: null,
@@ -56,6 +68,16 @@ PhotoViewfinder _photo({
       onClose: onClose,
       onUpload: onUpload,
       onToggleTorch: onToggleTorch,
+      cameraChoice: cameraChoice,
+    );
+
+CameraChoice _choice({int cameras = 2}) => CameraChoice(
+      options: [
+        for (var i = 0; i < cameras; i++)
+          CameraOption(name: 'cam$i', label: i == 0 ? 'Back camera' : 'Front camera'),
+      ],
+      currentName: 'cam0',
+      onChoose: (_) {},
     );
 
 /// Semantics of the shutter: enabled or not, as screen readers are told.
@@ -168,6 +190,54 @@ void main() {
       await tester.pumpWidget(_host(_photo()));
       expect(find.byKey(kImmersiveCloseKey), findsNothing);
       expect(find.byKey(kDocumentBackKey), findsOneWidget);
+    });
+
+    testWidgets(
+        "offers the document camera's controls: captioned Switch camera first, "
+        'then the shutter, then Upload beside the torch', (tester) async {
+      _phone(tester);
+      // The narrowest phone the row is laid out for.
+      tester.view.physicalSize = const Size(375, 812);
+      await tester.pumpWidget(_host(_photo(
+        onClose: () {},
+        onUpload: () {},
+        onToggleTorch: () {},
+        cameraChoice: _choice(),
+      )));
+      expect(tester.takeException(), isNull);
+      final chooser = tester.getRect(find.byKey(kCameraChooserCaptionedKey));
+      final shutter = tester.getRect(find.byKey(kDocumentShutterKey));
+      final upload = tester.getRect(find.byKey(kDocumentUploadKey));
+      final torch = tester.getRect(find.byKey(kDocumentTorchKey));
+      expect(chooser.right, lessThan(shutter.left));
+      expect(shutter.center.dx, closeTo(375 / 2, 0.5));
+      expect(upload.left, greaterThan(shutter.right));
+      expect(torch.left, greaterThanOrEqualTo(upload.right - 8));
+      expect(torch.right, lessThanOrEqualTo(375));
+      // Captioned, as Upload is; the top bar keeps the close, not the chooser.
+      expect(find.text('Switch camera'), findsOneWidget);
+      expect(find.text('Upload'), findsOneWidget);
+      expect(find.byKey(kImmersiveCloseKey), findsOneWidget);
+      expect(find.byKey(kCameraChooserKey), findsNothing);
+      // It opens the document camera's own list.
+      await tester.tap(find.byKey(kCameraChooserCaptionedKey));
+      // The placeholder's spinner never settles.
+      await _settle(tester);
+      expect(find.text('Select camera'), findsOneWidget);
+      expect(find.text('Front camera'), findsOneWidget);
+    });
+
+    testWidgets('one camera: no Switch camera, and Upload keeps the first slot',
+        (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_host(_photo(
+        onUpload: () {},
+        cameraChoice: _choice(cameras: 1),
+      )));
+      expect(find.byKey(kCameraChooserCaptionedKey), findsNothing);
+      final shutter = tester.getRect(find.byKey(kDocumentShutterKey));
+      expect(tester.getRect(find.byKey(kDocumentUploadKey)).right,
+          lessThan(shutter.left));
     });
 
     testWidgets('Upload shows only with an upload handler', (tester) async {
@@ -327,10 +397,16 @@ void main() {
     const plugin = MethodChannel('plugins.flutter.io/camera_android_camerax');
     late List<MethodCall> nativeCalls;
     late List<MethodCall> pluginCalls;
+    // What the native `start` lists for "Select camera", and the camera it
+    // reports open; null leaves both out (an older native build).
+    List<Map<String, String>>? nativeCameras;
+    String? nativeCameraId;
 
     setUp(() {
       nativeCalls = [];
       pluginCalls = [];
+      nativeCameras = null;
+      nativeCameraId = null;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(permissions, (call) async {
@@ -341,11 +417,15 @@ void main() {
         nativeCalls.add(call);
         switch (call.method) {
           case 'start':
+            // The camera opened is the one asked for, else the default.
+            final asked = (call.arguments as Map?)?['cameraId'];
             return {
               'textureId': 7,
               'rotation': 90,
               'previewWidth': 1920,
               'previewHeight': 1080,
+              if (nativeCameras != null) 'cameras': nativeCameras,
+              if (nativeCameras != null) 'cameraId': asked ?? nativeCameraId,
             };
           case 'hasTorch':
             return true;
@@ -366,6 +446,8 @@ void main() {
       messenger.setMockMethodCallHandler(permissions, null);
       messenger.setMockMethodCallHandler(native, null);
       messenger.setMockMethodCallHandler(plugin, null);
+      rememberCamera(null);
+      resetCaptureCameras();
     });
 
     Future<List<PhotoCameraResult>> open(WidgetTester tester) async {
@@ -374,11 +456,16 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         child: MaterialApp(
           home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async => results.add(
-                    await openPhotoCamera(context, title: 'Proof of address')),
-                child: const Text('Take a photo'),
+            // Below the status bar: in Flutter 3.38 an iOS Scaffold lays a
+            // tap-catching strip over the top inset (3.44 does not), and a
+            // button under it never receives the tap.
+            body: SafeArea(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () async => results.add(
+                      await openPhotoCamera(context, title: 'Proof of address')),
+                  child: const Text('Take a photo'),
+                ),
               ),
             ),
           ),
@@ -412,24 +499,90 @@ void main() {
           {'enabled': true});
 
       // The shutter takes the native still and hands it back as a JPEG file.
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(kDocumentShutterKey));
-        for (var i = 0; i < 20 && results.isEmpty; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          await tester.pump();
-        }
-      });
-      await _settle(tester);
+      // The tap and the platform call run on the test clock, pumped past any
+      // gesture's wait, so the still is asked for before anything else runs.
+      await tester.tap(find.byKey(kDocumentShutterKey));
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 1));
       expect(
           nativeCalls.where((c) => c.method == 'captureStill').single.arguments,
           {'quality': 100});
+      // Only the file the still is kept in is real I/O. Real time is let
+      // through in small steps until the camera has returned, however long
+      // the disk takes, rather than for a fixed window (5 s at most).
+      for (var i = 0; i < 1000 && results.isEmpty; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump();
+      }
+      await _settle(tester);
       expect(results.single.exit, PhotoCameraExit.photo);
-      final photo = results.single.photo!;
+      // Back at once with the still; the upload's photo is made behind the
+      // caller's preview (PhotoCameraResult.prepare).
+      final photo = (await tester.runAsync(results.single.prepare))!;
       expect(photo.mimeType, 'image/jpeg');
       expect(await tester.runAsync(photo.readAsBytes),
           [0xFF, 0xD8, 0xFF, 0xD9]);
       // Leaving the camera closes it.
       expect(nativeCalls.last.method, 'dispose');
+    });
+
+    testWidgets(
+        'Android offers the native camera\'s own list and reopens the native '
+        'camera on a pick', variant: _android, (tester) async {
+      nativeCameras = [
+        {'id': '1', 'facing': 'front', 'lens': 'wide'},
+        {'id': '0', 'facing': 'back', 'lens': 'triple'},
+        {'id': '2', 'facing': 'back', 'lens': 'ultraWide'},
+      ];
+      nativeCameraId = '0';
+      await open(tester);
+
+      // Named as the plugin path names them; the camera open is ticked.
+      await tester.tap(find.byKey(kCameraChooserCaptionedKey));
+      await _settle(tester);
+      expect(find.text('Select camera'), findsOneWidget);
+      expect(find.text('Back triple camera'), findsOneWidget);
+      expect(find.text('Back ultra wide camera'), findsOneWidget);
+      expect(find.text('Front camera'), findsOneWidget);
+      expect(find.text('In use'), findsOneWidget);
+      // The upload names the camera open.
+      expect(cameraOpenedFor(CameraRole.document), 'Back triple camera');
+
+      nativeCalls.clear();
+      await tester.tap(find.text('Back ultra wide camera'));
+      await _settle(tester);
+
+      // The native session closes and starts again on the pick; the plugin
+      // never opens.
+      expect(nativeCalls.map((c) => c.method).take(2), ['dispose', 'start']);
+      expect(nativeCalls[1].arguments, {'analyze': false, 'cameraId': '2'});
+      expect(pluginCalls.where((c) => c.method == 'create'), isEmpty);
+      expect(chosenCameraName(), '2');
+      expect(cameraOpenedFor(CameraRole.document), 'Back ultra wide camera');
+      expect(find.byType(NativeCameraPreview), findsOneWidget);
+    });
+
+    testWidgets('Android offers no choice with one camera',
+        variant: _android, (tester) async {
+      nativeCameras = [
+        {'id': '0', 'facing': 'back', 'lens': 'wide'},
+      ];
+      nativeCameraId = '0';
+      await open(tester);
+      expect(find.byType(NativeCameraPreview), findsOneWidget);
+      expect(find.byKey(kCameraChooserCaptionedKey), findsNothing);
+    });
+
+    testWidgets('Android opens the camera picked earlier in the session',
+        variant: _android, (tester) async {
+      nativeCameras = [
+        {'id': '0', 'facing': 'back', 'lens': 'wide'},
+        {'id': '2', 'facing': 'back', 'lens': 'ultraWide'},
+      ];
+      rememberCamera('2');
+      await open(tester);
+      final start = nativeCalls.firstWhere((c) => c.method == 'start');
+      expect(start.arguments, {'analyze': false, 'cameraId': '2'});
     });
 
     testWidgets('iOS keeps the plugin and never starts the native camera',

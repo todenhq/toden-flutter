@@ -1,4 +1,5 @@
 import '../config/business_session.dart';
+import '../config/capture_cameras.dart' show resetCaptureCameras;
 import '../config/bank_account.dart';
 import 'bank_account_submission.dart';
 import 'dart:convert';
@@ -15,6 +16,9 @@ import '../config/address_collection.dart';
 import '../config/business.dart';
 import '../config/business_application.dart';
 import '../config/business_document_groups.dart';
+import '../config/business_region.dart' show kRegionNotListed;
+import '../config/business_register_gap.dart'
+    show businessCheckContinues, isManualEntry, manualEntryStatus;
 import '../config/document_capture_preview.dart';
 import '../config/document_country_switch.dart' show DocumentCountryHint, idTypesOfferedIn;
 import '../config/document_people.dart';
@@ -38,10 +42,12 @@ import 'session_restore.dart';
 import '../config/key_people_prefill.dart';
 import '../services/api_service.dart';
 import '../services/mount_user_token.dart';
+import '../services/restored_media.dart';
 import '../services/device_metadata_service.dart';
 import '../services/device_intel_platform.dart';
 import '../services/device_signals.dart';
 import '../liveness/signed_capture.dart';
+import '../liveness/selfie_review.dart' show SelfieScene;
 import '../services/fingerprint_payload.dart';
 import '../services/fingerprint_service.dart';
 import '../services/nfc_reader.dart';
@@ -53,6 +59,7 @@ import '../utils/address_current_location.dart';
 import '../utils/resolve_url.dart';
 import '../utils/step_log.dart';
 import '../utils/journey_client.dart';
+import '../config/test_result.dart';
 import 'verification_state.dart';
 import 'address_book_provider.dart';
 import 'address_step_order.dart';
@@ -179,6 +186,8 @@ class VerificationNotifier extends _$VerificationNotifier {
     // StepLog.record collapses consecutive duplicates. Rides the submission
     // as metadata.device.stepLog for the dashboard timeline.
     StepLog.reset();
+    // Each capture's camera belongs to this session (config/capture_cameras.dart).
+    resetCaptureCameras();
     // The step the flow opens on: consent, or the first real step when the
     // workflow switched the consent screen off (`consentStep: false`). Read
     // WITH the preloaded server config when a workflow was resolved before
@@ -213,6 +222,14 @@ class VerificationNotifier extends _$VerificationNotifier {
     // immediate save when something gets in the way (utils/step_log.dart).
     unawaited(recordJourneyClient());
     StepLog.onSaveNeeded = _saveProgressNow;
+    // A workflow mount never calls /config: its preloaded config named the
+    // project, so Android signing starts preparing Play Integrity here.
+    if (preloaded != null) {
+      unawaited(warmPlayIntegrity(
+        platform: DeviceSignals.instance.platform,
+        cloudProjectNumber: preloaded.playIntegrityCloudProjectNumber,
+      ));
+    }
 
     // The attempt session: minted at launch (a fresh provider lifecycle IS a
     // fresh attempt). Best-effort by contract — sessions power resumability,
@@ -260,6 +277,7 @@ class VerificationNotifier extends _$VerificationNotifier {
         playIntegrityCloudProjectNumber: response.playIntegrityCloudProjectNumber,
         addressBook: response.addressBook,
         cameraColourCheck: response.cameraColourCheck,
+        testResultPicker: response.testResultPicker,
       );
       // The platform's camera colour switch: a false here turns the check off
       // for the flow (liveness/camera_colour_switch.dart).
@@ -278,6 +296,11 @@ class VerificationNotifier extends _$VerificationNotifier {
       // A kept ID resolved before the rows arrived takes the row's scan sides
       // and chip flag now (see withKeptIdType).
       state = withKeptIdType(_config, state);
+      // Android signing: prepare Play Integrity now, so it is ready by submit.
+      unawaited(warmPlayIntegrity(
+        platform: DeviceSignals.instance.platform,
+        cloudProjectNumber: ready.playIntegrityCloudProjectNumber,
+      ));
     } catch (err) {
       final described = _describeConfigError(err);
       state = state.copyWith(
@@ -344,6 +367,7 @@ class VerificationNotifier extends _$VerificationNotifier {
       // A host-provided service names this run's session on its uploads too.
       provided.uploadSession = _uploadSessionId;
       provided.text = _text;
+      provided.onCameraUpload = _recordCameraUpload;
       return provided;
     }
     return VerificationApiService(
@@ -354,6 +378,7 @@ class VerificationNotifier extends _$VerificationNotifier {
       ),
       uploadSession: _uploadSessionId,
       text: _text,
+      onCameraUpload: _recordCameraUpload,
     );
   }
 
@@ -395,6 +420,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   bool _arrivedBackOnIdList = false;
 
   void nextStep() {
+    if (_holdsForTestResult(nextStep)) return;
     _arrivedBackOnIdList = false;
     final order = buildStepOrder(_config, state);
     final idx = order.indexOf(state.currentStep);
@@ -911,8 +937,18 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// The captured selfie's base64 preview, kept centrally so the liveness
   /// screen restores its review on return (its own state and the autoDispose
   /// liveness provider die with it on step change).
-  void setSelfieImage(String selfieBase64) {
-    state = state.copyWith(selfieImage: selfieBase64);
+  ///
+  /// [scene] is the camera frame it was cut from, when it is already known;
+  /// a new selfie never keeps the last one's.
+  void setSelfieImage(String selfieBase64, {SelfieScene? scene}) {
+    state = state.withSelfie(selfieBase64, scene: scene);
+  }
+
+  /// The camera frame the selfie [forSelfie] was cut from, when it is encoded
+  /// after the selfie is shown (LivenessNotifier.attachSelfieScene). Dropped
+  /// when that selfie is no longer the one held (a retake).
+  void attachSelfieScene(SelfieScene scene, {required String forSelfie}) {
+    state = state.withSelfieScene(scene, forSelfie: forSelfie);
   }
 
   /// Retake: drop the selfie preview and its uploaded media ids in one set
@@ -971,6 +1007,51 @@ class VerificationNotifier extends _$VerificationNotifier {
   void setUploadSha256(String slot,
       {required String mediaId, required String sha256}) {
     _uploadSha256[slot] = (mediaId: mediaId, sha256: sha256);
+  }
+
+  // Each document photo this SDK's own camera took, by the media id it came
+  // back as (2026-12-13). Filled by the API client as the upload lands
+  // (VerificationApiService.onCameraUpload); a picked file never reaches it.
+  // A request signs only the ids it carries (documentFilesToSign), so a
+  // retake's old id simply stops being sent.
+  final Map<String, String> _cameraDocumentSha256 = {};
+
+  void _recordCameraUpload(String mediaId, String sha256) {
+    if (_disposed) return;
+    _cameraDocumentSha256[mediaId] = sha256;
+  }
+
+  /// The platform's proof over the files [request] carries: its selfie, video
+  /// and depth frame, and the document photos this app's camera took. One
+  /// attestation, with its own single-use challenge, per request: Core lets a
+  /// challenge serve one verification. Asked AFTER the fingerprint's
+  /// attestation, never beside it, so an iPhone's first App Attest key is
+  /// made once rather than raced. Best-effort and bounded: null leaves the
+  /// claim as it was.
+  Future<Map<String, dynamic>?> _captureProofFor(VerifyRequest request) async {
+    try {
+      final body = request.toJson();
+      return await signCapture(
+        media: signableUploads(
+            sent: requestLivenessMediaIds(body), uploaded: _uploadSha256),
+        files: documentFilesToSign(
+            sent: requestDocumentMediaIds(body),
+            cameraHashes: _cameraDocumentSha256),
+        platform: DeviceSignals.instance.platform,
+        native: const MethodChannelDeviceIntel(),
+        fetchChallenge: api.deviceChallenge,
+        cloudProjectNumber: state.serverConfig.playIntegrityCloudProjectNumber,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [request] with the platform's proof over its files beside its liveness
+  /// claim, in its device block ([device], the request's own map).
+  Future<void> _signRequest(
+      VerifyRequest request, Map<String, dynamic>? device) async {
+    addCaptureProof(device, await _captureProofFor(request));
   }
 
   /// The selfie upload's progress report. The liveness screen writes it; the
@@ -1053,6 +1134,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// Jump to a specific step (used by submit recovery to return the applicant
   /// to a contact step, and by that step to return to `submitted`).
   void goToStep(VerificationStep step) {
+    if (state.currentStep != step && _holdsForTestResult(() => goToStep(step))) return;
     _arrivedBackOnIdList = false;
     if (state.currentStep != step) _moveToStep(step);
   }
@@ -1132,6 +1214,17 @@ class VerificationNotifier extends _$VerificationNotifier {
     state = state.copyWith(integrity: {...state.integrity, 'liveness': liveness});
   }
 
+  /// The face check's camera, used and expected, without `suspect`
+  /// (config/capture_cameras.dart). Submitted beside the liveness claim under
+  /// `integrity.camera`; null leaves no camera block.
+  void setFaceCamera(Map<String, dynamic>? camera) {
+    final next = {...state.integrity}..remove('camera');
+    state = state.copyWith(integrity: {
+      ...next,
+      if (camera != null) 'camera': camera,
+    });
+  }
+
   /// Whether the liveness recording reached the server (and why not), merged
   /// into the claim set at capture. Nothing when no claim exists.
   void setLivenessVideoReport(Map<String, dynamic> report) {
@@ -1146,6 +1239,12 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// Stores the eMRTD chip data read in the NFC step. Submitted under `nfc`.
   void setNfcChipData(NfcChipData data) {
     state = state.copyWith(nfcChipData: data);
+  }
+
+  /// Records a mocked chip read (config/test_result.dart `chipReadMocked`):
+  /// submitted as `chip: {simulated: true}` when no real read exists.
+  void setNfcChipSimulated() {
+    state = state.copyWith(nfcChipSimulated: true);
   }
 
   /// Records the MRZ read off the captured document photo (the BAC key), so the
@@ -1208,6 +1307,56 @@ class VerificationNotifier extends _$VerificationNotifier {
         _ => s,
       };
 
+  /// The tester's "Test result" pick (config/test_result.dart): one of
+  /// `approved`, `review` or `declined`, or null for the real result. Only
+  /// sent while the picker is offered; saved with the progress like any field.
+  void setTestOutcome(String? outcome) {
+    final pick = testOutcomeOf(outcome);
+    state = pick == null
+        ? state.copyWith(clearTestOutcome: true, testOutcomeChosen: true)
+        : state.copyWith(testOutcome: pick, testOutcomeChosen: true);
+  }
+
+  /// The move on from the opening step that Continue was making while the
+  /// Test result sheet was due, held until the tester answers it.
+  VoidCallback? _heldMove;
+
+  /// Holds [move] and opens the Test result sheet (testResultAsking) when it
+  /// leaves the opening step while the sheet is due (config/test_result.dart).
+  bool _holdsForTestResult(VoidCallback move) {
+    if (state.currentStep != openingStep(_config, serverConfig: state.serverConfig)) return false;
+    if (!testResultAskDue(state)) return false;
+    _heldMove = move;
+    if (!state.testResultAsking) state = state.copyWith(testResultAsking: true);
+    return true;
+  }
+
+  /// The Test result sheet's Continue: saves the pick, then makes the move
+  /// Continue was making.
+  void confirmTestResult(String? outcome) {
+    final move = _heldMove;
+    _heldMove = null;
+    setTestOutcome(outcome);
+    state = state.copyWith(testResultAsking: false, testResultChanging: false);
+    move?.call();
+  }
+
+  /// Opens the Test result sheet in change mode (the header's tester control).
+  /// It holds no move: its Continue only saves the pick.
+  void changeTestResult() {
+    _heldMove = null;
+    state = state.copyWith(testResultChanging: true);
+  }
+
+  /// The Test result sheet closed without Continue: no pick, and the tester
+  /// stays on the step.
+  void dismissTestResult() {
+    _heldMove = null;
+    if (state.testResultAsking || state.testResultChanging) {
+      state = state.copyWith(testResultAsking: false, testResultChanging: false);
+    }
+  }
+
   /// Stores one KYB business-details field. Submitted under `business`.
   ///
   /// Any change to WHICH company this is about (number/country/product)
@@ -1229,10 +1378,53 @@ class VerificationNotifier extends _$VerificationNotifier {
       }
     }
     next = _withBusinessValue(next, key, value);
-    if (identityChanged) {
+    // A company typed in by choice stays typed in: that choice is not an
+    // answer about the old company.
+    if (identityChanged && !isManualEntry(state.businessCheck.status)) {
       next = next.copyWith(businessCheck: const BusinessCheckState());
     }
     state = next;
+  }
+
+  /// The applicant chose to type the company in (on), or went back to the
+  /// search (off). Either way nothing a register said is kept. Back to the
+  /// search drops the number and name typed for the company, so the search
+  /// shows rather than a picked card. Outside production nothing asks a real
+  /// register: a company typed in because the search had nothing answers "not
+  /// found" at submission, as production would (unless a test result is
+  /// already picked), and going back unpins it (to "verified", what a company
+  /// picked from the search answers), and drops a "region isn't listed"
+  /// answer (that answer is this choice). Mirrors the web and RN SDKs.
+  void setBusinessManualEntry(bool on) {
+    var next = state;
+    if (!on) {
+      next = _withBusinessValue(next, 'registrationNumber', '');
+      next = _withBusinessValue(next, 'registrationName', '');
+      next = next.copyWith(businessRegionNotListed: false);
+    }
+    final pinned = (next.businessSandboxOutcome ?? '').isNotEmpty;
+    if (next.serverConfig.environment != 'PRODUCTION' && (!on || !pinned)) {
+      next = _withBusinessValue(next, 'sandboxOutcome', on ? 'not_found' : 'verified');
+    }
+    state = next.copyWith(
+      businessCheck:
+          BusinessCheckState(status: on ? manualEntryStatus : 'idle'),
+    );
+  }
+
+  /// A region select value. "My state or region isn't listed" is the typed-in
+  /// path (as "Not in the registry?" is, pin included) with no region; a
+  /// listed region clears it and stays on whichever screen is showing; ''
+  /// clears both (a country change). See config/business_region.dart.
+  void setBusinessRegion(String value) {
+    final notListed = value == kRegionNotListed;
+    if (notListed && !isManualEntry(state.businessCheck.status)) {
+      setBusinessManualEntry(true);
+    }
+    state = state.copyWith(
+      businessSubdivisionCode: notListed ? '' : value,
+      businessRegionNotListed: notListed,
+    );
   }
 
   /// Writes the register's answers into empty fields + records which ones it
@@ -1486,11 +1678,10 @@ class VerificationNotifier extends _$VerificationNotifier {
     ?..remove('requestId');
 
   // Rich device metadata (+ fingerprint when Device Intelligence is on).
-  // Best-effort — never blocks submission. [signsCapture] is off for a request
-  // that sends no selfie or liveness video: Core would find the signed files
-  // missing from it and fail the proof.
-  Future<Map<String, dynamic>?> _collectDeviceMetadata(
-      {bool signsCapture = true}) async {
+  // Best-effort — never blocks submission. The signed capture is added once
+  // the request is built (_signRequest), so it covers only the files that
+  // request carries.
+  Future<Map<String, dynamic>> _collectDeviceMetadata() async {
     // The language the flow was shown in, for the verification's result. Read
     // from the same config the screens render from (a header pick included),
     // and sent even when the rest of the device block could not be collected.
@@ -1530,31 +1721,7 @@ class VerificationNotifier extends _$VerificationNotifier {
         ),
       );
 
-      // Signed capture: the platform's proof over the uploaded selfie and
-      // video. Asked AFTER the fingerprint's attestation, never beside it, so
-      // an iPhone's first App Attest key is made once rather than raced.
-      // Best-effort and bounded like it: no proof leaves the claim as it was.
-      final signable = signsCapture
-          ? signableUploads(
-              sent: {
-                'selfie': state.mediaIds.selfie,
-                'livenessVideo': state.mediaIds.livenessVideo,
-                'livenessDepth': state.mediaIds.livenessDepth,
-              },
-              uploaded: _uploadSha256,
-            )
-          : const <String, String>{};
-      final captureProof = await signCapture(
-        media: signable,
-        platform: DeviceSignals.instance.platform,
-        native: const MethodChannelDeviceIntel(),
-        fetchChallenge: client.deviceChallenge,
-        cloudProjectNumber: state.serverConfig.playIntegrityCloudProjectNumber,
-      );
-      final claim = {
-        ...integrity,
-        if (captureProof != null) 'captureProof': captureProof,
-      };
+      final claim = {...integrity};
 
       return {
         ...collected,
@@ -1614,7 +1781,9 @@ class VerificationNotifier extends _$VerificationNotifier {
     // A resumed application replays the business submission's own request id:
     // a new one is a second application, refused on the spent session.
     final requestId = businessRequestId(resumed, _uuid.v4);
+    final businessDevice = await _collectDeviceMetadata();
     final request = VerifyRequest(
+      testOutcome: testOutcomeToSend(pick: state.testOutcome, shown: testResultPickerOn(state)),
       sessionId: state.sessionId,
       country: country,
       idType: product, // the product key rides idType for KYB
@@ -1625,6 +1794,10 @@ class VerificationNotifier extends _$VerificationNotifier {
         registrationNumber: regNumber ?? '',
         registrationName: state.registrationName,
         product: product,
+        // The state or region it is registered in, or that it is not listed
+        // (config/business_region.dart): one of the two, neither without.
+        subdivisionCode: state.businessSubdivisionCode,
+        regionNotListed: state.businessRegionNotListed,
         contactEmail: state.businessContactEmail,
         address: state.businessAddress,
         email: state.businessEmail,
@@ -1675,9 +1848,11 @@ class VerificationNotifier extends _$VerificationNotifier {
           if ((state.businessSandboxOutcome ?? '').isNotEmpty)
             'sandboxOutcome': state.businessSandboxOutcome!,
         },
-        device: await _collectDeviceMetadata(signsCapture: false),
+        device: businessDevice,
       ),
     );
+    // The business's own proof: its company documents and premises photo.
+    await _signRequest(request, businessDevice);
 
     try {
       final response = await withRetry(() => api.verify(request), onRetry: onRetry);
@@ -1763,6 +1938,8 @@ class VerificationNotifier extends _$VerificationNotifier {
     final mediaIds = state.mediaIds;
     // The applicant's own selfie leg is where the front camera ran.
     final silentFrames = _silentFrames;
+    final applicantDevice =
+        withSilentCaptureDevice(await _collectDeviceMetadata(), silentFrames);
     // The application's session rides along: the server refuses an applicant
     // verification that does not name it (409 applicant_session_required),
     // and resolves the applicant continuation from the session + KeyPerson it
@@ -1771,6 +1948,7 @@ class VerificationNotifier extends _$VerificationNotifier {
     // swallowed below, and reopening the app resumed the application at the
     // applicant's ID step. Mirrors the web SDK.
     final request = VerifyRequest(
+      testOutcome: testOutcomeToSend(pick: state.testOutcome, shown: testResultPickerOn(state)),
       sessionId: state.sessionId,
       country: country,
       idType: idTypeConfig.key,
@@ -1805,14 +1983,21 @@ class VerificationNotifier extends _$VerificationNotifier {
       nfc: (state.nfcChipData != null && idTypeConfig.supportsNfc)
           ? _nfcPayload(state.nfcChipData!)
           : null,
+      // A mocked chip read, in place of a real one (config/test_result.dart).
+      chipSimulated: state.nfcChipData == null &&
+          state.nfcChipSimulated &&
+          idTypeConfig.supportsNfc &&
+          chipReadMockedFor(state),
       metadata: VerifyMetadata(
         requestId: _uuid.v4(),
         // The link back to the application. Written AFTER the consumer's
         // metadata so nothing they passed can clobber it.
         extra: {...?_extraMetadata(), 'userId': applicantKeyPersonId},
-        device: withSilentCaptureDevice(await _collectDeviceMetadata(), silentFrames),
+        device: applicantDevice,
       ),
     );
+    // The applicant's own proof: their selfie, video and ID photos.
+    await _signRequest(request, applicantDevice);
 
     await withRetry(() => api.verify(request));
   }
@@ -1915,6 +2100,7 @@ class VerificationNotifier extends _$VerificationNotifier {
     final primary = multiSlots?.first;
 
     final request = VerifyRequest(
+      testOutcome: testOutcomeToSend(pick: state.testOutcome, shown: testResultPickerOn(state)),
       sessionId: state.sessionId,
       country: effectiveCountry(_config, state),
       // Scoped flows carry the scope's transport marker instead of a picked
@@ -2008,12 +2194,21 @@ class VerificationNotifier extends _$VerificationNotifier {
               (idTypeConfig?.supportsNfc ?? false))
           ? _nfcPayload(state.nfcChipData!)
           : null,
+      // A mocked chip read (config/test_result.dart), single-ID only: Core
+      // ignores it beside several IDs, and a real read always wins.
+      chipSimulated: multiSlots == null &&
+          !carried &&
+          state.nfcChipData == null &&
+          state.nfcChipSimulated &&
+          (idTypeConfig?.supportsNfc ?? false) &&
+          chipReadMockedFor(state),
       metadata: VerifyMetadata(
         requestId: requestId,
         extra: extraMeta,
         device: deviceMetadata,
       ),
     );
+    await _signRequest(request, deviceMetadata);
 
     try {
       // Retry the submission on transient failures (network / timeout / 5xx);
@@ -2135,7 +2330,12 @@ class VerificationNotifier extends _$VerificationNotifier {
       // shows Device and Source from the moment the SDK loads.
       final device = await DeviceMetadataService.instance.collect().catchError((_) => <String, dynamic>{});
       final res = await _mintSession(deviceRef: deviceRef, device: device);
-      state = state.copyWith(sessionId: res.sessionId, sessionUrl: res.url);
+      state = state.copyWith(
+        sessionId: res.sessionId,
+        sessionUrl: res.url,
+        // The session's config can offer the tester's Test result card too.
+        testResultPickerFromSession: testResultPickerServed(res.configSnapshot?['testResultPicker']),
+      );
       // The session's config can carry the platform's camera colour switch.
       turnOffCameraColourCheckWhenServed(ref, res.configSnapshot?['cameraColourCheck']);
       // Before the restore, so the snapshot is read against the flow Core
@@ -2146,6 +2346,20 @@ class VerificationNotifier extends _$VerificationNotifier {
       // their step, captures and typed data survive an app restart.
       final progress = res.progress;
       if (progress != null && progress.isNotEmpty) {
+        // Before the state, so the screens drawing the restored uploads
+        // already know which ids can be fetched back for their previews
+        // (services/restored_media.dart). Only these ids are ever asked for.
+        final previews = api;
+        ref.read(restoredMediaProvider).remember(
+              sessionId: res.sessionId,
+              mediaIds: restoredPreviewIdsOf(progress),
+              // The device reference the session start sent: a session
+              // started on a device serves its previews to that device only.
+              fetch: (sessionId, mediaId) async =>
+                  previews.sessionMediaPreview(sessionId, mediaId,
+                      deviceRef: await FingerprintService.instance
+                          .persistentDeviceId()),
+            );
         state = restoredState(
           state,
           progress,
@@ -2304,6 +2518,7 @@ class VerificationNotifier extends _$VerificationNotifier {
   void reset() {
     // Fresh step journey per session (mirrors the RN store's reset), opening
     // on the same step a fresh provider would, with the server facts kept.
+    resetCaptureCameras();
     final serverConfig = state.serverConfig;
     final opening = openingStep(_config, serverConfig: serverConfig);
     // The kept ID of a redo is part of the flow's start, so a reset keeps it.
@@ -2400,10 +2615,16 @@ class VerificationNotifier extends _$VerificationNotifier {
   /// what it said — and its key people arrive before that step asks for them
   /// (they also prefill it). Only a definitive "not on the register" stops the
   /// flow: everything else (a short balance, an outage, a spent lookup budget)
-  /// continues and is checked at submission, exactly as before. Mirrors the
-  /// web SDK's useBusinessCheck and the RN store's runBusinessCheck.
+  /// continues and is checked at submission, exactly as before. A "not found"
+  /// the server lets continue names the company details to type in instead
+  /// (config/business_register_gap.dart) and continues too. Mirrors
+  /// the web SDK's useBusinessCheck and the RN store's runBusinessCheck.
   Future<BusinessCheckResult> checkBusiness() async {
     final s = state;
+    // Typed in by choice: the register is asked by number at submission.
+    if (isManualEntry(s.businessCheck.status)) {
+      return (canContinue: true, company: null);
+    }
     final registrationNumber = s.registrationNumber?.trim() ?? '';
     if (registrationNumber.isEmpty) return (canContinue: true, company: null);
 
@@ -2412,15 +2633,21 @@ class VerificationNotifier extends _$VerificationNotifier {
     // Only a SETTLED answer is reused. 'unavailable' is deliberately not one:
     // an outage said nothing about the company, so a repeat press retries the
     // register rather than replaying the outage. And a remembered answer keeps
-    // its meaning — a stored not_found still blocks.
-    final normalized = registrationNumber.toUpperCase();
+    // its meaning: a stored not_found still blocks, and a stored register_gap
+    // still continues with the fields it asked for.
+    // The test result picked outside production is part of the question: the
+    // same company asked as "not found" is a different answer (production
+    // ignores the pin). Mirrors the web and RN SDKs.
+    final pin = s.businessSandboxOutcome ?? '';
+    final normalized =
+        '${registrationNumber.toUpperCase()}${pin.isEmpty ? '' : '#$pin'}';
     final check = s.businessCheck;
     final settled = check.status != 'idle' &&
         check.status != 'checking' &&
         check.status != 'unavailable';
     if (check.checkedNumber == normalized && settled) {
       return (
-        canContinue: check.status != 'not_found',
+        canContinue: businessCheckContinues(check.status),
         company: check.company,
       );
     }
@@ -2436,6 +2663,7 @@ class VerificationNotifier extends _$VerificationNotifier {
             status: 'checking',
             checkedNumber: normalized,
             ownershipPending: false,
+            clearRegisterGap: true,
           ),
     );
     try {
@@ -2447,6 +2675,8 @@ class VerificationNotifier extends _$VerificationNotifier {
         registrationNumber: registrationNumber,
         registrationName: registrationName.isEmpty ? null : registrationName,
         product: s.businessProduct,
+        // The check the flow follows gets the test result the submission carries.
+        sandboxOutcome: pin.isEmpty ? null : pin,
       );
       if (!res.checked) {
         // The organisation could not be charged. Not the applicant's problem
@@ -2465,9 +2695,23 @@ class VerificationNotifier extends _$VerificationNotifier {
         return (canContinue: true, company: null);
       }
       if (!res.found) {
-        // A definitive "not on the register" is worth stopping for: continuing
-        // would spend the applicant's time on documents for a company that
-        // will fail anyway.
+        // The server lets the company continue on details typed in by hand,
+        // and names the ones it needs; the workflow decides the outcome.
+        final requiredFields = res.registerGapRequiredFields;
+        if (requiredFields != null) {
+          state = state.copyWith(
+            businessCheck: state.businessCheck.copyWith(
+              status: 'register_gap',
+              clearCompany: true,
+              officers: const [],
+              registerGapRequiredFields: requiredFields,
+            ),
+          );
+          return (canContinue: true, company: null);
+        }
+        // Without that (an older server), a definitive "not on the register"
+        // is worth stopping for: continuing would spend the applicant's time
+        // on documents for a company that will fail anyway.
         state = state.copyWith(
           businessCheck: state.businessCheck.copyWith(
             status: 'not_found',

@@ -1,0 +1,30 @@
+{
+  "about": "Camera names as captured (a browser's MediaStreamTrack.label, a mobile SDK's words) and what is stored and shown. Replayed by Core (lib/capture-method/camera-name.ts) and the web, React Native and Flutter SDKs. Every person's name here is invented.",
+  "cases": [
+    { "raw": "FaceTime HD Camera", "name": "FaceTime HD Camera" },
+    { "raw": "FaceTime HD Camera (05ac:8514)", "name": "FaceTime HD Camera" },
+    { "raw": "FaceTime HD Camera (Built-in)", "name": "FaceTime HD Camera" },
+    { "raw": "OBS Virtual Camera", "name": "OBS Virtual Camera" },
+    { "raw": "Alex Jordan's iPhone Camera", "name": "iPhone Camera" },
+    { "raw": "Alex Jordan’s iPhone Camera", "name": "iPhone Camera" },
+    { "raw": "Alex Jordan’s iPhone Desk View Camera", "name": "iPhone Desk View Camera" },
+    { "raw": "Cámara de iPhone de Alex Jordan", "name": "iPhone Camera" },
+    { "raw": "Alex Jordans iPad-Kamera", "name": "iPad Camera" },
+    { "raw": "Sam Taylor's MacBook Pro Camera (2c3e:1a2b)", "name": "MacBook Pro Camera" },
+    { "raw": "Chris' Galaxy S23 Camera", "name": "Galaxy S23 Camera" },
+    { "raw": "Integrated Webcam [SN 0123456789]", "name": "Integrated Webcam" },
+    { "raw": "USB Camera {a1b2c3} (046d:085e)", "name": "USB Camera" },
+    { "raw": "Logitech BRIO (046d:085e", "name": "Logitech BRIO" },
+    { "raw": "  Logitech \t  C920   ", "name": "Logitech C920" },
+    { "raw": "camera2 1, facing back", "name": "camera2 1, facing back" },
+    { "raw": "Front camera", "name": "Front camera" },
+    { "raw": "Back ultra wide camera", "name": "Back ultra wide camera" },
+    { "raw": "Alex Jordan's", "name": null },
+    { "raw": "(0bda:58f4)", "name": null },
+    { "raw": "", "name": null },
+    { "raw": "   ", "name": null },
+    { "raw": null, "name": null },
+    { "raw": 42, "name": null },
+    { "raw": "A very long camera name that goes on and on well past the limit kept by Toden", "name": "A very long camera name that goes on and on well past the limit" }
+  ]
+}

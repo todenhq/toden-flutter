@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
  *    survives a reinstall on Android 8+). No permission.
  *  - `integrity`: root / hook heuristics ([DeviceIntegrity]), off the main thread.
  *  - `playIntegrityToken`: a Play Integrity Standard API token ([PlayIntegrity]).
+ *  - `playIntegrityWarm`: start preparing that token provider, as soon as the config names the project.
  *
  * App Attest is iOS-only, so `appAttestState` / `appAttest` are not implemented
  * here and the Dart side reads that as "skip". Every failure answers null.
@@ -56,6 +57,10 @@ class DeviceIntelHandler(context: Context, messenger: BinaryMessenger) :
         } else {
           playIntegrity.token(project, hash) { token -> main.post { result.success(token) } }
         }
+      }
+      "playIntegrityWarm" -> {
+        call.argument<String>("cloudProjectNumber")?.trim()?.toLongOrNull()?.let(playIntegrity::warm)
+        result.success(null)
       }
       else -> result.notImplemented()
     }

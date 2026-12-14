@@ -104,6 +104,8 @@ void main() {
       'Move away from bright light and hold still', 'Hold still, taking that again',
       "Time's up. Please try again.", "Let's start over. Please stay in frame.",
       "We couldn't confirm the check. Let's try again.",
+      // Said once the selfie is taken, as on web (2026-12-11).
+      'Capture complete',
     };
     final normalised = clipTexts.map(normaliseVoicePhrase).toSet();
 

@@ -171,15 +171,16 @@ class _SavedAddressSheetBodyState extends ConsumerState<SavedAddressSheetBody> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(UiSpacing.lg, UiSpacing.xs, UiSpacing.lg, UiSpacing.lg),
-        child: AnimatedSwitcher(
-          // A soft fade between the phases, so the change reads as one sheet.
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-          child: Column(
-            key: ValueKey(book.phase),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: body,
+        child: SheetBodyPadding(
+          child: AnimatedSwitcher(
+            // A soft fade between the phases, so the change reads as one sheet.
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+            child: Column(
+              key: ValueKey(book.phase),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: body,
+            ),
           ),
         ),
       ),

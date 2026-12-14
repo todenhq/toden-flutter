@@ -39,12 +39,17 @@ class UiAlert extends StatelessWidget {
   final UiAlertVariant variant;
   final VoidCallback? onDismiss;
 
+  /// Null: errors and warnings are live regions. False lets a caller that
+  /// announces the alert itself (the phone step on iOS) drop it.
+  final bool? liveRegion;
+
   const UiAlert({
     super.key,
     required this.title,
     this.message,
     this.variant = UiAlertVariant.info,
     this.onDismiss,
+    this.liveRegion,
   });
 
   const UiAlert.error({
@@ -52,6 +57,7 @@ class UiAlert extends StatelessWidget {
     required this.title,
     this.message,
     this.onDismiss,
+    this.liveRegion,
   }) : variant = UiAlertVariant.error;
 
   const UiAlert.success({
@@ -59,14 +65,16 @@ class UiAlert extends StatelessWidget {
     required this.title,
     this.message,
     this.onDismiss,
-  }) : variant = UiAlertVariant.success;
+  })  : variant = UiAlertVariant.success,
+        liveRegion = null;
 
   const UiAlert.warning({
     super.key,
     required this.title,
     this.message,
     this.onDismiss,
-  }) : variant = UiAlertVariant.warning;
+  })  : variant = UiAlertVariant.warning,
+        liveRegion = null;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +90,8 @@ class UiAlert extends StatelessWidget {
     // readable on every surface.
     final hasMessage = message != null && message!.isNotEmpty;
     return Semantics(
-      liveRegion: variant == UiAlertVariant.error || variant == UiAlertVariant.warning,
+      liveRegion: liveRegion ??
+          (variant == UiAlertVariant.error || variant == UiAlertVariant.warning),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(

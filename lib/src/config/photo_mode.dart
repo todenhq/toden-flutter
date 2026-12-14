@@ -7,6 +7,8 @@
 //
 // Mirrors the React Native SDK's components/viewfinder/photoMode.ts.
 
+import 'dart:typed_data' show Uint8List;
+
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
 /// Photo mode's own words, in English. Shown through their text keys
@@ -30,6 +32,12 @@ abstract final class PhotoCopy {
       'Camera access is required to take this photo. Please allow camera access, or upload a photo instead.';
   static const String permissionDeniedNoUpload =
       'Camera access is required to take this photo. Please allow camera access to continue.';
+
+  /// Over the frozen photo, once the camera has the picture.
+  static const String taken = 'Got it. You can put the document down.';
+
+  /// On the step's Continue while the photo is saved behind its preview.
+  static const String saving = 'Saving…';
 }
 
 /// The text keys of [PhotoCopy] (i18n/defaults_config.dart).
@@ -41,6 +49,98 @@ abstract final class PhotoCopyKeys {
   static const String permissionDenied = 'photo.permissionDenied';
   static const String permissionDeniedNoUpload =
       'photo.permissionDeniedNoUpload';
+  static const String taken = 'photo.taken';
+  static const String saving = 'photo.saving';
+
+  /// The scan's own "Hold still…", while a slow still is still being taken.
+  static const String holdStill = 'uploadDocument.hint.holdStill';
+
+  /// The preview's two ways on after a failed save.
+  static const String retry = 'uploadDocument.tryAgain';
+  static const String retake = 'common.retake';
+}
+
+// ─── The moment after the shutter ────────────────────────────────────────────
+//
+// A press is answered in the same frame: the success haptic, a short white
+// flash (a fade of the dim veil instead under reduced motion) and the feed
+// dimmed, so nobody wonders whether the photo was taken. The frame is then
+// frozen as soon as the camera has the picture (iOS pauses its preview; the
+// Android camera's still is drawn over the feed) and the pill says the
+// document can be put down. Only a still that is slow to come says "Hold
+// still…" first. The caller gets the still at once and saves it behind its
+// own preview (photo_save.dart).
+
+/// Where a press of the shutter is.
+enum PhotoShotPhase {
+  /// The live feed, nothing pressed.
+  live,
+
+  /// Pressed: the camera is taking the picture.
+  taking,
+
+  /// The camera has the picture; the frame is frozen.
+  taken,
+}
+
+/// How long a still may take before the pill asks to hold still. Shorter
+/// stills go straight to "Got it", without a flicker of text in between.
+const Duration kPhotoHoldStillAfter = Duration(milliseconds: 150);
+
+/// The white flash's length, from bright to gone.
+const Duration kPhotoFlashDuration = Duration(milliseconds: 250);
+
+/// What the viewfinder draws over the feed for a press of the shutter.
+class PhotoShotState {
+  final PhotoShotPhase phase;
+
+  /// Bumped on every press, so each press flashes once.
+  final int flash;
+
+  /// The still has not come within [kPhotoHoldStillAfter].
+  final bool slow;
+
+  /// The still as the camera wrote it, drawn over the feed once it exists
+  /// (Android's camera, whose preview cannot be paused). Null while taking,
+  /// and on iOS, whose paused preview is the frozen frame.
+  final Uint8List? frozen;
+
+  const PhotoShotState({
+    this.phase = PhotoShotPhase.live,
+    this.flash = 0,
+    this.slow = false,
+    this.frozen,
+  });
+
+  static const live = PhotoShotState();
+
+  /// A press: the flash, and the veil over the feed.
+  PhotoShotState pressed() =>
+      PhotoShotState(phase: PhotoShotPhase.taking, flash: flash + 1);
+
+  /// The still is late: say "Hold still…".
+  PhotoShotState late() => phase == PhotoShotPhase.taking
+      ? PhotoShotState(phase: phase, flash: flash, slow: true)
+      : this;
+
+  /// The camera has the picture: freeze, with the still when there is one.
+  PhotoShotState taken({Uint8List? frozen}) => PhotoShotState(
+      phase: PhotoShotPhase.taken, flash: flash, frozen: frozen ?? this.frozen);
+
+  /// The capture failed: back to the live feed (the flash count is kept so a
+  /// new press flashes again).
+  PhotoShotState failed() => PhotoShotState(flash: flash);
+
+  /// The feed is dimmed while the picture is taken.
+  bool get veiled => phase == PhotoShotPhase.taking;
+
+  /// The text key of the pill in the hint slot, or null for the caller's own
+  /// instruction.
+  String? get statusKey => switch (phase) {
+        PhotoShotPhase.live => null,
+        PhotoShotPhase.taking => slow ? PhotoCopyKeys.holdStill : null,
+        PhotoShotPhase.taken => PhotoCopyKeys.taken,
+      };
 }
 
 /// What photo mode hands the bottom row for the shutter: nothing ever holds

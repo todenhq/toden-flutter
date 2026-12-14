@@ -6,6 +6,7 @@ import '../config/business_application.dart';
 import '../config/business_document_groups.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
+import '../widgets/ui_field.dart';
 import 'business_document_parts.dart';
 import 'business_document_upload_card.dart';
 
@@ -31,8 +32,21 @@ class BusinessDocumentGroupPanel extends StatelessWidget {
     required this.previewBytes,
     required this.isPdf,
     required this.onChoose,
+    this.onTakePhoto,
+    this.onUpload,
     required this.onRemove,
+    this.pending,
+    this.sampleAction,
   });
+
+  /// "Use a sample document", in Sandbox and Development
+  /// (widgets/sample_document_action.dart, in a StepFooter): drawn only while
+  /// the group holds no file and no photo is being saved.
+  final Widget? sampleAction;
+
+  /// A camera photo being saved (widgets/photo_saving_preview.dart), shown in
+  /// place of the upload until it lands.
+  final Widget? pending;
 
   final BusinessDocumentGroup group;
 
@@ -49,6 +63,13 @@ class BusinessDocumentGroupPanel extends StatelessWidget {
   final Uint8List? previewBytes;
   final bool isPdf;
   final VoidCallback onChoose;
+
+  /// The empty card's "Take a photo" tile: the SDK's camera. Default onChoose.
+  final VoidCallback? onTakePhoto;
+
+  /// The empty card's "Upload a file" tile: the source sheet without the
+  /// camera. Default onChoose.
+  final VoidCallback? onUpload;
   final VoidCallback onRemove;
 
   @override
@@ -76,12 +97,9 @@ class BusinessDocumentGroupPanel extends StatelessWidget {
                     header: true,
                     child: Text(group.title, style: text.heading3),
                   ),
-                  BusinessDocumentPill(
-                    label: t(group.required
-                        ? 'business.documents.status.required'
-                        : 'business.documents.status.optional'),
-                    tinted: group.required,
-                  ),
+                  // A required group is plain; an optional one carries the
+                  // "Optional" pill, as every form field.
+                  if (!group.required) UiOptionalTag(t('business.optional')),
                 ],
               ),
             ),
@@ -118,8 +136,13 @@ class BusinessDocumentGroupPanel extends StatelessWidget {
           previewBytes: previewBytes,
           isPdf: isPdf,
           onChoose: onChoose,
+          onTakePhoto: onTakePhoto,
+          onUpload: onUpload,
           onRemove: onRemove,
+          pending: pending,
         ),
+        if (uploaded == null && pending == null && sampleAction != null)
+          sampleAction!,
       ],
     );
 

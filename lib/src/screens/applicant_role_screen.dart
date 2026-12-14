@@ -8,6 +8,7 @@ import '../providers/verification_provider.dart';
 import '../widgets/country_flag.dart';
 import '../widgets/dashed_border.dart';
 import '../widgets/ui_button.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/ui_input.dart';
 import '../widgets/ui_select.dart';
 import '../widgets/icons/icons.dart';
@@ -240,8 +241,8 @@ class _ApplicantRoleScreenState extends ConsumerState<ApplicantRoleScreen> {
           const SizedBox(height: UiSpacing.md),
         ],
         if (showRoleForm) ...[
-          Text(context.verificationText('business.applicant.roleLabel'),
-              style: text.label),
+          UiFieldLabel(context.verificationText('business.applicant.roleLabel'),
+              required: true),
           const SizedBox(height: UiSpacing.xs),
           UiSelect<ApplicantRole>(
             value: _role,
@@ -257,17 +258,11 @@ class _ApplicantRoleScreenState extends ConsumerState<ApplicantRoleScreen> {
             onChanged: (v) => setState(() => _role = v),
           ),
           const SizedBox(height: UiSpacing.md),
-          Text.rich(TextSpan(children: [
-            TextSpan(
-                text: context.verificationText('business.applicant.nameLabel'),
-                style: text.label),
-            TextSpan(
-              text: ' ${context.verificationText('business.optional')}',
-              style: text.bodySmall.copyWith(color: colors.textSecondary),
-            ),
-          ])),
-          const SizedBox(height: UiSpacing.xs),
+          // The label with the "Optional" pill (widgets/ui_field.dart), as
+          // the web SDK's ApplicantRoleStep.
           UiInput(
+            label: context.verificationText('business.applicant.nameLabel'),
+            optionalTag: context.verificationText('business.optional'),
             controller: _nameCtrl,
             hint:
                 context.verificationText('business.applicant.namePlaceholder'),

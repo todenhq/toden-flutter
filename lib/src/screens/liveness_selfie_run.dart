@@ -7,6 +7,8 @@ import '../liveness/face_detection.dart';
 import '../liveness/selfie_candidates.dart';
 import '../liveness/selfie_pick.dart';
 import '../liveness/selfie_review.dart';
+import '../services/file_metadata/file_metadata.dart'
+    show frameCaptureMetadata, rememberFileMetadata;
 import '../services/image_service.dart';
 
 // ─── The selfie, chosen from the live run (screen side) ──────────────────────
@@ -22,28 +24,41 @@ import '../services/image_service.dart';
 //    Dart, so a better frame is grabbed as the recorder's latest still (at
 //    most every [_kNativeGrabGap]) and scored by its pose alone.
 
-/// The frame a candidate keeps.
+/// The frame a candidate keeps, with what the capture knows of it for the
+/// selfie's details (services/file_metadata): a stream frame has no EXIF.
 sealed class SelfieFrame {
-  const SelfieFrame();
+  /// When the frame was taken.
+  final DateTime takenAt;
+
+  /// The frame's size, as the camera delivered it.
+  final int width;
+  final int height;
+  const SelfieFrame(this.takenAt, this.width, this.height);
 }
 
 /// iOS: a copy of the analysed BGRA stream frame.
 final class BgraSelfieFrame extends SelfieFrame {
   final Uint8List bytes;
-  final int width;
-  final int height;
   final int bytesPerRow;
-  const BgraSelfieFrame(this.bytes, this.width, this.height, this.bytesPerRow);
+  BgraSelfieFrame(this.bytes, int width, int height, this.bytesPerRow,
+      {DateTime? takenAt})
+      : super(takenAt ?? DateTime.now(), width, height);
 }
 
 /// Android: the recorder's still, already upright and mirrored.
 final class StillSelfieFrame extends SelfieFrame {
   final Future<Uint8List?> jpeg;
-  const StillSelfieFrame(this.jpeg);
+  StillSelfieFrame(this.jpeg,
+      {required int width, required int height, DateTime? takenAt})
+      : super(takenAt ?? DateTime.now(), width, height);
 }
 
 /// The native still is a JPEG encode on the camera thread: not every frame.
 const Duration _kNativeGrabGap = Duration(milliseconds: 300);
+
+/// Later frames that must pass the selfie gate before a native still counts:
+/// the first face reported after the grab may be of a frame from before it.
+const int _kNativeConfirmFrames = 2;
 
 class LivenessSelfieRun {
   LivenessSelfieRun({required this.ios})
@@ -86,9 +101,25 @@ class LivenessSelfieRun {
     lastVerdictAt = DateTime.now();
   }
 
-  /// iOS: offer the analysed frame.
-  void offerBgra(LivenessFaceData face, CameraImage image, {required bool capturing}) {
-    candidates.observe(face);
+  /// Every analysed face, in any phase (the person rests while "Good." is
+  /// shown and while the flash paints), so the resting pose and the
+  /// stillness check are current when the capture starts. As the React
+  /// Native SDK does: without the frames of "Good.", the stillness window
+  /// still held the last gesture's moving head when the capture began.
+  void observe(LivenessFaceData face) => candidates.observe(face);
+
+  /// A frame that failed the selfie gate without being offered (a second
+  /// face, or none): a still waiting for confirmation is dropped.
+  void miss() => candidates.miss();
+
+  /// iOS: offer the analysed frame (already [observe]d). The frame kept is
+  /// the analysed one itself, so [placed] on it is all the gate needs.
+  void offerBgra(
+    LivenessFaceData face,
+    CameraImage image, {
+    required bool capturing,
+    required bool placed,
+  }) {
     if (!_turn(capturing) || image.planes.isEmpty) return;
     final plane = image.planes.first;
     _verdict(candidates.consider(
@@ -96,6 +127,7 @@ class LivenessSelfieRun {
       inStill: SelfieFace.inStill(face, ios: true),
       frameWidth: image.width,
       frameHeight: image.height,
+      placed: placed,
       sharpness: (rect) => bgraSharpness(plane.bytes, plane.bytesPerRow, rect),
       grab: () => BgraSelfieFrame(
         Uint8List.fromList(plane.bytes),
@@ -106,16 +138,18 @@ class LivenessSelfieRun {
     ));
   }
 
-  /// Android: offer the recorder's analysed face; [width] x [height] is the
-  /// upright frame, [grab] takes the recorder's current still.
+  /// Android: offer the recorder's analysed face (already [observe]d);
+  /// [width] x [height] is the upright frame, [grab] takes the recorder's
+  /// current still. That still is a frame AFTER the analysed one, so it
+  /// waits for [_kNativeConfirmFrames] later frames to pass the gate too.
   void offerNative(
     LivenessFaceData face, {
     required int width,
     required int height,
     required Future<Uint8List?> Function() grab,
     required bool capturing,
+    required bool placed,
   }) {
-    candidates.observe(face);
     if (!_turn(capturing) || width <= 0 || height <= 0) return;
     final now = DateTime.now();
     final last = _lastGrab;
@@ -125,10 +159,12 @@ class LivenessSelfieRun {
       inStill: SelfieFace.inStill(face, ios: false),
       frameWidth: width,
       frameHeight: height,
+      placed: placed,
+      confirmFrames: _kNativeConfirmFrames,
       admit: admit,
       grab: () {
         _lastGrab = now;
-        return StillSelfieFrame(grab());
+        return StillSelfieFrame(grab(), width: width, height: height, takenAt: now);
       },
     ));
   }
@@ -169,10 +205,28 @@ class LivenessSelfieRun {
   }
 
   /// The best frame of the run, encoded and cut to the standard frame. Null
-  /// when there is none, or it could not be encoded.
-  Future<Uint8List?> encodeBest() async {
+  /// when there is none, or it could not be encoded. What the capture knows
+  /// of the frame (its size, the moment, the camera's [facing]) is kept for
+  /// the selfie's upload (services/file_metadata).
+  Future<Uint8List?> encodeBest({String? facing}) async {
     final best = candidates.best;
     if (best == null) return null;
+    final frame = best.frame;
+    final selfie = await _encode(best);
+    if (selfie != null) {
+      rememberFileMetadata(
+          selfie,
+          frameCaptureMetadata(
+            takenAt: frame.takenAt,
+            width: frame.width,
+            height: frame.height,
+            facing: facing,
+          ));
+    }
+    return selfie;
+  }
+
+  Future<Uint8List?> _encode(SelfieCandidate<SelfieFrame> best) {
     return switch (best.frame) {
       BgraSelfieFrame(:final bytes, :final width, :final height, :final bytesPerRow) =>
         processSelfieFrame(

@@ -39,21 +39,32 @@ import 'dial_codes.g.dart';
 }
 
 /// National-format the raw digits for display ("8031234567" → "803 123 4567").
-/// Falls back to the bare digits when the country has no known format.
+/// The grouping leaves out the national prefix: the dial code sits next to the
+/// field, and "+234" beside "0803 123 4567" reads as a wrong number. Falls
+/// back to the bare digits when the country has no known format.
 String formatNationalDigits(String raw, String iso) {
   final digits = raw.replaceAll(RegExp(r'\D'), '');
   if (digits.isEmpty) return '';
-  try {
-    final parsed = PhoneNumber.parse(
-      digits,
-      callerCountry: IsoCode.values.byName(iso),
-      destinationCountry: IsoCode.values.byName(iso),
-    );
-    final formatted = parsed.format(format: PhoneNumberFormat.nsn);
-    return formatted.isEmpty ? digits : formatted;
-  } catch (_) {
-    return digits;
-  }
+  final formatted = _parse(digits, iso)?.format(format: PhoneNumberFormat.nsn);
+  return (formatted ?? '').isEmpty ? digits : formatted!;
+}
+
+/// The E.164 value for national digits typed in [iso]'s field
+/// ("08031234567" in NG → "+2348031234567").
+///
+/// Built from the parser's national significant number, never from the digits
+/// on screen: the display format is the parser's to change (9.1 added the
+/// national prefix to it), and a trunk 0 must not reach the payload. Digits the
+/// parser cannot place for [iso] (a partial or unknown number) are used as
+/// typed, so the field still emits on every keystroke.
+String phoneE164(String raw, String iso) {
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  final dial = kDialCodes[iso] ?? '234';
+  final parsed = _parse(digits, iso);
+  final national = parsed != null && parsed.isoCode.name == iso && parsed.nsn.isNotEmpty
+      ? parsed.nsn
+      : digits;
+  return '+$dial$national';
 }
 
 /// Real validity from the country's numbering plan, mirroring the web SDK's
@@ -62,14 +73,18 @@ String formatNationalDigits(String raw, String iso) {
 /// length guess for a country the parser does not cover, rather than blocking
 /// the user on it.
 bool phoneDigitsValid(String digits, String iso) {
-  final fallback = digits.length >= 6 && digits.length <= 15;
+  final parsed = _parse(digits, iso);
+  if (parsed == null) return digits.length >= 6 && digits.length <= 15;
+  return parsed.isValid();
+}
+
+/// [digits] read as a number dialled in [iso], or null when [iso] is not a
+/// country the parser knows or the digits cannot be parsed.
+PhoneNumber? _parse(String digits, String iso) {
   try {
-    return PhoneNumber.parse(
-      digits,
-      callerCountry: IsoCode.values.byName(iso),
-      destinationCountry: IsoCode.values.byName(iso),
-    ).isValid();
+    final country = IsoCode.values.byName(iso);
+    return PhoneNumber.parse(digits, callerCountry: country, destinationCountry: country);
   } catch (_) {
-    return fallback;
+    return null;
   }
 }

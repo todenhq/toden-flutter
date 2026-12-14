@@ -89,3 +89,22 @@ class MethodChannelDeviceIntel implements DeviceIntelPlatform {
         'requestHash': requestHash,
       });
 }
+
+/// Android: start preparing Play Integrity for [cloudProjectNumber] in the
+/// background, as soon as the session config names it, so the token provider
+/// is ready by submit: a first prepare takes seconds, more than a proof's whole
+/// bound, and Google recommends preparing well before the request. A no-op on
+/// any other platform or without a project. Never throws, never waits.
+Future<void> warmPlayIntegrity({
+  required String? platform,
+  required String? cloudProjectNumber,
+}) async {
+  final project = cloudProjectNumber?.trim();
+  if (platform != 'android' || project == null || project.isEmpty) return;
+  try {
+    await MethodChannelDeviceIntel._channel
+        .invokeMethod<void>('playIntegrityWarm', {'cloudProjectNumber': project});
+  } catch (_) {
+    // Best-effort: the token request prepares again if this could not.
+  }
+}

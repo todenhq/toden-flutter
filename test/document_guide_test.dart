@@ -68,7 +68,7 @@ void main() {
     test(
         'reserves what React Native reserves: the top bar + 16 above, the '
         'bottom row + 24 below', () {
-      expect(band.topReserve, 59 + 68);
+      expect(band.topReserve, 59 + 76);
       expect(band.bottomReserve, 34 + 128);
     });
 
@@ -83,10 +83,10 @@ void main() {
     test('is far bigger than the landscape slip it replaces', () {
       final turned = documentGuideRect(phone, upright, band: band);
       final flat = documentGuideRect(phone, kNinSlipGuideAspect);
-      // About 272 x 563 against 346 x 167: the slip's long side gets the
+      // About 268 x 555 against 346 x 167: the slip's long side gets the
       // screen's height.
-      expect(turned.height, closeTo(563, 2));
-      expect(turned.width, closeTo(272, 2));
+      expect(turned.height, closeTo(555, 2));
+      expect(turned.width, closeTo(268, 2));
       expect(turned.height / flat.width, greaterThan(1.2));
       expect(turned.width / flat.height, greaterThan(1.2));
     });

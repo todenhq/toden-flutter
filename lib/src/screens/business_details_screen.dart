@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/business.dart';
 import '../config/business_details_validity.dart';
+import '../config/business_region.dart' show regionAnswered;
+import '../config/business_register_gap.dart';
 import '../config/business_prefill.dart';
 import '../config/business_search.dart';
 import '../config/registration_hint.dart';
@@ -15,6 +17,7 @@ import 'business_check_panel.dart';
 import 'business_details_parts.dart' show BusinessCountryRow;
 import 'business_details_fields.dart';
 import 'business_picked_section.dart';
+import 'business_not_listed.dart';
 import 'business_number_entry.dart';
 import 'business_region_select.dart';
 import 'business_search.dart';
@@ -39,13 +42,12 @@ class BusinessDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
-  String _phase = 'pick'; // 'pick' | 'details'
+  String _stepPhase = 'pick'; // 'pick' | 'details'
   // No search by name (the workflow switched it off, or the server refused it
   // for this attempt) asks for the registration number on the first screen;
   // Continue still checks the register and fills the second. Never "no
   // matches", which reads as "not registered".
   String? _searchRefused;
-  bool _manualEntry = false;
   // The search carries the region picker; without it number entry has to.
   List<BusinessRegion> _regions = const [];
   String? _regionsCountry;
@@ -71,8 +73,15 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
 
   bool get _searchOn => nameSearchOffered(_cfg) && _searchRefused == null;
 
-  /// Regions for number entry, loaded once per country when no search is
-  /// carrying the picker.
+  /// "Not in the registry?" opens the full form at once, typed in, and its
+  /// Continue asks no register (config/business_register_gap.dart). Always
+  /// the full form, coming back to the step too.
+  bool get _manual =>
+      isManualEntry(ref.read(kYCNotifierProvider).businessCheck.status);
+  String get _phase => _manual ? 'details' : _stepPhase;
+
+  /// Regions for number entry (or the typed-in form), loaded once per country
+  /// when no search is carrying the picker.
   void _ensureRegions(String country, bool numberEntry) {
     if (!numberEntry || _regionsCountry == country) return;
     _regionsCountry = country;
@@ -121,6 +130,14 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
     setState(() {});
   }
 
+  /// "Not in the registry?" and back (the test-result pin and what is
+  /// cleared: the notifier's setBusinessManualEntry).
+  void _chooseManualEntry(bool on) {
+    ref.read(kYCNotifierProvider.notifier).setBusinessManualEntry(on);
+    _syncFromState();
+    setState(() => _stepPhase = 'pick');
+  }
+
   Future<void> _onContinue() async {
     final notifier = ref.read(kYCNotifierProvider.notifier);
     // The paid registry check — awaited, so the details screen opens already
@@ -143,7 +160,7 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
         notifier.applyBusinessPrefill(prefill.patch, prefill.prefilled);
       }
       _syncFromState();
-      setState(() => _phase = 'details');
+      setState(() => _stepPhase = 'details');
       return;
     }
     notifier.nextStep();
@@ -168,8 +185,25 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
     final regHint = registrationNumberHint(country, productDef,
         t: context.verificationText, language: context.flowLanguage);
 
-    final modes = cfg.companyInfoModes;
-    final showCompanyInfo = cfg.showsCompanyInfo;
+    // The workflow's requirements, and on the details screen, once a register
+    // could not find the company, every field the server asked for as well
+    // (config/business_register_gap.dart): shown and required whatever the
+    // workflow set for it.
+    final DetailsRequirements workflowRequirements = (
+      modes: cfg.companyInfoModes,
+      nameRequired: cfg.requireRegistrationName,
+    );
+    final requirements = _phase == 'details'
+        ? detailsRequirementsForCheck(
+            workflowRequirements,
+            status: s.businessCheck.status,
+            registerGapRequiredFields:
+                s.businessCheck.registerGapRequiredFields,
+          )
+        : workflowRequirements;
+    final modes = requirements.modes;
+    final nameRequired = requirements.nameRequired;
+    final showCompanyInfo = modes.values.any((m) => m != CompanyInfoMode.off);
     final showContactEmail = cfg.needsKeyPeopleContactEmail;
 
     final regNumber = (s.registrationNumber ?? '').trim();
@@ -186,21 +220,22 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
     final view = businessPickView(
       searchOffered: nameSearchOffered(cfg),
       refused: _searchRefused != null,
-      manualEntry: _manualEntry,
       picked: picked,
     );
-    _ensureRegions(country, view.numberEntry);
-    final regions = view.numberEntry ? _regions : const <BusinessRegion>[];
+    final manual = isManualEntry(s.businessCheck.status);
+    _ensureRegions(country, view.numberEntry || manual);
+    final regions =
+        view.numberEntry || manual ? _regions : const <BusinessRegion>[];
     final isFormValid = businessDetailsValid(
       phase: _phase,
       values: businessFieldValues(s),
       modes: modes,
       product: product,
       numberValid: numberValid,
-      nameRequired: cfg.requireRegistrationName,
+      nameRequired: nameRequired,
       showContactEmail: showContactEmail,
-      regionMissing:
-          regions.isNotEmpty && (s.businessSubdivisionCode ?? '').isEmpty,
+      regionMissing: !regionAnswered(
+          regions, s.businessSubdivisionCode, s.businessRegionNotListed),
     );
     final checking = s.businessCheck.status == 'checking';
     // Production never shows the test-result toggle, and never honours a pin.
@@ -222,6 +257,8 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
               // The product list narrows per country, so a stale pick is
               // cleared rather than carried into a refused submission.
               _set('product', '');
+              // And so do the regions.
+              ref.read(kYCNotifierProvider.notifier).setBusinessRegion('');
             },
           ),
           const SizedBox(height: UiSpacing.md),
@@ -264,7 +301,7 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
                 _set('registrationNumber', hit.registrationNumber);
                 _set('registrationName', pickedBusinessName(hit.name));
               },
-              onManualEntry: () => setState(() => _manualEntry = true),
+              onManualEntry: () => _chooseManualEntry(true),
             ),
           ),
 
@@ -294,7 +331,7 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
             regHint: regHint,
             numberValid: numberValid,
             formatOk: formatOk,
-            requireName: cfg.requireRegistrationName,
+            requireName: nameRequired,
             regCtrl: _regCtrl,
             nameCtrl: _nameCtrl,
             country: country,
@@ -302,6 +339,8 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
             isSandbox: isSandbox,
             onChanged: _set,
           ),
+        if (_phase == 'details' && manual)
+          BusinessSearchInsteadLink(onTap: () => _chooseManualEntry(false)),
         if (_phase == 'details') BusinessRegionSelect(regions: regions),
         if (_phase == 'details')
           BusinessDetailsFields(
@@ -309,12 +348,13 @@ class _BusinessDetailsScreenState extends ConsumerState<BusinessDetailsScreen> {
             regHint: regHint,
             numberValid: numberValid,
             formatOk: formatOk,
-            requireName: cfg.requireRegistrationName,
+            requireName: nameRequired,
             country: country,
             geoCountry: s.serverConfig.geoCountry,
             modes: modes,
             showCompanyInfo: showCompanyInfo,
             showContactEmail: showContactEmail,
+            showRegisterNote: registerRecordNoteShown(s.businessCheck.status),
             regCtrl: _regCtrl,
             nameCtrl: _nameCtrl,
             contactEmailCtrl: _contactEmailCtrl,

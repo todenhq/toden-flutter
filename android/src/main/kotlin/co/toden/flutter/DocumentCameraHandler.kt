@@ -13,7 +13,8 @@ import io.flutter.view.TextureRegistry
  * Channel plumbing for the native document camera ([DocumentCamera]).
  *
  *  * method channel `kyc_sdk_flutter/document_camera` — start / record / capture
- *    / dispose
+ *    / dispose. `start` takes the camera picked in "Select camera"
+ *    (`cameraId`) and answers with the camera bound and the device's list.
  *  * event channel `kyc_sdk_flutter/document_camera/text` — the recognized text
  *    lines of each analysed frame, which drive Dart's auto-capture gate
  *
@@ -89,6 +90,9 @@ class DocumentCameraHandler(
               "rotation" to cam.rotationDegrees,
               "previewWidth" to cam.previewBufferWidth,
               "previewHeight" to cam.previewBufferHeight,
+              // "Select camera": the camera bound and every one to pick from.
+              "cameraId" to cam.cameraId,
+              "cameras" to cam.cameras.map { it.toMap() },
             ),
           )
         }

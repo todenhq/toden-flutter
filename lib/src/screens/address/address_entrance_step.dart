@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import '../../providers/verification_provider.dart';
 import '../../providers/verification_state.dart';
 import '../../widgets/ui_button.dart';
 import '../../widgets/sticky_actions.dart';
+import '../../widgets/upload_error_sheet.dart';
 import 'address_entrance_framing.dart';
 import 'address_flow_scaffold.dart';
 import 'address_photo_dropzone.dart';
@@ -104,8 +107,21 @@ class _AddressEntranceStepState extends ConsumerState<AddressEntranceStep>
     }
     final photo = result.photo;
     if (photo == null) return;
-    await flow.uploadPhoto(photo.bytes, photo.mimeType, photo.path,
+    await _send(photo);
+  }
+
+  /// Sends the picked photo. One that did not reach us opens the upload error
+  /// sheet: Try again sends the same photo, Choose another file picks again.
+  Future<void> _send(PickedAddressPhoto photo) async {
+    final failed = await flow.uploadPhoto(photo.bytes, photo.mimeType, photo.path,
         capture: photo.capture);
+    if (failed == null || !mounted) return;
+    await showUploadErrorSheet(
+      context,
+      failed,
+      onRetry: () => unawaited(_send(photo)),
+      onChooseAnother: () => unawaited(_pick()),
+    );
   }
 
   @override

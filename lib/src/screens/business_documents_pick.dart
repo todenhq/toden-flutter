@@ -15,13 +15,25 @@ part of 'business_documents_screen.dart';
 extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
   /// Picks the file for [group]: the source sheet offers the photo library,
   /// the camera (the SDK's own, titled with the group) and Files.
-  Future<void> _pick(BusinessDocumentGroup group) async {
+  /// [source] skips the sheet (the "Take a photo" tile opens the camera);
+  /// [allowCamera] false leaves the camera out of it (the "Upload a file"
+  /// tile, 2026-12-12).
+  Future<void> _pick(BusinessDocumentGroup group,
+      {MediaSource? source, bool allowCamera = true}) async {
     _rebuild(() => _error = null);
     final result = await pickDocument(context,
-        slotKey: group.key, cameraTitle: group.title);
+        slotKey: group.key,
+        cameraTitle: group.title,
+        source: source,
+        allowCamera: allowCamera);
     if (!mounted) return;
     if (result.error != null) {
       _fail(group.key, result.error!);
+      return;
+    }
+    final taken = result.photo;
+    if (taken != null) {
+      await _savePhoto(group, taken);
       return;
     }
     final file = result.file;
@@ -29,7 +41,56 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
     await _upload(group, file);
   }
 
-  Future<void> _upload(BusinessDocumentGroup group, PickedDocument file) async {
+  /// A photo off the camera: shown at once, then prepared and uploaded behind
+  /// its preview. Try again comes back here with the same photo.
+  Future<void> _savePhoto(
+      BusinessDocumentGroup group, PendingPhoto<PickedDocument> photo) async {
+    final key = group.key;
+    _rebuild(() {
+      _error = null;
+      _pending[key] = photo..retrying();
+    });
+    final PickedDocument file;
+    try {
+      file = await photo.prepared();
+    } on PhotoSaveException catch (e) {
+      if (_pending[key] == photo) _fail(key, e.message);
+      return;
+    } catch (_) {
+      if (!mounted || _pending[key] != photo) return;
+      _fail(key,
+          context.verificationText('uploadDocument.pick.photoUnreadable'));
+      return;
+    }
+    // Retaken meanwhile: the newer photo is the one saved.
+    if (!mounted || _pending[key] != photo) return;
+    await _upload(group, file);
+  }
+
+  /// A Sandbox sample (widgets/sample_document_action.dart): its bytes are
+  /// known as the sample, so the upload names it and sends nothing
+  /// (config/sample_documents.dart). Filed as the group's document it is, and
+  /// read for its people as any upload is. Mirrors the web SDK's takeSample.
+  Future<void> _takeSample(BusinessDocumentGroup group, PickedSample picked) {
+    final documentType =
+        groupDocumentOf(picked.sample, [for (final type in group.types) type.key]);
+    return _upload(
+      group,
+      PickedDocument(
+        bytes: picked.bytes,
+        mimeType: 'image/jpeg',
+        fileName: '${picked.sample.id}.jpg',
+        capture: UploadCapture.upload,
+      ),
+      documentType: documentType,
+    );
+  }
+
+  /// [documentType] files the upload as that document of the group (a
+  /// sample, whose document is known); otherwise the group's first, until the
+  /// server recognises it.
+  Future<void> _upload(BusinessDocumentGroup group, PickedDocument file,
+      {String? documentType}) async {
     final key = group.key;
     final bytes = file.bytes;
     final sizeError = uploadSizeError(file.mimeType, bytes.length,
@@ -43,15 +104,15 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
     final t = context.verificationText;
     try {
       final notifier = ref.read(kYCNotifierProvider.notifier);
-      final mediaId = await notifier.api
-          .upload(bytes, file.mimeType, MediaType.businessDocument,
-              capture: file.capture);
+      final mediaId = await notifier.api.upload(
+          bytes, file.mimeType, MediaType.businessDocument,
+          capture: file.capture);
       if (!mounted) return;
       notifier.setBusinessDocuments(withGroupUpload(
         group,
         ref.read(kYCNotifierProvider).businessDocuments,
         BusinessDocumentUpload(
-          type: group.types.first.key,
+          type: documentType ?? group.types.first.key,
           group: key,
           mediaId: mediaId,
           fileName: file.fileName,
@@ -67,6 +128,7 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
       unawaited(notifier.readDocumentPeople(group, mediaId));
       _rebuild(() {
         _uploadingKey = null;
+        _pending.remove(key);
         _forget(key);
         if (isPdf) {
           _pdfKeys.add(key);
@@ -77,9 +139,35 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
     } on VerificationApiException catch (e) {
       _fail(key, e.message ?? t('business.documents.errorUpload'));
       widget.onError?.call(e);
-    } catch (_) {
+      _showUploadError(group, e, file, documentType);
+    } catch (e) {
       _fail(key, t('business.documents.errorUpload'));
+      _showUploadError(group, e, file, documentType);
     }
+  }
+
+  /// The failure in the upload error sheet, over the step as it was left: Try
+  /// again sends the same file (a camera photo through its own retry, so its
+  /// preview says Saving again); "Choose another file" opens the file sources.
+  void _showUploadError(BusinessDocumentGroup group, Object error,
+      PickedDocument file, String? documentType) {
+    if (!mounted) return;
+    final pending = _pending[group.key];
+    unawaited(showUploadErrorSheet(
+      context,
+      error,
+      onRetry: () {
+        if (!mounted) return;
+        if (pending != null && _pending[group.key] == pending) {
+          _savePhoto(group, pending);
+        } else {
+          _upload(group, file, documentType: documentType);
+        }
+      },
+      onChooseAnother: () {
+        if (mounted) _pick(group, allowCamera: false);
+      },
+    ));
   }
 
   void _forget(String key) {
@@ -89,6 +177,16 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
 
   void _fail(String key, String message) {
     if (!mounted) return;
+    // A camera photo keeps its preview, with the message, Try again and
+    // Retake on it.
+    final pending = _pending[key];
+    if (pending != null) {
+      _rebuild(() {
+        _uploadingKey = null;
+        pending.fail(message);
+      });
+      return;
+    }
     // The group keeps whatever it held: a failed replacement is not a removal.
     _rebuild(() {
       _uploadingKey = null;
@@ -100,6 +198,7 @@ extension _BusinessDocumentPickOps on _BusinessDocumentsScreenState {
     final notifier = ref.read(kYCNotifierProvider.notifier);
     _rebuild(() {
       _error = null;
+      _pending.remove(group.key);
       _forget(group.key);
     });
     notifier.setBusinessDocuments(withoutGroupUpload(

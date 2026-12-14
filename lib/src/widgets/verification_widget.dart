@@ -58,6 +58,7 @@ import 'multi_id_progress.dart';
 import 'ui_pulse_loader.dart';
 import 'workflow_gate.dart';
 import '../screens/liveness_screen.dart';
+import '../screens/biometric_consent_gate.dart';
 import '../screens/submitted_screen.dart';
 import '../utils/resolve_url.dart';
 import 'bright_screen_boost.dart';
@@ -73,6 +74,8 @@ import 'icons/icons.dart';
 import '../config/scope.dart';
 import '../utils/journey_client.dart' show recordFlowClosed, recordJourneyEvent;
 import 'repeat_refusal_screen.dart';
+import 'test_result_sheet.dart';
+import '../config/test_result.dart' show testResultControlShown, testResultPickerOn;
 
 /// Maps the appearance's initial theme to a ThemeMode. Null appearance/theme
 /// and the explicit `system` value both follow the device setting.
@@ -414,7 +417,6 @@ class _VerificationFlowWidgetState
 
   /// The step screen itself, inside the multi-ID wrapper: see _screenWithMultiId.
   final _multiIdScreenKeys = <VerificationStep, GlobalKey>{};
-
   // Ensures a fatal config-load failure is reported to onError at most once.
   bool _configErrorReported = false;
   // Ensures a cancelled session is reported to onError at most once.
@@ -784,7 +786,9 @@ class _VerificationFlowWidgetState
             message: blockingMessage,
             onClose: closeFlow,
           )
-        : _screenWithMultiId(step);
+        // The tester's Test result sheet opens over the step when Continue
+        // on the opening step is held for it (widgets/test_result_sheet.dart).
+        : TestResultSheetHost(child: _screenWithMultiId(step));
 
     // The flow's own close, for a full-screen screen a step opens over the
     // header (the photo camera): the header X's handler, or null exactly when
@@ -835,6 +839,8 @@ class _VerificationFlowWidgetState
     ) {
       final sheet = VerificationBottomSheet(
         environment: state.serverConfig.environment,
+        // Named in the strip while a tester has forced the result.
+        testOutcome: testResultPickerOn(state) ? state.testOutcome : null,
         title: blockingMessage != null ? '' : meta.title,
         description: blockingMessage != null ? null : meta.description,
         progress: blockingMessage != null ? null : progress,
@@ -853,6 +859,14 @@ class _VerificationFlowWidgetState
         onToggleTheme:
             config.showThemeToggle && !brightScreen ? onToggleTheme : null,
         languageSelector: config.languageSelector == true,
+        // The tester's Test result control: offered, picked, not submitted.
+        testerControl: !state.immersiveCapture &&
+            testResultControlShown(
+              state,
+              submitted: blockingMessage != null ||
+                  repeat != null ||
+                  step == VerificationStep.submitted,
+            ),
         progressStyle: config.progressStyle,
         // Hide the brand bar on a fatal config error — show a clean, chrome-free
         // error screen (just the theme/fullscreen controls), like the web SDK.
@@ -1158,7 +1172,11 @@ class _VerificationFlowWidgetState
         VerificationStep.documentCapture =>
           DocumentCaptureScreen(onError: _reportError),
         VerificationStep.idInput => const IdInputScreen(),
-        VerificationStep.liveness => LivenessScreen(onError: _reportError),
+        // The flow's face capture (a selfie when the liveness check is off):
+        // biometric consent first, when the server says this session must ask.
+        VerificationStep.liveness => BiometricConsentGate(
+            child: LivenessScreen(onError: _reportError),
+          ),
         VerificationStep.submitted => SubmittedScreen(
             onSubmitted: widget.onSubmit,
             onError: _reportError,

@@ -9,6 +9,7 @@ import '../../widgets/themed_sheet.dart';
 import 'address_area_fields.dart';
 import 'address_detail_fields.dart';
 import '../../i18n/text_scope.dart';
+import '../../widgets/sheet_bar.dart';
 
 export 'address_detail_fields.dart' show AddressDetailsPatch;
 
@@ -21,7 +22,8 @@ export 'address_detail_fields.dart' show AddressDetailsPatch;
 // the parent only receives what they actually edit.
 //
 // Each typed field honours its workflow mode (address_field_modes.dart):
-// 'off' hides it, 'required' marks it and holds the pin step's Continue.
+// 'off' hides it, 'required' holds the pin step's Continue and keeps its label
+// plain while the others carry the "Optional" pill.
 // Mirrors the web and RN SDKs' DetailsSheet; keep the three in lockstep. The
 // SDK's own floating sheet supplies the handle and close control, so this is
 // only the body.
@@ -160,7 +162,9 @@ class _AddressDetailsBodyState extends State<_AddressDetailsBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: UiSpacing.xs),
+              // The title and its line scroll with the fields, under the
+              // pinned bar (2026-12-12).
+              const UiSheetLargeTitle(),
               if (streetSection)
                 AddressSectionHeading(t('address.details.streetSection')),
               addressFieldPair(
@@ -197,12 +201,9 @@ class _AddressDetailsBodyState extends State<_AddressDetailsBody> {
                 const SizedBox(height: UiSpacing.sm),
               AddressEditField(
                 label: t(widget.isBusiness
-                    ? widget.directionsRequired
-                        ? 'address.details.directions.business'
-                        : 'address.details.directions.business.optional'
-                    : widget.directionsRequired
-                        ? 'address.details.directions'
-                        : 'address.details.directions.optional'),
+                    ? 'address.details.directions.business'
+                    : 'address.details.directions'),
+                required: widget.directionsRequired,
                 hint: t('address.details.directions.placeholder'),
                 maxLength: 500,
                 multiline: true,

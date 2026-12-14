@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -490,6 +491,131 @@ void main() {
         expect(device.said, ['Move closer']);
         expect(player.played, isEmpty);
         expect(async.pendingTimers, isEmpty);
+      });
+    });
+  });
+
+  // The step going with its selfie taken: the phrase being said is heard out,
+  // as on the web, where the step outlives the camera; nothing after it.
+  group('the step going', () {
+    test('a clip playing when the step goes with its selfie taken plays to its end; the waiting phrase is dropped', () {
+      fakeAsync((async) {
+        final s = withClips(async);
+        say(async, s, 'Hold still');
+        say(async, s, 'Good.');
+        final stops = player.stops + device.stops;
+        s.leave(selfieTaken: true);
+        async.flushMicrotasks();
+
+        // Not cut: nothing stopped or released while the clip plays.
+        async.elapse(longestPhrase('Hold still') - const Duration(milliseconds: 1));
+        expect(player.stops + device.stops, stops);
+        expect(player.disposed, isFalse);
+        expect(device.disposed, isFalse);
+
+        // Once it ends, everything is released and the waiting phrase never comes.
+        player.end();
+        async.flushMicrotasks();
+        expect(player.disposed, isTrue);
+        expect(device.disposed, isTrue);
+        async.elapse(const Duration(seconds: 10));
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(device.said, isEmpty);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('nothing new is said once the step has gone', () {
+      fakeAsync((async) {
+        final s = withClips(async);
+        say(async, s, 'Hold still');
+        s.finish();
+        say(async, s, 'Nod your head');
+        player.end();
+        async.elapse(const Duration(seconds: 10));
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(device.said, isEmpty);
+      });
+    });
+
+    test('a device phrase is heard out too', () {
+      fakeAsync((async) {
+        final s = speaker(_Assets());
+        say(async, s, 'Hold still');
+        say(async, s, 'Good.');
+        final stops = device.stops;
+        s.finish();
+        async.flushMicrotasks();
+        expect(device.stops, stops);
+        expect(device.disposed, isFalse);
+
+        device.end();
+        async.flushMicrotasks();
+        expect(device.disposed, isTrue);
+        async.elapse(const Duration(seconds: 10));
+        expect(device.said, ['Hold still']);
+      });
+    });
+
+    test('a phrase whose end never comes is still released, by its watchdog', () {
+      fakeAsync((async) {
+        final s = withClips(async);
+        say(async, s, 'Hold still');
+        s.finish();
+        async.elapse(longestPhrase('Hold still'));
+        expect(player.disposed, isTrue);
+        expect(device.disposed, isTrue);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('with nothing sounding (the pause after a phrase), everything goes at once', () {
+      fakeAsync((async) {
+        final s = withClips(async);
+        say(async, s, 'Hold still');
+        player.end();
+        say(async, s, 'Good.');
+        s.finish();
+        async.flushMicrotasks();
+        expect(player.disposed, isTrue);
+        async.elapse(const Duration(seconds: 10));
+        expect(player.played, ['clip:presence.position.holdStill']);
+        expect(device.said, isEmpty);
+      });
+    });
+
+    test('a phrase still waiting for its clip has not started, so it is dropped', () {
+      fakeAsync((async) {
+        final assets = _Assets()..holdClips = true;
+        final s = withClips(async, assets: assets);
+        say(async, s, 'Hold still');
+        s.finish();
+        async.elapse(kFirstClipGrace + const Duration(seconds: 10));
+        expect(player.played, isEmpty);
+        expect(device.said, isEmpty);
+        expect(player.disposed, isTrue);
+      });
+    });
+
+    test('the liveness screen lets its speaker go this way when it is disposed', () {
+      final screen = File('lib/src/screens/liveness_screen.dart').readAsStringSync();
+      expect(screen, contains('_speaker.leave(selfieTaken: _phase == LivenessPhase.complete)'));
+      expect(screen, isNot(contains('_speaker.dispose()')));
+    });
+
+    test('leaving mid-check stops the voice at once, as the web does', () {
+      fakeAsync((async) {
+        final s = withClips(async);
+        say(async, s, 'Nod your head');
+        say(async, s, 'Hold still');
+        final stops = player.stops;
+        s.leave(selfieTaken: false);
+        async.flushMicrotasks();
+        expect(player.stops, stops + 1);
+        expect(player.disposed, isTrue);
+        async.elapse(const Duration(seconds: 10));
+        expect(player.played, ['clip:presence.challenge.nod']);
+        expect(device.said, isEmpty);
       });
     });
   });

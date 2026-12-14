@@ -5,8 +5,10 @@ import '../config/bank_account.dart';
 import '../config/bank_account_resume.dart';
 import '../config/business.dart';
 import '../config/business_application.dart';
+import '../config/business_check_resume.dart';
 import '../config/id_types.dart';
 import '../config/supporting_documents.dart';
+import '../config/test_result.dart';
 import '../utils/step_log.dart';
 import 'address_step_order.dart';
 import '../config/liveness_resume.dart';
@@ -131,8 +133,9 @@ VerificationState restoredState(
   final idTypeKey = data['selectedIdType'] as String?;
   final restoredSlots = _restoredMultiIdSlots(data['multiIdSlots']);
 
-  // The company documents. Restored as uploaded, without a thumbnail: the
-  // snapshot carries ids, never preview bytes. The server has already dropped
+  // The company documents. Restored as uploaded by id: the snapshot carries
+  // ids, never preview bytes (the page fetches its file back,
+  // services/restored_media.dart). The server has already dropped
   // any whose upload expired, so each one here can still be submitted.
   // An entry saved before uploads named their group carries only its type; the
   // step still finds its group by that type, and it is submitted by type.
@@ -160,8 +163,8 @@ VerificationState restoredState(
   ];
 
   // Uploads restore as ids alone — the snapshot carries no preview bytes, so
-  // the slot renders as uploaded without a thumbnail. Anything unreadable is
-  // dropped rather than restored half-formed.
+  // the slot fetches its file back by id (services/restored_media.dart).
+  // Anything unreadable is dropped rather than restored half-formed.
   final supportingDocuments = <SupportingDocumentUpload>[
     for (final row in (data['supportingDocuments'] as List?) ?? const [])
       if (row is Map)
@@ -230,6 +233,22 @@ VerificationState restoredState(
     businessEmail: _nonEmpty(business['email']) ?? s.businessEmail,
     businessPhone: _nonEmpty(business['phone']) ?? s.businessPhone,
     businessWebsite: _nonEmpty(business['website']) ?? s.businessWebsite,
+    businessContactEmail: _nonEmpty(business['contactEmail']) ?? s.businessContactEmail,
+    businessDateOfIncorporation:
+        _nonEmpty(business['dateOfIncorporation']) ?? s.businessDateOfIncorporation,
+    businessTaxId: _nonEmpty(business['taxId']) ?? s.businessTaxId,
+    businessVatNumber: _nonEmpty(business['vatNumber']) ?? s.businessVatNumber,
+    businessCompanyType: _nonEmpty(business['companyType']) ?? s.businessCompanyType,
+    businessNatureOfBusiness: _nonEmpty(business['natureOfBusiness']) ?? s.businessNatureOfBusiness,
+    // The region answer: a listed region, or "isn't listed" (exactly one).
+    businessSubdivisionCode: _nonEmpty(business['subdivisionCode']) ?? s.businessSubdivisionCode,
+    businessRegionNotListed: business['regionNotListed'] is bool
+        ? business['regionNotListed'] as bool
+        : s.businessRegionNotListed,
+    businessSandboxOutcome: _nonEmpty(business['sandboxOutcome']) ?? s.businessSandboxOutcome,
+    // A register gap or a company typed in by choice, which the details
+    // screen and the submission depend on (config/business_check_resume.dart).
+    businessCheck: restoredBusinessCheck(data['businessCheck']) ?? s.businessCheck,
     keyPeople: keyPeople.isNotEmpty ? keyPeople : s.keyPeople,
     businessDocuments: businessDocuments.isNotEmpty ? businessDocuments : s.businessDocuments,
     applicantRole: app['applicantRole'] is String
@@ -256,6 +275,12 @@ VerificationState restoredState(
     // addressFromProgressJson, which coerces every other field on the way in.
     address: addressFromProgressJson(data['address']) ?? s.address,
     bankAccount: restoredBank ?? s.bankAccount,
+    // The tester's Test result pick (config/test_result.dart).
+    testOutcome: testOutcomeOf(data['testOutcome']) ?? s.testOutcome,
+    // ...and having answered it, Real result included.
+    testOutcomeChosen: testOutcomeOf(data['testOutcome']) != null ||
+        data['testOutcomeChosen'] == true ||
+        s.testOutcomeChosen,
   );
 }
 

@@ -84,18 +84,16 @@ class BusinessDocumentNumber extends StatelessWidget {
   }
 }
 
-/// A small rounded label: tinted for a required group, muted otherwise.
+/// A small rounded muted label (the tucked row's "Next").
 class BusinessDocumentPill extends StatelessWidget {
   const BusinessDocumentPill({
     super.key,
     required this.label,
-    this.tinted = false,
     this.small = false,
     this.onMuted = false,
   });
 
   final String label;
-  final bool tinted;
   final bool small;
 
   /// On a tucked card's muted fill: drawn on the page colour instead.
@@ -109,17 +107,13 @@ class BusinessDocumentPill extends StatelessWidget {
       padding:
           const EdgeInsets.symmetric(horizontal: UiSpacing.sm, vertical: 2),
       decoration: BoxDecoration(
-        color: tinted
-            ? colors.primary.withValues(alpha: 0.1)
-            : onMuted
-                ? colors.background
-                : colors.backgroundSecondary,
+        color: onMuted ? colors.background : colors.backgroundSecondary,
         borderRadius: BorderRadius.circular(UiRadius.full),
       ),
       child: Text(
         label,
         style: text.bodySmall.copyWith(
-          color: tinted ? colors.primary : colors.textSecondary,
+          color: colors.textSecondary,
           fontWeight: FontWeight.w500,
           fontSize: small ? 11 : null,
         ),

@@ -2,16 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../config/theme.dart';
+import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
+import 'ui_field.dart';
 
 // ─── Input ────────────────────────────────────────────────────────────────────
 
 class UiInput extends StatefulWidget {
   final String? label;
 
-  /// Marks the label with an asterisk in the error colour: a field the flow
-  /// will not continue without.
+  /// A field the flow will not continue without. Its label stays plain (never
+  /// an asterisk); a screen reader hears "Required" after it.
   final bool required;
+
+  /// The pill beside an optional field's label ("Optional"); null otherwise.
+  final String? optionalTag;
   final String? hint;
   final String? errorText;
   final String? helperText;
@@ -48,6 +53,7 @@ class UiInput extends StatefulWidget {
     super.key,
     this.label,
     this.required = false,
+    this.optionalTag,
     this.hint,
     this.errorText,
     this.helperText,
@@ -232,20 +238,25 @@ class _UiInputState extends State<UiInput> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.label != null) ...[
-          Text.rich(TextSpan(
-            text: widget.label,
-            style: text.label,
-            children: [
-              if (widget.required)
-                TextSpan(
-                  text: ' *',
-                  style: text.label.copyWith(color: UiColors.error),
-                ),
-            ],
-          )),
-          const SizedBox(height: UiSpacing.xs),
+          // The label row as UiField draws it: plain when required, the pill
+          // when optional. The field below carries the spoken name.
+          UiFieldLabel(widget.label!,
+              optionalTag: widget.optionalTag, controlNamed: true),
+          SizedBox(
+              height: UiFieldLabel.gapUnder(
+                  optional: widget.optionalTag != null, plain: UiSpacing.xs)),
         ],
-        field,
+        // Always wrapped, so a label arriving later never reparents the field.
+        Semantics(
+          label: widget.label == null
+              ? null
+              : fieldSpokenName(widget.label!,
+                  optionalTag: widget.optionalTag,
+                  required: widget.required,
+                  requiredWord:
+                      context.verificationText('general.field.required')),
+          child: field,
+        ),
         if (hasError) ...[
           const SizedBox(height: UiSpacing.xs),
           Row(

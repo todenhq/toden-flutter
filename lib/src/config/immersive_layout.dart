@@ -11,15 +11,16 @@
 //
 // An 8pt rhythm throughout:
 //
-//   topInset + 8   top bar: back, document pill, side badge (44 high)
+//   topInset + 16  top bar: back, document pill, side badge (44 high)
 //          + 12    the instruction, up to 2 lines
 //          + 16    the guide
 //          ...
 //          + 24    the bottom row: upload, shutter, torch, with captions
 //   bottomInset + 16
 
-/// From the top safe inset to the top bar.
-const double kImmersiveTopBarOffset = 8;
+/// From the top safe inset to the top bar: the side margin, so the top row
+/// sits as far from the top as from the sides (user, 2026-12-11).
+const double kImmersiveTopBarOffset = 16;
 
 /// Height of the top bar's controls, and the smallest touch target.
 const double kImmersiveTopBarHeight = 44;

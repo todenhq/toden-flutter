@@ -4,6 +4,7 @@ import 'package:toden_flutter/toden_flutter.dart';
 import 'package:toden_flutter/src/config/theme.dart';
 import 'package:toden_flutter/src/screens/proof_of_address_parts.dart';
 import 'package:toden_flutter/src/widgets/ui_spinner.dart';
+import 'package:toden_flutter/src/widgets/uploaded_document_page.dart';
 
 // How the proof of address comes in: the capture tiles the workflow asks for,
 // a progress row while it uploads, then the uploaded card with Replace and
@@ -83,7 +84,7 @@ void main() {
         onReplace: () {},
         onRemove: () {},
       )));
-      expect(find.byType(PoaPage), findsOneWidget);
+      expect(find.byType(UploadedDocumentPage), findsOneWidget);
       expect(find.text('PDF'), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });

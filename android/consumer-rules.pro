@@ -20,3 +20,11 @@
 # nothing while the camera ran: no document detected, no MRZ, no face.
 -keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
 -keep class com.google.mlkit.**.*Registrar { <init>(); }
+
+# Play Integrity (signed capture and the device check). The library ships no
+# rules of its own and is already obfuscated; keeping its public API whole
+# costs a few kilobytes and means no shrinker setting in a host's release
+# build can ever leave a Play-installed app unable to ask for a token, a
+# failure no debug build would show.
+-keep class com.google.android.play.core.integrity.** { *; }
+-dontwarn com.google.android.play.core.integrity.**

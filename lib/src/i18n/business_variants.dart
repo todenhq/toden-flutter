@@ -32,8 +32,10 @@ const Map<String, String> kBusinessVariantTexts = {
   'contact.email.footer.business': 'We only use this to verify your business.',
   'contact.phone.title.business': 'Verify your business phone number',
   'contact.phone.intro.business':
-      "We'll send a one-time code by {channel} to confirm this number belongs to your business.",
+      "We'll send a one-time code by {channel}.",
   'contact.phone.label.business': 'Business phone number',
+  'contact.entry.emailTitle.business': 'Confirm your business email',
+  'contact.entry.phoneTitle.business': 'Confirm your business phone number',
   'questionnaire.title.business': 'A few questions about your business',
   'questionnaire.description.business':
       'This information is required for compliance and helps keep your business account safe.',

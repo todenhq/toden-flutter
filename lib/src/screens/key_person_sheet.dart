@@ -8,6 +8,7 @@ import '../config/theme.dart';
 import '../widgets/ui_button.dart';
 import '../widgets/themed_sheet.dart';
 import 'key_person_form.dart';
+import '../widgets/sheet_bar.dart';
 
 // ─── Add/edit key-person sheet ───────────────────────────────────────────────
 //
@@ -161,7 +162,14 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
                 // The sheets' own side padding (sheet_parts.dart;
                 // 2026-12-02).
                 padding: const EdgeInsets.symmetric(horizontal: UiSpacing.lg),
-                child: KeyPersonForm(
+                // The title scrolls with the form, under the pinned bar
+                // (2026-12-12).
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const UiSheetLargeTitle(),
+                    KeyPersonForm(
                   entry: _draft,
                   section: widget.section,
                   nameCtrl: _name,
@@ -174,6 +182,8 @@ class _KeyPersonSheetBodyState extends State<_KeyPersonSheetBody> {
                   combinedPctError: combinedPctError,
                   emailRequiredFor: widget.emailRequiredFor,
                   onChange: (entry) => setState(() => _draft = entry),
+                ),
+                  ],
                 ),
               ),
             ),

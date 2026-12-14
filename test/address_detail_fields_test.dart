@@ -4,11 +4,13 @@ import 'package:toden_flutter/src/config/address_field_modes.dart';
 import 'package:toden_flutter/src/config/theme.dart';
 import 'package:toden_flutter/src/screens/address/address_area_fields.dart';
 import 'package:toden_flutter/src/screens/address/address_detail_fields.dart';
+import 'package:toden_flutter/src/widgets/ui_field.dart';
 
 // ─── The edit-details fields honour their workflow modes ─────────────────────
 //
-// A required field wears its mark, an off field is not rendered, and the
-// area section disappears whole when nothing in it is offered. The rule
+// A required field has a plain label (never an asterisk) and an optional one
+// the "Optional" pill, an off field is not rendered, and the area section
+// disappears whole when nothing in it is offered. The rule
 // itself is pinned by address_field_modes_test.dart (shared vectors); this
 // is the widget half.
 
@@ -29,8 +31,9 @@ Map<String, AddressFieldMode> _modes(Map<String, AddressFieldMode> over) => {
 
 void main() {
   group('AddressEditField', () {
-    testWidgets('marks a required field with an asterisk in the error colour',
+    testWidgets('a required field has a plain label and says Required',
         (tester) async {
+      final semantics = tester.ensureSemantics();
       await tester.pumpWidget(_host(AddressEditField(
         label: 'City',
         maxLength: 80,
@@ -38,15 +41,14 @@ void main() {
         controller: _controller(tester),
         onChanged: (_) {},
       )));
-      final label = tester.widget<Text>(find.text('City *'));
-      final span = label.textSpan! as TextSpan;
-      expect(span.text, 'City');
-      final mark = span.children!.single as TextSpan;
-      expect(mark.text, ' *');
-      expect(mark.style?.color, UiColors.error);
+      expect(find.text('City'), findsOneWidget);
+      expect(find.textContaining('*', findRichText: true), findsNothing);
+      expect(find.byType(UiOptionalTag), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(r'^City, Required')), findsOneWidget);
+      semantics.dispose();
     });
 
-    testWidgets('an optional field carries no mark', (tester) async {
+    testWidgets('an optional field carries the Optional pill', (tester) async {
       await tester.pumpWidget(_host(AddressEditField(
         label: 'City',
         maxLength: 80,
@@ -54,7 +56,11 @@ void main() {
         onChanged: (_) {},
       )));
       expect(find.text('City'), findsOneWidget);
-      expect(find.text('City *'), findsNothing);
+      expect(
+          find.descendant(
+              of: find.byType(UiOptionalTag), matching: find.text('Optional')),
+          findsOneWidget);
+      expect(find.textContaining('*', findRichText: true), findsNothing);
     });
   });
 
@@ -79,7 +85,8 @@ void main() {
       expect(find.text('Country'), findsNothing);
     });
 
-    testWidgets('hides only the fields that are off and marks the required ones',
+    testWidgets('hides only the fields that are off; only the optional ones '
+        'carry the pill',
         (tester) async {
       await tester.pumpWidget(_host(AddressAreaFields(
         modes: _modes({
@@ -95,10 +102,13 @@ void main() {
       )));
       expect(find.text('Area and region'), findsOneWidget);
       expect(find.text('Neighbourhood'), findsOneWidget);
-      expect(find.text('City *'), findsOneWidget);
+      expect(find.text('City'), findsOneWidget);
       expect(find.text('State'), findsNothing);
       expect(find.text('Area code'), findsOneWidget);
       expect(find.text('Country'), findsOneWidget);
+      // Neighbourhood and area code are optional; the required city is plain.
+      expect(find.byType(UiOptionalTag), findsNWidgets(2));
+      expect(find.textContaining('*', findRichText: true), findsNothing);
     });
   });
 }

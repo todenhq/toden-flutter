@@ -98,6 +98,9 @@ const Map<String, String> kWidgetTexts = {
   'uploadDocument.source.filesCaption': 'PDF or image from Files',
   'common.cancel': 'Cancel',
   'address.presence.reasonDone': 'Done.',
+  // A required field's spoken name ends with it (widgets/ui_field.dart): the
+  // label itself carries no marker.
+  'general.field.required': 'Required',
   // The select field and its sheet.
   'general.select.placeholder': 'Select an option',
   'general.select.search': 'Search',
@@ -124,6 +127,23 @@ const Map<String, String> kWidgetTexts = {
   'uploadDocument.camera.frontCaptured': 'Front captured',
   'uploadDocument.camera.backCaptured': 'Back captured',
   'uploadDocument.camera.goBack': 'Go back',
+  // The document camera's "Select camera" button and sheet
+  // (widgets/camera_chooser.dart, config/camera_choice.dart).
+  'general.camera.switch': 'Switch camera',
+  'general.camera.select': 'Select camera',
+  'general.camera.inUse': 'In use',
+  'general.camera.back': 'Back camera',
+  'general.camera.backUltraWide': 'Back ultra wide camera',
+  'general.camera.backTelephoto': 'Back telephoto camera',
+  // The combined back cameras: the iPhone's (services/combined_cameras.dart)
+  // and Android's logical cameras (services/native_document_camera.dart).
+  'general.camera.backQuad': 'Back quad camera',
+  'general.camera.backTriple': 'Back triple camera',
+  'general.camera.backDualWide': 'Back dual wide camera',
+  'general.camera.backDual': 'Back dual camera',
+  'general.camera.front': 'Front camera',
+  'general.camera.external': 'External camera',
+  'general.camera.numberedKind': '{camera} {n}',
   'uploadDocument.camera.uploadCaption': 'Upload',
   'uploadDocument.camera.uploadHint':
       'Choose a photo of your document instead of using the camera.',
@@ -186,11 +206,11 @@ const Map<String, String> kWidgetTexts = {
   'selectDocument.idInput.titleGeneric': 'Enter your ID number',
   'selectDocument.idInput.title': 'Enter your {idLabel}',
   'contact.phone.intro':
-      "We'll send a one-time code by {channel} to confirm this number belongs to you.",
+      "We'll send a one-time code by {channel}.",
   'contact.phone.introNoChannel':
-      "We'll send a one-time code to confirm this number belongs to you.",
+      "We'll send a one-time code.",
   'contact.phone.introNoChannel.business':
-      "We'll send a one-time code to confirm this number belongs to your business.",
+      "We'll send a one-time code.",
   'contact.email.codeSent':
       'Enter the {codeLength}-digit code we sent to {destination}.',
   'contact.email.codeSentAlphanumeric':
@@ -206,4 +226,12 @@ const Map<String, String> kWidgetTexts = {
   // Several IDs in one flow.
   'selectDocument.multiId.slot': 'ID {number}',
   'selectDocument.multiId.progress': 'ID {number} of {count}',
+  // "Use a sample document", Sandbox only (widgets/sample_document_action.dart).
+  // The samples' own names come from the server.
+  'uploadDocument.sample.use': 'Use a sample document',
+  'uploadDocument.sample.pickerTitle': 'Choose a sample document',
+  'uploadDocument.sample.pickerBody':
+      'Made-up test documents for Sandbox. Nothing is uploaded from your device.',
+  'uploadDocument.sample.failed':
+      'The sample could not be loaded. Try again, or capture a document instead.',
 };

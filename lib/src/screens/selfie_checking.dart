@@ -16,12 +16,24 @@ import '../i18n/text_scope.dart';
 class SelfieChecking extends StatelessWidget {
   final ({int attempt, int total})? retryInfo;
 
-  const SelfieChecking({super.key, this.retryInfo});
+  /// The check said yes: the tick shows for the hold before the step moves on
+  /// (config/check_passed_hold.dart).
+  final bool passed;
+
+  const SelfieChecking({super.key, this.retryInfo, this.passed = false});
 
   @override
   Widget build(BuildContext context) {
     final retry = retryInfo;
     final t = context.verificationText;
+    // Once the check passes, the words say so with the tick (user, 2026-12-11).
+    if (passed) {
+      return SubmittedWaitingView(
+        title: t('presence.check.passedTitle'),
+        description: t('presence.check.passedDescription'),
+        passed: true,
+      );
+    }
     return SubmittedWaitingView(
       title: t('presence.check.handoverTitle'),
       description: retry == null
@@ -29,6 +41,7 @@ class SelfieChecking extends StatelessWidget {
           : t('presence.review.retrying',
               vars: {'attempt': retry.attempt, 'total': retry.total}),
       retrying: retry != null,
+      passed: passed,
     );
   }
 }

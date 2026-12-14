@@ -24,16 +24,52 @@ const double kCardRingStroke = 3;
 /// own ([kRingGap]).
 const double kCardRingGap = 7;
 
-/// Gap between two of the ring's parts, along it: the camera's own
-/// ([kRingSegmentGap]). The ends are round, so what is seen is this less the
-/// line.
-const double kCardRingPartGap = 12;
+/// Gap between two of the ring's parts, along it: 10, as the React Native SDK
+/// draws it (user, 2026-12-13); the camera keeps [kRingSegmentGap]. The ends
+/// are round, so what is seen is this less the line.
+const double kCardRingPartGap = 10;
 
 /// The ring's parts, as on the selfie camera.
 const int kCardRingParts = 4;
 
 /// How far the ring reaches past the card on every side.
 const double kCardRingReach = kCardRingGap + kCardRingStroke;
+
+/// The ring's numbers at one size: its line, the clear gap inside it, the gap
+/// between its parts.
+class CardRingSpec {
+  const CardRingSpec(
+      {required this.line, required this.gap, required this.partGap});
+  final double line;
+  final double gap;
+  final double partGap;
+
+  /// How far it reaches past the card on every side, its line included.
+  double get reach => gap + line;
+}
+
+/// The full-size ring (the review's card, the address photo).
+const CardRingSpec kTileRing = CardRingSpec(
+    line: kCardRingStroke, gap: kCardRingGap, partGap: kCardRingPartGap);
+
+/// The same ring at a small card's size (the uploaded document's page beside
+/// its name), as React Native draws it (lib/documentTile SMALL_RING; user,
+/// 2026-12-12: "RN has this document cut borders on it, add it to react and
+/// flutter").
+const CardRingSpec kSmallRing = CardRingSpec(line: 2, gap: 3, partGap: 6);
+
+/// The same ring at thumbnail size (a 48 point picture), as React Native's
+/// THUMB_RING.
+const CardRingSpec kThumbRing = CardRingSpec(line: 1.5, gap: 2, partGap: 4.5);
+
+/// The ring for a card [width] wide, its ring included, as React Native's
+/// ringFor: heavier in proportion as the picture gets smaller, so it still
+/// reads, never heavier than the full size's.
+CardRingSpec cardRingFor(double width) {
+  if (width < 72) return kThumbRing;
+  if (width < 160) return kSmallRing;
+  return kTileRing;
+}
 
 /// The card's corner for a card [width] wide: a real card's, never rounder
 /// than [cap], the workflow's own radius (`UiRadius.sm`).

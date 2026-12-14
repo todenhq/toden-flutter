@@ -30,6 +30,11 @@ class BusinessDetailsFields extends StatelessWidget {
   final Map<CompanyInfoField, TextEditingController> infoCtrls;
   final String phoneValue;
   final bool contactEmailValid;
+
+  /// Whether the company information says it is checked against the
+  /// register's record (config/business_register_gap.dart
+  /// registerRecordNoteShown).
+  final bool showRegisterNote;
   final void Function(String key, String value) onChanged;
 
   const BusinessDetailsFields({
@@ -51,6 +56,7 @@ class BusinessDetailsFields extends StatelessWidget {
     required this.contactEmailValid,
     required this.onChanged,
     this.geoCountry,
+    this.showRegisterNote = true,
   });
 
   @override
@@ -69,7 +75,6 @@ class BusinessDetailsFields extends StatelessWidget {
           nameCtrl: nameCtrl,
           onChanged: onChanged,
         ),
-
         if (showCompanyInfo) ...[
           const SizedBox(height: UiSpacing.md),
           BusinessCompanyInfoFields(
@@ -78,10 +83,10 @@ class BusinessDetailsFields extends StatelessWidget {
             country: country,
             geoCountry: geoCountry,
             phoneValue: phoneValue,
+            showRegisterNote: showRegisterNote,
             onChanged: (field, value) => onChanged(field.key, value),
           ),
         ],
-
         if (showContactEmail) ...[
           const SizedBox(height: UiSpacing.md),
           BusinessContactEmailField(

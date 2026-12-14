@@ -27,3 +27,4 @@ final livenessCameraOnProvider = StateProvider<bool>((ref) => false);
 // changes (user report 2026-12-08). The screen publishes it; scoped per flow
 // by verificationFlowOverrides.
 final selfieHandingOverProvider = StateProvider<bool>((ref) => false);
+

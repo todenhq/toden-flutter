@@ -20,8 +20,6 @@ const Map<String, String> kBusinessDocumentTexts = {
   'business.documents.group.tax': 'Tax registration',
   'business.documents.group.regulatory': 'Licences and permits',
   'business.documents.group.other': 'Other documents',
-  'business.documents.status.required': 'Required',
-  'business.documents.status.optional': 'Optional',
   'business.documents.status.next': 'Next',
   'business.documents.skipped': 'Skipped',
   'business.documents.change': 'Change',

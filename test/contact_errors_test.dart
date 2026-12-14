@@ -21,8 +21,8 @@ void main() {
     expect(describeSendError(refusal('invalid_destination', {'reason': 'something_else'})), old);
   });
 
-  test('keeps the rate limit copy', () {
+  test('says calmly that a code cannot be sent just now', () {
     expect(describeSendError(refusal('send_rate_limited')),
-        'Too many codes requested. Please wait a while and try again.');
+        "We can't send a code right now. Please wait a moment and try again.");
   });
 }

@@ -11,7 +11,6 @@ import '../providers/poa_step.dart';
 import '../config/poa_subtypes.dart' show poaKindDays;
 import '../providers/verification_state.dart';
 import '../providers/step_order.dart';
-import '../screens/contact_verification_channel.dart' show channelLabel;
 import '../config/address_flow.dart' show kAddressFlowOrder;
 import 'document_info_pill.dart' show shortDocumentLabel;
 import 'ready_primer_content.dart' show inSentence;
@@ -165,7 +164,10 @@ StepMeta flowStepMeta(
     );
   }
   if (step == VerificationStep.contactEmail || step == VerificationStep.contactPhone) {
-    meta = _contactMeta(step, meta, config, state, scopedBusiness, t);
+    // The step's own content carries the line under its title (the entry and
+    // code screens, 2026-12-13, as React Native), so the header has the title
+    // alone and never says it twice.
+    meta = StepMeta(meta.title);
   }
   if (step == VerificationStep.documentCapture) {
     meta = _documentMeta(config, state, t);
@@ -176,54 +178,6 @@ StepMeta flowStepMeta(
   // The hand-over's loading screen carries its own title, as the submitted
   // step's does, so the two match and nothing jumps (2026-12-08).
   if (step == VerificationStep.liveness && selfieHandingOver) meta = const StepMeta('');
-  return meta;
-}
-
-/// The contact steps turn their promise ("we'll send a code") into an
-/// instruction once a code is out, naming the channel the user picked. Only
-/// state raised by THIS step counts: both contact steps are the same screen.
-StepMeta _contactMeta(VerificationStep step, StepMeta meta, VerificationConfig config,
-    VerificationState state, bool scopedBusiness, TextFn t) {
-  final isPhone = step == VerificationStep.contactPhone;
-  final live = state.contactChannel == (isPhone ? 'phone' : 'email');
-  // The channel the code goes by, named only once one is picked.
-  final channel = isPhone && live && state.contactVia.isNotEmpty
-      ? channelLabel(state.contactVia, t)
-      : null;
-  if (live && state.contactDestination.isNotEmpty) {
-    final length = (isPhone
-            ? config.phoneVerification?.codeLength
-            : config.emailVerification?.codeLength) ??
-        6;
-    final alphanumeric = (isPhone
-            ? config.phoneVerification?.alphanumericCode
-            : config.emailVerification?.alphanumericCode) ??
-        false;
-    final key = !isPhone
-        ? 'contact.email.codeSent'
-        : channel == null
-            ? 'contact.phone.codeSentNoChannel'
-            : 'contact.phone.codeSent';
-    return StepMeta(
-      meta.title,
-      t(alphanumeric ? '${key}Alphanumeric' : key, vars: {
-        'codeLength': length,
-        'destination': state.contactDestination,
-        'channel': channel,
-      }),
-    );
-  }
-  if (isPhone) {
-    return StepMeta(
-      meta.title,
-      channel == null
-          ? t(scopedBusiness
-              ? 'contact.phone.introNoChannel.business'
-              : 'contact.phone.introNoChannel')
-          : t(scopedBusiness ? 'contact.phone.intro.business' : 'contact.phone.intro',
-              vars: {'channel': channel}),
-    );
-  }
   return meta;
 }
 

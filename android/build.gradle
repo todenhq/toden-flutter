@@ -58,7 +58,12 @@ android {
     }
 
     defaultConfig {
-        minSdk 21
+        // 24: what this plugin's own dependencies already demand of every host
+        // (flutter_nfc_kit, flutter_tts, webview_flutter_android and
+        // image_picker_android declare 24, Flutter's own default), and above
+        // the 23 Play Integrity 1.5.0+ needs. 21 here had become a promise no
+        // host could take up.
+        minSdk 24
         // Keep rules every host app's release build applies (WorkManager's
         // Room database, which R8 otherwise breaks at launch).
         consumerProguardFiles 'consumer-rules.pro'
@@ -141,9 +146,11 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
 
     // Play Integrity, Standard API (PlayIntegrity.kt): the device-intel
-    // attestation. Used only when the server names a Google Cloud project;
-    // without Play services the request fails and nothing is sent.
-    implementation 'com.google.android.play:integrity:1.4.0'
+    // attestation and the signed capture. Used only when the server names a
+    // Google Cloud project; without Play services the request fails and
+    // nothing is sent. 1.6.0 is the version Google's setup guide names
+    // (checked 2026-12-13); since 1.5.0 it needs minSdk 23 (see minSdk above).
+    implementation 'com.google.android.play:integrity:1.6.0'
 
     // PresenceFoldTest runs on the JVM, where android.jar's org.json is a
     // stub — the real library stands in for unit tests only.

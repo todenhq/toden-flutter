@@ -9,6 +9,7 @@ import '../config/id_types.dart' show IdTypeConfig;
 import '../config/immersive_layout.dart';
 import '../services/document_framing_gate.dart';
 import 'document_ghost.dart';
+import 'camera_chooser.dart';
 import 'document_info_pill.dart';
 import 'document_plugin_preview.dart';
 import 'document_scan_overlay.dart';
@@ -113,6 +114,10 @@ class DocumentViewfinder extends StatelessWidget {
   /// that slot empty.
   final VoidCallback? onUpload;
 
+  /// The cameras to choose between, at the right of the top bar. Null, or
+  /// fewer than two cameras, leaves that slot empty.
+  final CameraChoice? cameraChoice;
+
   const DocumentViewfinder({
     super.key,
     required this.controller,
@@ -141,6 +146,7 @@ class DocumentViewfinder extends StatelessWidget {
     this.turning = false,
     this.onBack,
     this.onUpload,
+    this.cameraChoice,
   });
 
   @override
@@ -245,6 +251,7 @@ class DocumentViewfinder extends StatelessWidget {
             documentLabel: shortDocumentLabel(idType, hintLabel, t),
             // A one-sided document is not labelled Front (2026-12-02).
             isBack: twoSided ? isBack : null,
+            cameraChoice: cameraChoice,
           ),
         ),
 

@@ -13,6 +13,7 @@
 // captioning a key it recognises.
 
 import '../i18n/translate.dart' show TextFn, defaultTextFn;
+import 'proof_of_address.dart' show PoaCapture;
 
 /// One requested supporting document, as the workflow configures it.
 /// How the applicant provides a document. An unknown mode from a newer
@@ -285,8 +286,8 @@ class SupportingDocumentUpload {
       };
 
   /// Restores a saved session's upload. The preview is deliberately dropped —
-  /// progress carries ids, not bytes — so a resumed slot shows as uploaded
-  /// without a thumbnail.
+  /// progress carries ids, not bytes — so a resumed slot fetches its file back
+  /// by [mediaId] (services/restored_media.dart).
   static SupportingDocumentUpload? fromJson(Map<String, dynamic> json) {
     final type = json['type'];
     final mediaId = json['mediaId'];
@@ -338,8 +339,31 @@ String supportingDocumentsIntro(List<ResolvedSupportingDocument> slots,
         : t('supportingDocuments.intro.required.all', vars: {'total': total});
   }
 
-  // Mixed, and the only case where the asterisk earns its place on the screen.
+  // Mixed, and the only case where pointing at the cards' "Optional" pill
+  // earns its place (never an asterisk, the forms' convention since
+  // 2026-12-11).
   // The noun agrees with the TOTAL, which is always two or more here.
   return t('supportingDocuments.intro.mixed',
       vars: {'required': required, 'total': total});
 }
+
+/// PURE. Which of proof of address's two tiles a supporting document's empty
+/// card shows (screens/proof_of_address_parts.dart PoaUploadActions): "Take a
+/// photo" and "Upload" side by side for a document that takes a file or a
+/// photo (and for the upload half of a signature that may be uploaded), the
+/// camera alone for one that must be photographed there and then, the upload
+/// alone for one that must be a file already on the device (user,
+/// 2026-12-12). A drawn-only signature has no tiles: it is signed on its pad.
+/// The web SDK's steps/supporting-document-tiles.ts and RN's
+/// lib/supportingDocumentTiles.ts.
+PoaCapture supportingTileCapture(SupportingDocumentCapture capture) =>
+    switch (capture) {
+      SupportingDocumentCapture.camera => PoaCapture.camera,
+      SupportingDocumentCapture.file => PoaCapture.file,
+      _ => PoaCapture.both,
+    };
+
+/// The same rule for any document input (2026-12-12): one that asks with no
+/// capture setting (the company documents) gets both tiles.
+PoaCapture documentTileCapture(SupportingDocumentCapture? capture) =>
+    capture == null ? PoaCapture.both : supportingTileCapture(capture);

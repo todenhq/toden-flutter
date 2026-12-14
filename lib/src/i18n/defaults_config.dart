@@ -143,6 +143,7 @@ const Map<String, String> kConfigTexts = {
   'business.companyInfo.companyType.label': 'Company type',
   'business.companyInfo.companyType.placeholder':
       'e.g. Private Limited Company',
+  'business.companyInfo.companyType.other': 'Other type',
   'business.companyInfo.natureOfBusiness.label': 'Nature of business',
   'business.companyInfo.natureOfBusiness.placeholder': 'What the company does',
   'keyPeople.role.director': 'Director',
@@ -243,7 +244,7 @@ const Map<String, String> kConfigTexts = {
   'supportingDocuments.intro.required.all':
       'We need all {total} of these documents to continue. Upload one for each item below.',
   'supportingDocuments.intro.mixed':
-      'We need {required} of these {total} documents to continue, marked with *. Upload the others if you have them.',
+      'We need {required} of these {total} documents to continue. Upload the ones marked Optional if you have them.',
 
   // ── Uploads (config/upload_limits.dart).
   'upload.limits.hint': 'PDF, JPG, PNG · PDF max 15 MB, images max 5 MB',
@@ -259,6 +260,8 @@ const Map<String, String> kConfigTexts = {
       'Camera access is required to take this photo. Please allow camera access, or upload a photo instead.',
   'photo.permissionDeniedNoUpload':
       'Camera access is required to take this photo. Please allow camera access to continue.',
+  'photo.taken': 'Got it. You can put the document down.',
+  'photo.saving': 'Saving…',
 
   // ── The selfie: its check and its upload (config/selfie_capture_check.dart,
   // config/selfie_upload_wait.dart, config/liveness_attempts.dart).

@@ -18,6 +18,7 @@ import '../liveness/face_continuity.dart';
 import '../liveness/selfie_pick.dart' show SelfieFace;
 import '../liveness/selfie_review.dart' show SelfieScene;
 import '../liveness/selfie_shutter.dart' show SelfieGuidance;
+import '../liveness/spoken_prompts.dart' show positionGuidanceText;
 import '../liveness/liveness_types.dart';
 import '../liveness/camera_colour.dart';
 import '../liveness/camera_colour_switch.dart';
@@ -27,6 +28,8 @@ import '../liveness/passive_hold.dart';
 import '../liveness/prompt_timeline.dart';
 import '../liveness/response_watch.dart';
 import '../liveness/sharpest_still.dart';
+import '../services/file_metadata/file_metadata.dart'
+    show cameraStillMetadata, rememberFileMetadata;
 import '../services/image_service.dart';
 import 'leave_question_provider.dart';
 import 'verification_provider.dart';
@@ -911,12 +914,26 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// base64-encodes it, and transitions to [LivenessPhase.complete]. Call from
   /// the screen after taking a picture. The work runs in an isolate / on a
   /// native thread, so it doesn't block the UI isolate.
-  Future<void> captureSelfie(Uint8List imageBytes, {SelfieFace? cut}) async {
+  ///
+  /// The camera's own details (EXIF) are read from [imageBytes], the still
+  /// before it is cut and re-encoded, with the moment [takenAt] and the
+  /// camera's [facing] for what it leaves out, and kept for the selfie's
+  /// upload (services/file_metadata). Best effort: it never holds the
+  /// capture or the upload.
+  Future<void> captureSelfie(Uint8List imageBytes,
+      {SelfieFace? cut, DateTime? takenAt, String? facing}) async {
     if (state.phase != LivenessPhase.capturing) return;
+    final shotAt = takenAt ?? DateTime.now();
     // Single pass: bake orientation, cut to the standard selfie frame around
     // [cut] (liveness/selfie_pick.dart), brighten a backlit/dark face, size +
     // encode a sharp JPEG.
     final bytes = await processSelfieImage(imageBytes, cut: cut);
+    // Kept before the selfie is shown (its upload may start at once), read
+    // in a later turn so it never holds the capture.
+    rememberFileMetadata(
+        bytes,
+        Future(() =>
+            cameraStillMetadata(imageBytes, takenAt: shotAt, facing: facing)));
     _completeWithSelfie(bytes);
   }
 
@@ -930,15 +947,23 @@ class LivenessNotifier extends _$LivenessNotifier {
     _completeWithSelfie(jpegBytes, scene: scene);
   }
 
+  /// The camera frame the selfie [forSelfie] was cut from, for the review,
+  /// when it is encoded after the selfie is shown. Dropped when that selfie
+  /// is no longer the one taken (a retake, a restart).
+  void attachSelfieScene(SelfieScene scene, {required String forSelfie}) {
+    if (state.phase != LivenessPhase.complete) return;
+    if (!identical(state.selfieBase64, forSelfie)) return;
+    state = state.copyWith(selfieScene: scene);
+  }
+
   void _completeWithSelfie(Uint8List jpegBytes, {SelfieScene? scene}) {
     state = state.copyWith(
       phase: LivenessPhase.complete,
       selfieBase64: base64Encode(jpegBytes),
       selfieScene: scene,
-      // No line at all. The ring closing green on the same frame as the
-      // shutter IS the completion signal, and the review follows within the
-      // beat — narrating the upload over it said nothing the user needed.
-      instruction: '',
+      // "Capture complete", spoken and shown as on web (user, 2026-12-11).
+      // The screen closing next lets it finish (LivenessSpeaker.leave).
+      instruction: 'Capture complete',
       clearActiveChallenge: true,
       clearPositionGuidance: true,
     );
@@ -1039,8 +1064,31 @@ class LivenessNotifier extends _$LivenessNotifier {
   /// Told by the screen when the camera takes, or gives back, the display.
   void setFaceWindow(FaceWindow? window) => _faceWindow = window;
 
-  void _checkFacePosition(LivenessFaceData data) {
+  /// What is wrong with where the face sits on the final capture
+  /// (`too_far`, `too_close`, `off_centre`), or null when it is placed. The
+  /// rule the challenges use, as the React Native SDK's capture gate does.
+  String? capturePlacement(LivenessFaceData data) => _placementOf(data, moving: false);
+
+  String? _placementOf(LivenessFaceData data, {required bool moving}) {
     final faceSizeRatio = data.faceSizeRatio;
+    final window = _faceWindow;
+    if (window != null) {
+      // Full screen: the face has to sit INSIDE the window, not merely be a
+      // sensible size somewhere in the frame.
+      return faceWindowGuidance(
+        window,
+        faceWidth: faceSizeRatio,
+        centreX: data.faceCenterX,
+        centreY: data.faceCenterY,
+        moving: moving,
+      );
+    }
+    if (faceSizeRatio < _tooFarThreshold) return 'too_far';
+    if (faceSizeRatio > _tooCloseThreshold) return 'too_close';
+    return null;
+  }
+
+  void _checkFacePosition(LivenessFaceData data) {
     // Don't override position guidance in terminal / transition phases.
     if (state.phase == LivenessPhase.challengePassed ||
         state.phase == LivenessPhase.capturing ||
@@ -1049,29 +1097,14 @@ class LivenessNotifier extends _$LivenessNotifier {
       return;
     }
 
-    final String? newGuidance;
-    final window = _faceWindow;
-    if (window != null) {
-      // Full screen: the face has to sit INSIDE the window, not merely be a
-      // sensible size somewhere in the frame.
-      newGuidance = faceWindowGuidance(
-        window,
-        faceWidth: faceSizeRatio,
-        centreX: data.faceCenterX,
-        centreY: data.faceCenterY,
-        // A head direction moves the head off the centre on purpose too.
-        moving: state.phase == LivenessPhase.challenge &&
-            (_manager.current?.type == LivenessChallenge.turn ||
-                _manager.current?.type == LivenessChallenge.nod ||
-                isDirectionChallenge(_manager.current?.type)),
-      );
-    } else if (faceSizeRatio < _tooFarThreshold) {
-      newGuidance = 'too_far';
-    } else if (faceSizeRatio > _tooCloseThreshold) {
-      newGuidance = 'too_close';
-    } else {
-      newGuidance = null;
-    }
+    final newGuidance = _placementOf(
+      data,
+      // A head direction moves the head off the centre on purpose too.
+      moving: state.phase == LivenessPhase.challenge &&
+          (_manager.current?.type == LivenessChallenge.turn ||
+              _manager.current?.type == LivenessChallenge.nod ||
+              isDirectionChallenge(_manager.current?.type)),
+    );
 
     if (newGuidance != state.positionGuidance) {
       if (newGuidance == null) {
@@ -1138,14 +1171,17 @@ class LivenessNotifier extends _$LivenessNotifier {
 
   /// Says what to fix while the final capture waits for a frame that could be
   /// the selfie (liveness/selfie_shutter.dart). Null leaves the line as it is.
-  void showSelfieGuidance(SelfieGuidance? guidance) {
+  /// [placement] is the capture's placement (see [capturePlacement]) for
+  /// [SelfieGuidance.position].
+  void showSelfieGuidance(SelfieGuidance? guidance, {String? placement}) {
     if (state.phase != LivenessPhase.capturing || guidance == null) return;
     final line = switch (guidance) {
+      SelfieGuidance.position => positionGuidanceText(placement ?? ''),
       SelfieGuidance.lookStraight => kLookStraightInstruction,
       SelfieGuidance.moveCloser => kMoveCloserInstruction,
       SelfieGuidance.holdStill => kHoldStillInstruction,
     };
-    if (state.instruction == line) return;
+    if (line.isEmpty || state.instruction == line) return;
     state = state.copyWith(instruction: line);
   }
 
@@ -1260,10 +1296,15 @@ class LivenessNotifier extends _$LivenessNotifier {
     // warning: it does not count, and after a second of it the narrator shows
     // the way again.
     if (isDirectionChallenge(challenge.type)) {
+      // No rest taken (a flash-only check fell back to gestures, which skips
+      // the ready pause): the pose the first direction found is the rest.
+      // Each frame its own rest would never see the head move up or down.
+      final rest = _restPitch ??= data.headEulerAngleX;
       final step = _directionWatch.update(
         challenge.type,
         data,
-        _restPitch ?? data.headEulerAngleX,
+        rest,
+        atMs: clock(),
       );
       if (step == DirectionStep.done) {
         _onChallengePassed();

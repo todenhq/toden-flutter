@@ -9,6 +9,7 @@ import '../config/result_wait.dart';
 import '../config/scope.dart';
 import '../config/theme.dart';
 import '../providers/verification_provider.dart';
+import '../widgets/check_badge.dart';
 import '../widgets/ui_button.dart';
 import 'submitted_waiting_view.dart';
 import '../widgets/icons/icons.dart';
@@ -43,7 +44,8 @@ class SubmittedResultView extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<SubmittedResultView> createState() => _SubmittedResultViewState();
+  ConsumerState<SubmittedResultView> createState() =>
+      _SubmittedResultViewState();
 }
 
 class _SubmittedResultViewState extends ConsumerState<SubmittedResultView> {
@@ -120,7 +122,9 @@ class _SubmittedResultViewState extends ConsumerState<SubmittedResultView> {
     }
 
     final copy = describeOutcome(outcome,
-        verified: words.verified, declined: words.declined, t: textFnFor(config));
+        verified: words.verified,
+        declined: words.declined,
+        t: textFnFor(config));
     final colors = context.myazaColors;
     final text = context.myazaText;
     final (bg, fg, icon) = switch (copy.tone) {
@@ -143,35 +147,44 @@ class _SubmittedResultViewState extends ConsumerState<SubmittedResultView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: UiSpacing.xl),
-            Center(
-              child: Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: bg,
-                  border: Border.all(color: fg.withValues(alpha: 0.3), width: 2),
-                ),
-                child: UiIcon(icon, size: 44, color: fg),
-              )
-                  .animate()
-                  .scale(
-                    begin: const Offset(0.4, 0.4),
-                    end: const Offset(1.0, 1.0),
-                    duration: 450.ms,
-                    curve: Curves.easeOutBack,
-                  )
-                  .fadeIn(duration: 200.ms),
-            ),
+            // Success is the steps' solid tick (CheckBadge, user 2026-12-11);
+            // declined and neutral keep the soft ringed badge.
+            if (copy.tone == ResultTone.success)
+              const Center(child: CheckBadge())
+            else
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: bg,
+                    border:
+                        Border.all(color: fg.withValues(alpha: 0.3), width: 2),
+                  ),
+                  child: UiIcon(icon, size: 44, color: fg),
+                )
+                    .animate()
+                    .scale(
+                      begin: const Offset(0.4, 0.4),
+                      end: const Offset(1.0, 1.0),
+                      duration: 450.ms,
+                      curve: Curves.easeOutBack,
+                    )
+                    .fadeIn(duration: 200.ms),
+              ),
             const SizedBox(height: UiSpacing.lg),
-            Text(copy.title, style: text.heading1.copyWith(height: 1.2), textAlign: TextAlign.center)
+            Text(copy.title,
+                    style: text.heading1.copyWith(height: 1.2),
+                    textAlign: TextAlign.center)
                 .animate(delay: 200.ms)
                 .fadeIn(duration: 350.ms)
                 .moveY(begin: 8, end: 0, duration: 350.ms),
             const SizedBox(height: UiSpacing.sm),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: UiSpacing.lg),
-              child: Text(copy.description, style: text.bodyMedium, textAlign: TextAlign.center)
+              child: Text(copy.description,
+                      style: text.bodyMedium, textAlign: TextAlign.center)
                   .animate(delay: 320.ms)
                   .fadeIn(duration: 350.ms),
             ),
@@ -179,7 +192,9 @@ class _SubmittedResultViewState extends ConsumerState<SubmittedResultView> {
           ],
         ),
         if (widget.showDone)
-          UiButton(label: context.verificationText('common.done'), onPressed: widget.onDone)
+          UiButton(
+                  label: context.verificationText('common.done'),
+                  onPressed: widget.onDone)
               .animate(delay: 600.ms)
               .fadeIn(duration: 300.ms)
               .moveY(begin: 8, end: 0, duration: 300.ms)

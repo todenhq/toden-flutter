@@ -57,20 +57,7 @@ class _CapturedTickState extends State<CapturedTick> with SingleTickerProviderSt
 
   void _show() {
     if (!mounted) return;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _shown.value = 0;
-    if (still) {
-      _shown.animateTo(1, duration: const Duration(milliseconds: 120), curve: Curves.easeOutQuad);
-    } else {
-      // A spring that settles just past its mark: the RN tick's
-      // damping 14, stiffness 220, mass 0.8.
-      _shown.animateWith(SpringSimulation(
-        const SpringDescription(mass: 0.8, stiffness: 220, damping: 14),
-        0,
-        1,
-        0,
-      ));
-    }
+    popCapturedTick(_shown, still: MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     final words = widget.announcement;
     if (words != null && words.isNotEmpty) {
       SemanticsService.sendAnnouncement(View.of(context), words, Directionality.of(context));
@@ -87,42 +74,79 @@ class _CapturedTickState extends State<CapturedTick> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     if (!widget.visible) return const SizedBox.shrink();
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    const success = UiColors.success;
     return IgnorePointer(
       child: ClipRRect(
         borderRadius: widget.borderRadius,
         child: AnimatedBuilder(
           animation: _shown,
           builder: (context, _) {
-            final t = _shown.value;
-            final opacity = t.clamp(0.0, 1.0);
-            final scale = still ? 1.0 : 0.6 + 0.4 * t;
+            final opacity = _shown.value.clamp(0.0, 1.0);
             return Stack(
               fit: StackFit.expand,
               children: [
-                ColoredBox(color: success.withValues(alpha: 0.2 * opacity)),
+                ColoredBox(color: UiColors.success.withValues(alpha: 0.2 * opacity)),
                 Center(
-                  child: Opacity(
-                    opacity: opacity,
-                    child: Transform.scale(
-                      scale: scale,
-                      child: Container(
-                        key: const Key('captured-tick-circle'),
-                        width: widget.circleSize,
-                        height: widget.circleSize,
-                        decoration: const BoxDecoration(color: success, shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: CustomPaint(
-                          size: Size.square(widget.circleSize / 2),
-                          painter: const _TickPainter(),
-                        ),
-                      ),
-                    ),
+                  child: CapturedTickBadge(
+                    shown: _shown.value,
+                    still: still,
+                    size: widget.circleSize,
                   ),
                 ),
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Runs the tick's entrance on [shown], from 0 to 1: a spring that settles
+/// just past its mark (the RN tick's damping 14, stiffness 220, mass 0.8), or
+/// with reduced motion ([still]) a short fade.
+void popCapturedTick(AnimationController shown, {required bool still}) {
+  shown.value = 0;
+  if (still) {
+    shown.animateTo(1, duration: const Duration(milliseconds: 120), curve: Curves.easeOutQuad);
+  } else {
+    shown.animateWith(SpringSimulation(
+      const SpringDescription(mass: 0.8, stiffness: 220, damping: 14),
+      0,
+      1,
+      0,
+    ));
+  }
+}
+
+/// The ticked circle on its own: a solid success circle with a white tick,
+/// at [shown] of its entrance ([popCapturedTick]), scaling up from 0.6 as it
+/// fades in, or only fading when [still]. The frame's tick above and a passed
+/// check's tick (check_passed_mark.dart) both draw this one, so "done" looks
+/// the same everywhere.
+class CapturedTickBadge extends StatelessWidget {
+  const CapturedTickBadge({super.key, required this.shown, required this.still, this.size = 72});
+
+  final double shown;
+  final bool still;
+
+  /// The circle's diameter; the tick inside is half of it.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final opacity = shown.clamp(0.0, 1.0);
+    final scale = still ? 1.0 : 0.6 + 0.4 * shown;
+    return Opacity(
+      opacity: opacity,
+      child: Transform.scale(
+        scale: scale,
+        child: Container(
+          key: const Key('captured-tick-circle'),
+          width: size,
+          height: size,
+          decoration: const BoxDecoration(color: UiColors.success, shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: CustomPaint(size: Size.square(size / 2), painter: const _TickPainter()),
         ),
       ),
     );

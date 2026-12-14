@@ -6,16 +6,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/business_application.dart';
 import '../config/business_document_groups.dart';
+import '../config/photo_save.dart';
+import '../config/sample_documents.dart';
 import '../config/theme.dart';
+import '../config/upload_capture.dart';
 import '../config/upload_limits.dart';
 import '../i18n/text_scope.dart';
 import '../providers/business_documents_provider.dart';
 import '../providers/verification_provider.dart';
 import '../services/api_service.dart';
-import '../widgets/ui_button.dart';
+import '../widgets/photo_saving_preview.dart';
+import '../widgets/sample_document_action.dart';
+import '../widgets/step_footer.dart';
+import '../widgets/upload_error_sheet.dart';
 import 'business_document_carousel.dart';
 import 'business_document_group_panel.dart';
 import 'document_pick.dart';
+import '../widgets/media_source_sheet.dart' show MediaSource;
 
 part 'business_documents_pick.dart';
 
@@ -59,6 +66,10 @@ class _BusinessDocumentsScreenState
   // matters).
   final Map<String, Uint8List> _previews = {};
   final Set<String> _pdfKeys = {};
+
+  // A camera photo per group, shown at once and saved behind its preview
+  // (config/photo_save.dart) until its upload lands.
+  final Map<String, PendingPhoto<PickedDocument>> _pending = {};
 
   // Until the first frame lands, the open group is worked out from the uploads
   // (the first group with nothing in it); after that the provider holds it, so
@@ -114,6 +125,8 @@ class _BusinessDocumentsScreenState
     final uploaded = group == null ? null : groupUpload(group, uploads);
     final canContinue = group == null || canLeaveGroup(group, uploads);
     final skip = group != null && uploaded == null && canContinue;
+    final pending = group == null ? null : _pending[group.key];
+    final saving = pending?.saving ?? false;
 
     void next() {
       if (index < groups.length - 1) {
@@ -152,17 +165,47 @@ class _BusinessDocumentsScreenState
               previewBytes: _previews[group.key],
               isPdf: _pdfKeys.contains(group.key),
               onChoose: () => _pick(group),
+              // The empty card's two tiles (2026-12-12): the SDK's camera,
+              // and the source sheet without it, as proof of address.
+              onTakePhoto: () => _pick(group, source: MediaSource.camera),
+              onUpload: () => _pick(group, allowCamera: false),
               onRemove: () => _remove(group),
+              // A camera photo being saved, in place of the file.
+              pending: pending == null
+                  ? null
+                  : PhotoSavingPreview(
+                      photo: pending,
+                      label: group.title,
+                      onRetry: () => _savePhoto(group, pending),
+                      onRetake: () => _pick(group, source: MediaSource.camera),
+                    ),
+              // Sandbox and Development only: one of the server's sample
+              // company pages, filtered to the documents this group accepts,
+              // pinned above "Protected by" as the other document steps have
+              // it (2026-12-12). Draws nothing in Production or when no
+              // sample fits the group.
+              sampleAction: StepFooter(
+                child: SampleDocumentAction(
+                  type: MediaType.businessDocument,
+                  documents: [for (final type in group.types) type.key],
+                  disabled: _uploadingKey == group.key || saving,
+                  onPick: (picked) => _takeSample(group, picked.first),
+                ),
+              ),
             ),
           ),
         ],
         const SizedBox(height: UiSpacing.lg),
+        // "Saving…" while a photo is saved behind its preview.
         skip
-            ? UiButton.outline(
+            ? PhotoSavingButton(
+                saving: saving,
+                outline: true,
                 label: t('business.documents.skip'),
                 onPressed: _uploadingKey == null ? next : null,
               )
-            : UiButton(
+            : PhotoSavingButton(
+                saving: saving,
                 // Next while groups are still to come, Continue on the last.
                 label: t(index < groups.length - 1
                     ? 'business.documents.next'

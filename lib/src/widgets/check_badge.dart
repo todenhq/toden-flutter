@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-
-import '../config/theme.dart';
-import 'icons/icons.dart';
+import 'captured_tick.dart';
 
 // ─── Check badge ──────────────────────────────────────────────────────────────
 //
@@ -13,10 +10,12 @@ import 'icons/icons.dart';
 // uses a different mark mid-way makes the two moments look unrelated — the user
 // should recognise the same "that worked" signal wherever it appears.
 //
-// The entrance (scale 0.4 → 1 on easeOutBack, with a shorter fade) is part of
-// the identity, so it lives here rather than at each call site.
+// It is the steps' solid tick (CapturedTickBadge: a solid success circle, a
+// white tick) at 88, popping in on the same spring, so a passed check's tick
+// runs straight into the finished screen (user, 2026-12-11). With reduced
+// motion it fades in instead. The entrance lives here, not at each call site.
 
-class CheckBadge extends StatelessWidget {
+class CheckBadge extends StatefulWidget {
   /// Diameter. The submission screen uses the 88 default; smaller steps can
   /// scale it down without redrawing anything.
   final double size;
@@ -28,38 +27,39 @@ class CheckBadge extends StatelessWidget {
   const CheckBadge({super.key, this.size = 88, this.animate = true});
 
   @override
+  State<CheckBadge> createState() => _CheckBadgeState();
+}
+
+class _CheckBadgeState extends State<CheckBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shown =
+      AnimationController(vsync: this, value: widget.animate ? 0 : 1);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        popCapturedTick(_shown,
+            still: MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _shown.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-
-    final badge = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colors.successBg,
-        border: Border.all(
-          color: UiColors.success.withValues(alpha: 0.3),
-          width: 2,
-        ),
-      ),
-      child: UiIcon(
-        UiIcons.check,
-        // Keeps the glyph's proportion to the circle at any size.
-        size: size * 0.5,
-        color: UiColors.success,
-      ),
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return AnimatedBuilder(
+      animation: _shown,
+      builder: (context, _) => CapturedTickBadge(
+          shown: _shown.value, still: still, size: widget.size),
     );
-
-    if (!animate) return badge;
-
-    return badge
-        .animate()
-        .scale(
-          begin: const Offset(0.4, 0.4),
-          end: const Offset(1.0, 1.0),
-          duration: 450.ms,
-          curve: Curves.easeOutBack,
-        )
-        .fadeIn(duration: 200.ms);
   }
 }

@@ -39,6 +39,10 @@ public class KycSdkFlutterPlugin: NSObject, FlutterPlugin {
     // permission_handler (see CameraPermission.swift for why).
     CameraPermission.register(with: registrar)
 
+    // The combined back cameras (triple, dual wide, dual) the camera plugin
+    // does not list, for "Select camera" (see CombinedCameras).
+    CombinedCameras.register(with: registrar)
+
     // Screen brightness + AWB/AE lock for flash liveness (see CaptureTuning).
     CaptureTuning.register(with: registrar)
 

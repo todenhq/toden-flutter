@@ -292,6 +292,15 @@ class LivenessSpeaker {
   /// The newest phrase waiting for its turn.
   String? _waiting;
 
+  /// The phrase being said has started to sound (its clip plays, or the
+  /// device speaks it) and has not ended. False while it waits for its clip
+  /// and during the pause after it.
+  bool _sounding = false;
+
+  /// The step has gone ([finish]): nothing new is said, and everything is
+  /// released once the last phrase ends.
+  bool _closing = false;
+
   /// Bumped by every phrase and every stop, so a late end event from an
   /// earlier phrase, or a phrase still starting after a stop, is ignored.
   int _turn = 0;
@@ -397,7 +406,7 @@ class LivenessSpeaker {
   /// Says [text] once the phrase being said has finished. A loaded clip whose
   /// text matches plays; anything else goes to the device voice.
   void speak(String text) {
-    if (!_enabled || _disposed) return;
+    if (!_enabled || _disposed || _closing) return;
     final phrase = normaliseVoicePhrase(text);
     if (phrase.isEmpty || phrase == _lastSpoken) return;
     _lastSpoken = phrase;
@@ -410,6 +419,7 @@ class LivenessSpeaker {
 
   void _startPhrase(String text) {
     _speaking = normaliseVoicePhrase(text);
+    _sounding = false;
     final turn = ++_turn;
     void finished() => _finishPhrase(turn);
     // The watchdog allows for the wait on a loading clip; it starts over once
@@ -425,6 +435,7 @@ class LivenessSpeaker {
     final clip = await _clipFor(text);
     if (turn != _turn || _disposed) return;
     _setTurnTimer(longestPhrase(text), finished);
+    _sounding = true;
     if (clip != null && await _played(clip, finished)) return;
     if (turn != _turn) return;
     try {
@@ -453,8 +464,16 @@ class LivenessSpeaker {
   }
 
   /// The phrase of [turn] has been said: pause, then say the one waiting.
+  /// After [finish] it was the last: everything is released, nothing follows.
   void _finishPhrase(int turn) {
     if (turn != _turn || _speaking == null) return;
+    _sounding = false;
+    if (_closing) {
+      // Ended, or given up on by its watchdog: the phrase is over, so
+      // releasing cuts nothing.
+      unawaited(_release());
+      return;
+    }
     _setTurnTimer(kPauseBetweenPhrases, () {
       _speaking = null;
       final next = _waiting;
@@ -493,13 +512,41 @@ class LivenessSpeaker {
     _turnTimer = null;
     _speaking = null;
     _waiting = null;
+    _sounding = false;
   }
 
+  /// Stops everything and releases the device voice and the player.
   Future<void> dispose() async {
     _disposed = true;
     _endTurns();
     _readyClips.clear();
     await _silence();
+    await _release();
+  }
+
+  /// The step is going with its selfie taken. The phrase being said plays to
+  /// its end, as on the web, where the step outlives the camera (the
+  /// "Checking your selfie" hand-over) and its last words are heard out
+  /// rather than cut as the camera leaves. Nothing new is said from here, the
+  /// phrase waiting for its turn (or for its clip) is dropped, and the device
+  /// voice and the player are released once the phrase ends or its watchdog
+  /// fires. With nothing sounding it is [dispose].
+  Future<void> finish() async {
+    _closing = true;
+    _waiting = null;
+    _lastSpoken = null;
+    if (_speaking == null || !_sounding) return dispose();
+  }
+
+  /// The step is going: with its selfie taken, [finish]; else (a person
+  /// leaving mid-check) [dispose], so the voice stops at once, as the web's
+  /// does when its step unmounts.
+  Future<void> leave({required bool selfieTaken}) => selfieTaken ? finish() : dispose();
+
+  Future<void> _release() async {
+    _disposed = true;
+    _endTurns();
+    _readyClips.clear();
     await _quietly(_device.dispose);
     final player = _player;
     if (player != null) await _quietly(player.dispose);

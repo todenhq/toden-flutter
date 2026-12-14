@@ -36,8 +36,12 @@ void main() {
       expect(source, contains('final flowLanguage = shownLanguage(_config.language);'));
       expect(source, contains("'flowLanguage': flowLanguage,"));
       expect(source, contains("return {'flowLanguage': flowLanguage};"));
-      expect(RegExp(r'device: (?:withSilentCaptureDevice\()?await _collectDeviceMetadata\(').allMatches(source).length +
-              RegExp(r'deviceMetadata =\s+withSilentCaptureDevice\(await _collectDeviceMetadata\(\)').allMatches(source).length,
+      // Each kept in a local first, so the signed capture can be added once
+      // the request says which files it carries (_signRequest).
+      expect(
+          RegExp(r'(?:deviceMetadata|businessDevice|applicantDevice) =\s+(?:withSilentCaptureDevice\()?await _collectDeviceMetadata\(')
+              .allMatches(source)
+              .length,
           3);
     });
   });

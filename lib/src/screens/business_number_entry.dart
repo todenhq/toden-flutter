@@ -11,7 +11,7 @@ import 'business_picked_section.dart';
 import 'business_region_select.dart';
 
 // The first screen of the business step when there is no search by name
-// (switched off, refused, or "enter the number"): the registration number is
+// (switched off, or refused for this attempt): the registration number is
 // the whole question. The name is asked only when the workflow requires it;
 // the register supplies it on Continue, which then fills the details screen.
 // Mirrors the web and RN SDKs (lockstep).

@@ -16,6 +16,7 @@ import '../config/document_capture_preview.dart';
 import '../config/document_country_switch.dart' show DocumentCountryHint;
 import '../config/repeat_refusal.dart' show RepeatRefusal;
 import '../config/session_declined.dart' show SessionDeclined;
+import '../liveness/selfie_review.dart' show SelfieScene;
 
 // ─── KYC flow step ────────────────────────────────────────────────────────────
 //
@@ -216,6 +217,11 @@ class ServerSdkConfig {
   /// liveness/camera_colour_switch.dart, which the camera screens read.
   final bool cameraColourCheck;
 
+  /// Whether Core offers the tester's "Test result" card on this mount
+  /// (`testResultPicker: true` on /config or the workflow resolution;
+  /// config/test_result.dart).
+  final bool testResultPicker;
+
   const ServerSdkConfig({
     required this.status,
     this.idTypes = const [],
@@ -231,6 +237,7 @@ class ServerSdkConfig {
     this.playIntegrityCloudProjectNumber,
     this.addressBook,
     this.cameraColourCheck = true,
+    this.testResultPicker = false,
   });
 
   static const ServerSdkConfig loading =
@@ -372,6 +379,15 @@ class VerificationState {
   /// is the durable record; a restored session may hold only the mediaId.
   final String? selfieImage;
 
+  /// The camera frame [selfieImage] was cut from, for the review
+  /// (liveness/selfie_review.dart), kept beside it for the same reason: the
+  /// autoDispose liveness provider holding it dies on step change, and a
+  /// return to the finished step ("Selfie already taken") then showed the
+  /// selfie alone, not the scene with the face in the window (user report
+  /// 2026-12-12). In memory only; never uploaded or persisted. Dropped with
+  /// the selfie.
+  final SelfieScene? selfieScene;
+
   /// The selfie upload's progress report, written by the liveness screen. The
   /// biometric scopes hand over before the upload lands (the review is off),
   /// so the submitted screen waits on THIS rather than on the screen's own
@@ -488,6 +504,12 @@ class VerificationState {
   /// Submitted under `nfc` on /verify.
   final NfcChipData? nfcChipData;
 
+  /// The chip step's read was mocked (Sandbox, or Development with a test
+  /// result picked: config/test_result.dart `chipReadMocked`). Submitted as
+  /// `chip: {simulated: true}` when no real read exists. Cleared with
+  /// [nfcChipData]; never saved in progress.
+  final bool nfcChipSimulated;
+
   /// MRZ read off the captured document photo. Carries the BAC key, so the
   /// chip step can skip straight to reading instead of asking for a second
   /// camera pass.
@@ -511,6 +533,11 @@ class VerificationState {
   /// Rides the search and the selection-time check.
   final String? businessSubdivisionCode;
 
+  /// "My state or region isn't listed" was chosen: the company is typed in
+  /// and the submission says so instead of a region
+  /// (config/business_region.dart).
+  final bool businessRegionNotListed;
+
   /// Dev/sandbox only: pins the canned outcome served instead of calling the
   /// register. Sent as `metadata.sandboxOutcome`; production ignores it.
   final String? businessSandboxOutcome;
@@ -518,6 +545,29 @@ class VerificationState {
   /// Dev/sandbox only: the address flow's Test-result pick (the web SDK's
   /// tabs). Sent as `metadata.sandboxOutcome`; production ignores it.
   final String? addressSandboxOutcome;
+
+  /// The tester's "Test result" pick (`approved`, `review`, `declined`), or
+  /// null for the real result (config/test_result.dart). Saved with the
+  /// session's progress, so a resume keeps it.
+  final String? testOutcome;
+
+  /// The tester has answered the Test result sheet this session (Real result
+  /// included), so Continue on the opening step no longer asks. Saved with the
+  /// progress (config/test_result.dart testResultPickMade).
+  final bool testOutcomeChosen;
+
+  /// The Test result sheet is open: Continue on the opening step is held until
+  /// the tester answers it (widgets/test_result_sheet.dart).
+  final bool testResultAsking;
+
+  /// The Test result sheet is open in change mode, from the header's tester
+  /// control: the current pick selected, Continue saves the new one and the
+  /// flow stays where it is.
+  final bool testResultChanging;
+
+  /// The session's own config served `testResultPicker: true` (the session
+  /// start), for a mount whose /config said nothing of it.
+  final bool testResultPickerFromSession;
 
   /// Contact email for key-people invites (collected when the workflow emails
   /// verification links to full-KYC directors/owners).
@@ -592,6 +642,7 @@ class VerificationState {
     this.userData,
     this.mediaIds = const VerificationMediaIds(),
     this.selfieImage,
+    this.selfieScene,
     this.selfieUpload = kIdleSelfieUpload,
     this.submissionResult,
     this.keyPeopleInvites = const [],
@@ -621,6 +672,7 @@ class VerificationState {
     this.phoneNumber,
     this.expiredContact = const [],
     this.nfcChipData,
+    this.nfcChipSimulated = false,
     this.mrzScan,
     this.mrzScanSide,
     this.businessCountry,
@@ -628,8 +680,14 @@ class VerificationState {
     this.registrationNumber,
     this.registrationName,
     this.businessSubdivisionCode,
+    this.businessRegionNotListed = false,
     this.businessSandboxOutcome,
     this.addressSandboxOutcome,
+    this.testOutcome,
+    this.testOutcomeChosen = false,
+    this.testResultAsking = false,
+    this.testResultChanging = false,
+    this.testResultPickerFromSession = false,
     this.businessContactEmail,
     this.businessAddress,
     this.businessEmail,
@@ -649,6 +707,23 @@ class VerificationState {
     this.applicantName,
     this.applicantKeyPersonIndex,
   });
+
+  /// A selfie taken: [scene] is the frame it was cut from, when already
+  /// known. The same selfie keeps the scene it has; a new one never keeps
+  /// the last one's.
+  VerificationState withSelfie(String selfie, {SelfieScene? scene}) => copyWith(
+        selfieImage: selfie,
+        selfieScene: scene,
+        clearSelfieScene: !_sameSelfie(selfieImage, selfie),
+      );
+
+  /// The frame the selfie [forSelfie] was cut from, encoded after it was
+  /// shown. Ignored when that selfie is no longer the one held (a retake).
+  VerificationState withSelfieScene(SelfieScene scene, {required String forSelfie}) =>
+      _sameSelfie(selfieImage, forSelfie) ? copyWith(selfieScene: scene) : this;
+
+  static bool _sameSelfie(String? held, String selfie) =>
+      held != null && (identical(held, selfie) || held == selfie);
 
   VerificationState copyWith({
     VerificationStep? currentStep,
@@ -712,6 +787,7 @@ class VerificationState {
     bool clearPhoneToken = false,
     String? phoneNumber,
     NfcChipData? nfcChipData,
+    bool? nfcChipSimulated,
     MrzScan? mrzScan,
     // The side a new [mrzScan] was read from; it goes with that scan, so a new
     // scan without one is a scan of unknown side.
@@ -724,8 +800,16 @@ class VerificationState {
     String? registrationNumber,
     String? registrationName,
     String? businessSubdivisionCode,
+    bool? businessRegionNotListed,
     String? businessSandboxOutcome,
     String? addressSandboxOutcome,
+    String? testOutcome,
+    // Back to the real result must null the pick, which `?? this` cannot express.
+    bool clearTestOutcome = false,
+    bool? testOutcomeChosen,
+    bool? testResultAsking,
+    bool? testResultChanging,
+    bool? testResultPickerFromSession,
     String? businessContactEmail,
     String? businessAddress,
     String? businessEmail,
@@ -756,6 +840,9 @@ class VerificationState {
     // Removing the PoA upload also clears the kind it was labelled with.
     bool clearPoaDocumentType = false,
     String? selfieImage,
+    SelfieScene? selfieScene,
+    // A new selfie with no scene of its own: copyWith can't null a field via `?? this`.
+    bool clearSelfieScene = false,
     SelfieUploadState? selfieUpload,
     // Retake: copyWith can't null a field via `?? this`.
     bool clearSelfieImage = false,
@@ -792,6 +879,9 @@ class VerificationState {
         userData: userData ?? this.userData,
         mediaIds: mediaIds ?? this.mediaIds,
         selfieImage: clearSelfieImage ? null : (selfieImage ?? this.selfieImage),
+        selfieScene: clearSelfieImage || clearSelfieScene
+            ? selfieScene
+            : (selfieScene ?? this.selfieScene),
         // A retake drops the old upload's record with the selfie.
         selfieUpload: clearSelfieImage ? kIdleSelfieUpload : (selfieUpload ?? this.selfieUpload),
         submissionResult: submissionResult ?? this.submissionResult,
@@ -829,6 +919,9 @@ class VerificationState {
         phoneNumber: phoneNumber ?? this.phoneNumber,
         expiredContact: expiredContact ?? this.expiredContact,
         nfcChipData: clearNfcChipData ? null : (nfcChipData ?? this.nfcChipData),
+        // A cleared chip read clears a mocked one too: it is the same read.
+        nfcChipSimulated: nfcChipSimulated ??
+            (clearNfcChipData ? false : this.nfcChipSimulated),
         mrzScan: clearMrzScan || clearSelectedIdType
             ? null
             : (mrzScan ?? this.mrzScan),
@@ -841,10 +934,18 @@ class VerificationState {
         registrationName: registrationName ?? this.registrationName,
         businessSubdivisionCode:
             businessSubdivisionCode ?? this.businessSubdivisionCode,
+        businessRegionNotListed:
+            businessRegionNotListed ?? this.businessRegionNotListed,
         businessSandboxOutcome:
             businessSandboxOutcome ?? this.businessSandboxOutcome,
         addressSandboxOutcome:
             addressSandboxOutcome ?? this.addressSandboxOutcome,
+        testOutcome: clearTestOutcome ? null : (testOutcome ?? this.testOutcome),
+        testOutcomeChosen: testOutcomeChosen ?? this.testOutcomeChosen,
+        testResultAsking: testResultAsking ?? this.testResultAsking,
+        testResultChanging: testResultChanging ?? this.testResultChanging,
+        testResultPickerFromSession:
+            testResultPickerFromSession ?? this.testResultPickerFromSession,
         businessContactEmail:
             businessContactEmail ?? this.businessContactEmail,
         businessAddress: businessAddress ?? this.businessAddress,
@@ -879,10 +980,14 @@ class VerificationState {
 /// `skipped` and `limit_reached` are normal outcomes, not failures: the
 /// organisation could not be charged (or this application has spent its lookup
 /// budget), so the flow carries on and the check happens at submission instead.
+/// `register_gap` is a "not found" the server lets continue: the applicant
+/// types the company's details in instead (config/business_register_gap.dart).
+/// `manual` is the applicant's own choice to type the company in: nothing is
+/// asked of the register until submission.
 /// Mirrors the web SDK's BusinessCheckState — keep the two in lockstep.
 class BusinessCheckState {
-  /// 'idle' | 'checking' | 'found' | 'not_found' | 'skipped' | 'unavailable'
-  /// | 'limit_reached'
+  /// 'idle' | 'checking' | 'found' | 'not_found' | 'register_gap' | 'manual'
+  /// | 'skipped' | 'unavailable' | 'limit_reached'
   final String status;
 
   /// What the register holds, when it answered.
@@ -910,6 +1015,12 @@ class BusinessCheckState {
   /// blocked the new register's real values from ever landing.
   final List<String> prefilled;
 
+  /// The company details the server asked the applicant to type in when the
+  /// register could not find the company (`register_gap`): company-field keys
+  /// plus 'registrationName'; null otherwise. While set, the details screen
+  /// shows and requires each of them.
+  final List<String>? registerGapRequiredFields;
+
   const BusinessCheckState({
     this.status = 'idle',
     this.company,
@@ -917,6 +1028,7 @@ class BusinessCheckState {
     this.ownershipPending = false,
     this.checkedNumber,
     this.prefilled = const [],
+    this.registerGapRequiredFields,
   });
 
   BusinessCheckState copyWith({
@@ -926,7 +1038,9 @@ class BusinessCheckState {
     bool? ownershipPending,
     String? checkedNumber,
     List<String>? prefilled,
+    List<String>? registerGapRequiredFields,
     bool clearCompany = false,
+    bool clearRegisterGap = false,
   }) =>
       BusinessCheckState(
         status: status ?? this.status,
@@ -935,6 +1049,9 @@ class BusinessCheckState {
         ownershipPending: ownershipPending ?? this.ownershipPending,
         checkedNumber: checkedNumber ?? this.checkedNumber,
         prefilled: prefilled ?? this.prefilled,
+        registerGapRequiredFields: clearRegisterGap
+            ? null
+            : (registerGapRequiredFields ?? this.registerGapRequiredFields),
       );
 }
 

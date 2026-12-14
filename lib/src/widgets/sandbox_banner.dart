@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/test_result.dart' show testOutcomeLabelKey;
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
 import 'icons/icons.dart';
@@ -29,7 +30,12 @@ class SandboxBanner extends StatelessWidget {
   /// sheet on its own. A banner should not dictate its host's architecture.
   final String? environment;
 
-  const SandboxBanner({super.key, required this.environment});
+  /// The tester's Test result pick (config/test_result.dart). While one is
+  /// set the note names it ("Test result: Approved"), so a tester can always
+  /// see the result is forced; null keeps the environment's own note.
+  final String? testOutcome;
+
+  const SandboxBanner({super.key, required this.environment, this.testOutcome});
 
   // Fixed rather than themed: the strip must read identically in light and
   // dark, and it deliberately does not belong to the org's palette.
@@ -41,6 +47,10 @@ class SandboxBanner extends StatelessWidget {
   // background there as it does here.
   static const tint = Color(0x2EF59E0B);
   static const _ink = Color(0xFFB45309);
+
+  /// The strip's ink, for the tester tools that share its look (the Test
+  /// result sheet, widgets/test_result_sheet.dart).
+  static const ink = _ink;
 
   /// Whether the banner renders for this environment. The full-screen host uses
   /// it to decide the status-bar strip colour, so the two cannot disagree about
@@ -88,9 +98,12 @@ class SandboxBanner extends StatelessWidget {
             const SizedBox(width: UiSpacing.xs),
             Flexible(
               child: Text(
-                t(sandbox
-                    ? 'general.sandboxBanner.sandboxNote'
-                    : 'general.sandboxBanner.developmentNote'),
+                testOutcome != null
+                    ? t('testResult.indicator',
+                        vars: {'result': t(testOutcomeLabelKey(testOutcome))})
+                    : t(sandbox
+                        ? 'general.sandboxBanner.sandboxNote'
+                        : 'general.sandboxBanner.developmentNote'),
                 overflow: TextOverflow.ellipsis,
                 style: text.bodySmall.copyWith(fontSize: 11, color: _ink),
               ),

@@ -1,5 +1,6 @@
 import '../i18n/translate.dart';
 import 'document_specimen_parts.dart';
+import 'ghana_card_specimen.dart';
 import 'id_types.dart' show kServerDocumentNameKeys;
 
 // The sample document shown in the capture guide when the camera opens, so the
@@ -26,6 +27,9 @@ enum SpecimenKind {
   /// Nigeria's voter card: a voter card on the front, and a back of its own.
   pvc,
   residencePermit,
+
+  /// Ghana's ECOWAS identity card, both sides its own (ghana_card_specimen.dart).
+  ghanaCard,
   generic,
 }
 
@@ -36,7 +40,8 @@ const Map<String, SpecimenKind> _kinds = {
   'nin': SpecimenKind.nationalId,
   'vnin': SpecimenKind.nationalId,
   'nin-slip': SpecimenKind.ninSlip,
-  'ghana-card': SpecimenKind.nationalId,
+  'ghana-card': SpecimenKind.ghanaCard,
+  'ghana_card': SpecimenKind.ghanaCard,
   'cni': SpecimenKind.nationalId,
   'pvc': SpecimenKind.pvc,
   'voters': SpecimenKind.voterCard,
@@ -46,12 +51,16 @@ const Map<String, SpecimenKind> _kinds = {
 
 /// The drawing for an ID. A few are drawn as one country's own card, measured
 /// off real ones: [country] is the document's ISO-2 code, and without it (or for
-/// any other country) the ID's general drawing is used.
+/// any other country) the ID's general drawing is used. Ghana's national ID is
+/// the Ghana Card, so a server-defined national ID for GH is drawn as one too.
 SpecimenKind specimenKind(String? idType, [String? country]) {
   final kind = _kinds[idType] ?? SpecimenKind.generic;
-  return kind == SpecimenKind.driversLicense && country?.toUpperCase() == 'NG'
-      ? SpecimenKind.driversLicenseNg
-      : kind;
+  final code = country?.toUpperCase();
+  if (kind == SpecimenKind.driversLicense && code == 'NG') {
+    return SpecimenKind.driversLicenseNg;
+  }
+  if (idType == 'national-id' && code == 'GH') return SpecimenKind.ghanaCard;
+  return kind;
 }
 
 /// The name written across the sample. The step's own label when it has a real
@@ -426,8 +435,12 @@ String documentSpecimen(SpecimenInput input) {
       ? _passport(input, height)
       : input.kind == SpecimenKind.ninSlip
           ? _ninSlip(input, height)
-          : input.side == SpecimenSide.back
-              ? _cardBack(input, height)
-              : _cardFront(input);
+          : input.kind == SpecimenKind.ghanaCard
+              ? (input.side == SpecimenSide.back
+                  ? ghanaCardBack(input, height)
+                  : ghanaCardFront(input, height))
+              : input.side == SpecimenSide.back
+                  ? _cardBack(input, height)
+                  : _cardFront(input);
   return turned ? _turnedShell(height, body) : _shell(height, body);
 }

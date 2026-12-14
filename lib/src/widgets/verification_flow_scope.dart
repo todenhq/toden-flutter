@@ -12,6 +12,7 @@ import '../providers/verification_state.dart';
 import '../providers/leave_question_provider.dart';
 import '../providers/liveness_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/restored_media.dart';
 
 // ─── The scope a flow mounts in ──────────────────────────────────────────────
 //
@@ -75,10 +76,14 @@ List<Override> verificationFlowOverrides(
       livenessCameraOnProvider.overrideWith((ref) => false),
       // And whether its hand-over's loading screen is up (no header then).
       selfieHandingOverProvider.overrideWith((ref) => false),
+      // And what the contact step's Change does while a code is out.
       // Per flow, so one flow's "Leave verification?" never pauses another's.
       leaveQuestionOpenProvider.overrideWith((ref) => false),
       // Which business-document group is open; the back arrow walks them.
       businessDocumentGroupIndexProvider.overrideWith((ref) => 0),
       // And which supporting document is open.
       supportingDocumentIndexProvider.overrideWith((ref) => 0),
+      // Per flow, so one flow's restored uploads and their previews never
+      // reach another's.
+      restoredMediaProvider.overrideWith((ref) => RestoredMedia()),
     ];

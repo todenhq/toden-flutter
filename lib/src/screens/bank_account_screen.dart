@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../widgets/country_summary_select.dart';
 import '../widgets/ui_alert.dart';
 import '../widgets/ui_button.dart';
+import '../widgets/ui_field.dart';
 import 'bank_account_field_input.dart';
 
 // ─── Bank account step ────────────────────────────────────────────────────────
@@ -192,7 +193,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
           UiButton(label: t('bankAccount.error.retry'), variant: UiButtonVariant.outline, onPressed: _loadBanks),
         ],
         const SizedBox(height: UiSpacing.md),
-        Text(t('bankAccount.bankLabel'), style: text.label),
+        UiFieldLabel(t('bankAccount.bankLabel'), required: true),
         const SizedBox(height: UiSpacing.sm),
         BankSelect(
           banks: banks,

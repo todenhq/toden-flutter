@@ -29,7 +29,9 @@ import 'package:video_compress/video_compress.dart';
 /// [CameraController], so lowering the document preset to `medium` (~480p) would
 /// also shrink the OCR still below a readable size. Instead the document camera
 /// stays high and its *video* is shrunk by [videoPresets] at encode
-/// time. Liveness can safely run at `medium` because the selfie tolerates it.
+/// time. Liveness is [livenessResolution] (`veryHigh`) for the same reason: the
+/// selfie and the recording come from its frames. Face detection does not need
+/// them whole and is sent a cut-down copy (liveness/detection_frame.dart).
 class CaptureConfig {
   CaptureConfig._();
 

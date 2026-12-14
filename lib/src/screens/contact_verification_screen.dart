@@ -1,25 +1,56 @@
+import 'dart:async';
+
 import '../config/contact_prefill.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/contact_code_screen.dart'
+    show codeSentCustomised, codeSentKey, companyName, contactEntryCopy, kVerifiedBeat;
+import '../config/contact_engine_copy.dart';
+import '../config/contact_engine_state.dart';
+import '../config/contact_engine_answer.dart' show channelFromServer;
+import '../config/contact_engine_view.dart';
+import '../config/whatsapp_optin.dart';
 import '../config/contact_recovery.dart';
+import '../config/test_contacts.dart';
 import '../i18n/text_scope.dart';
 import '../providers/verification_provider.dart';
 import '../services/api_service.dart';
 import '../services/contact_errors.dart';
-import '../widgets/ui_alert.dart';
+import '../widgets/otp_input.dart' show OtpTone;
+import '../widgets/phone_number_input.dart' show PhoneNumberInputController;
+import '../widgets/test_contacts_picker.dart';
+import 'contact_engine_controller.dart';
+import 'contact_engine_focus.dart';
+import 'contact_error_card.dart';
+import 'contact_send_answer.dart';
+import 'contact_test_data.dart';
 import 'contact_header_sync.dart';
+import 'contact_queued_send.dart';
 import 'contact_verification_actions.dart';
 import 'contact_verification_entry.dart';
 import 'contact_verification_parts.dart';
 import 'contact_verification_verified.dart';
+import 'contact_verified_beat.dart';
 import 'contact_verification_settings.dart';
+import 'contact_send_by.dart';
+import 'contact_verification_channel.dart' show channelLabel;
 import '../utils/journey_client.dart' show recordJourneyEvent;
+
+part 'contact_verification_calls.dart';
+part 'contact_verification_engine.dart';
+part 'contact_verification_panels.dart';
 
 // ─── Contact verification screen (email / phone OTP) ──────────────────────────
 //
 // One component, two mounts (channel: 'email' | 'phone'): enter a destination →
-// send a code → enter the OTP → verify → advance.
+// send a code → enter the OTP → verify → advance. The calls live in
+// contact_verification_calls.dart, the engine's answers in
+// contact_verification_engine.dart and the code-phase widgets in
+// contact_verification_panels.dart; with Core's phone code engine (4.9.0) the
+// engine controller adds delivery status, the server's resend cooldown and
+// the status poll, and a step whose answers carry no `delivery` is 4.5.0's.
 // NOTE: each mount needs a distinct key — see _screenForStep.
 
 class ContactVerificationScreen extends ConsumerStatefulWidget {
@@ -39,6 +70,14 @@ class _ContactVerificationScreenState
 
   /// The number the phone field opens on, read once (see initState).
   String? _phoneSeed;
+
+  /// The tester's Test data (config/test_contacts.dart): the rows, the phone
+  /// field's controller (a pick fills it; its country picks the list) and
+  /// the field's focus, given back after a pick.
+  late final _testData = ContactTestData(
+      channel: _isPhone ? TestContactChannel.phone : TestContactChannel.email);
+  final _phoneInput = PhoneNumberInputController();
+  final _fieldFocus = FocusNode();
 
   @override
   void initState() {
@@ -60,6 +99,56 @@ class _ContactVerificationScreenState
       _emailCtrl.text = email;
       _destination = email;
     }
+    if (_isPhone) {
+      _phoneInput.addListener(_loadTestContacts);
+      _phoneInput.addListener(_followCountryChannels);
+    } else {
+      _loadTestContacts();
+    }
+  }
+
+  /// A new dial code whose channels or default differ: back to its default.
+  void _followCountryChannels() {
+    final settings = _settings;
+    final key = '${settings.offeredChannels.join(',')}:${settings.defaultChannel}';
+    if (key == _channelsKey || !mounted) return;
+    final changed = _channelsKey != null;
+    _channelsKey = key;
+    setState(() {
+      if (changed) _via = null;
+    });
+  }
+
+  void _loadTestContacts() => _testData.load(_api,
+      environment: ref.read(kYCNotifierProvider).serverConfig.environment,
+      country: _phoneInput.country);
+
+  /// A picked test contact goes in as if typed; nothing is sent.
+  void _fillTestContact(TestContact row) {
+    if (_isPhone) {
+      _phoneInput.fill(row.value, country: row.country);
+    } else {
+      _emailCtrl.text = row.value;
+      setState(() => _destination = row.value);
+    }
+  }
+
+  /// At the end of the field's label row, in Sandbox and Development when
+  /// the server lists test contacts; null anywhere else.
+  Widget? _testDataControl() {
+    final rows = _testData.rows;
+    if (!testContactsControlShown(
+        environment: ref.read(kYCNotifierProvider).serverConfig.environment,
+        testContacts: rows)) {
+      return null;
+    }
+    return TestContactsControl(
+      channel: _testData.channel,
+      testContacts: rows,
+      value: _destination,
+      onFill: _fillTestContact,
+      focusNode: _fieldFocus,
+    );
   }
 
   String? _challengeId;
@@ -69,9 +158,14 @@ class _ContactVerificationScreenState
   bool _checking = false;
   String? _error;
 
+  /// The number the last send was for, and whether a send limit's known wait
+  /// held it at the last build (contact_verification_engine.dart _sendHeld).
+  String? _heldFor;
+  bool _wasHeld = false;
+
   /// The current code is used up (services/contact_errors.dart isCodeUsedUp):
   /// the field is read-only and the primary action sends a new code. Cleared
-  /// only by a code sent successfully.
+  /// only by a code sent successfully. Engine mode reads the view instead.
   bool _codeUsedUp = false;
 
   /// Codes sent so far; each one remounts the code field empty.
@@ -81,33 +175,89 @@ class _ContactVerificationScreenState
   /// applicant types the next try into a clean field.
   int _wrongEntries = 0;
 
-  /// User-picked delivery channel; null leaves the workflow's first offered
-  /// channel as the default.
+  /// User-picked delivery channel; null leaves the default for the number's
+  /// country (WhatsApp whenever Core serves it, config/whatsapp_optin.dart),
+  /// and goes back to null when the country's channels change. Only a press
+  /// of the main button while it reads "Send code on WhatsApp" opts in.
   String? _via;
 
-  /// Resend, optionally switching channel first.
-  void _resend(String? switchTo) {
-    recordJourneyEvent('code_resent', detail: widget.channel);
-    if (switchTo != null) setState(() => _via = switchTo);
-    _send();
+  /// The country's channels and default at the last check, so a new dial
+  /// code that changes them starts the step on its own default.
+  String? _channelsKey;
+
+  /// The channel Core says carried the last code sent (`deliveryChannel`).
+  String? _sentChannel;
+
+  /// The entry screen shows again over a code that is out: the engine wanted
+  /// a fresh code while WhatsApp was the channel (consent is per send and
+  /// only a press gives it), or the person pressed Change. Any new send
+  /// clears it.
+  bool _rechoose = false;
+
+  /// The last check was a wrong code and nothing is typed since: the cells
+  /// wear the error tint.
+  bool _wrongTint = false;
+
+  /// The code checked: the drawn check holds for kVerifiedBeat, then the
+  /// step moves on ([_beat] cancelled with the screen).
+  bool _verifiedBeat = false;
+  Timer? _beat;
+
+  /// Change: back to the number or address, still filled, with focus on it.
+  void _changeDestination() {
+    if (!mounted || _busy || _verifiedBeat) return;
+    setState(() {
+      _rechoose = true;
+      _error = null;
+      if (_isPhone) _phoneSeed = _destination;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fieldFocus.requestFocus();
+    });
   }
+
+  /// Core refused the notice the person saw: SMS is offered.
+
+  /// What the server actually sent, which its pinned workflow decides.
+  int? _sentCodeLength;
+
+  /// A send the engine asked for, waiting at most 15 s for the check in
+  /// flight to answer (contact_verification_engine.dart).
+  final _queuedSend = QueuedEngineSend();
+  final _focus = ContactEngineFocus();
+
+  late final ContactEngineController _engine =
+      ContactEngineController(ContactEngineHooks(
+    resend: _engineResend,
+    status: (id, token) => _api.contactChallengeStatus(id,
+        sessionId: _sessionId, challengeToken: token),
+    requestInFlight: () => _sending || _checking,
+    endsSession: _endsSession,
+    resendStarting: () => _rebuild(() => _error = null),
+    apply: _applyEngine,
+  ), emailStep: widget.channel != 'phone');
+
+  void _rebuild(VoidCallback fn) => setState(fn);
 
   bool get _isPhone => widget.channel == 'phone';
   ContactChannelSettings get _settings => ContactChannelSettings.resolve(
         ref.read(verificationConfigProvider),
         widget.channel,
         geoCountry: ref.read(kYCNotifierProvider).serverConfig.geoCountry,
+        country: _isPhone ? _phoneInput.country : null,
       );
 
-  /// What the server actually sent, which its pinned workflow decides.
-  int? _sentCodeLength;
-
-  /// Any request in flight — drives the button loader and input disabling.
+  /// A send or check in flight: the loader, the field lock and the only
+  /// thing that holds a check back. A resend in flight, or its retry, blocks
+  /// the person's sends and resends too ([_blocked]), never a check.
   bool get _busy => _sending || _checking;
+  bool get _blocked => _busy || _engine.resending;
   bool get _canSend =>
-      _isPhone ? _phoneValid : isPlausibleContactEmail(_destination);
+      (_isPhone ? _phoneValid : isPlausibleContactEmail(_destination)) &&
+      !_sendHeld;
   bool get _canVerify => _code.trim().length >= kMinCodeLength;
   VerificationApiService get _api => ref.read(kYCNotifierProvider.notifier).api;
+  String? get _sessionId => ref.read(kYCNotifierProvider).sessionId;
 
   /// Entered via submit recovery? (The server refused this channel's proof at
   /// submit — the token had expired or was already claimed.) Captured once:
@@ -116,136 +266,32 @@ class _ContactVerificationScreenState
   late final bool _recovery =
       ref.read(kYCNotifierProvider).expiredContact.contains(widget.channel);
 
-  void _advance() {
-    final notifier = ref.read(kYCNotifierProvider.notifier);
-    final target = stepAfterContactVerified(
-      recovery: _recovery,
-      expired: ref.read(kYCNotifierProvider).expiredContact,
-      channel: widget.channel,
-    );
-    if (target != null) {
-      notifier.goToStep(target);
-    } else {
-      notifier.nextStep();
-    }
-  }
-
   @override
   void dispose() {
+    _beat?.cancel();
+    _engine.dispose();
+    _queuedSend.clear();
+    _focus.dispose();
     _emailCtrl.dispose();
+    _testData.dispose();
+    _phoneInput.dispose();
+    _fieldFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _send() async {
-    if (!_canSend || _busy) return;
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    final settings = _settings;
-    try {
-      final res = await _api.contactSend(
-        channel: widget.channel,
-        destination: _destination,
-        via: _via ?? settings.defaultChannel,
-        codeLength: settings.codeLength,
-        maxAttempts: settings.maxAttempts,
-        sessionId: ref.read(kYCNotifierProvider).sessionId,
-      );
-      if (!mounted) return;
-      setState(() {
-        _sentCodeLength = sentCodeLength(res.codeLength, settings.codeLength);
-        _challengeId = res.challengeId;
-        _expiresAt = DateTime.tryParse(res.expiresAt ?? '');
-        _code = '';
-        _codeUsedUp = false;
-        _sends++;
-        _sending = false;
-      });
-    } catch (e) {
-      // Catch everything: a non-API failure (socket/TLS/parse) must still clear
-      // the spinner, otherwise the button stays stuck mid-send with no message.
-      if (!mounted) return;
-      if (_endsSession(e)) {
-        setState(() => _sending = false);
-        return;
-      }
-      setState(() {
-        _sending = false;
-        _error = describeSendError(e, ref.read(verificationTextProvider));
-      });
-    }
-  }
-
-  Future<void> _check(String code) async {
-    final value = code.trim();
-    if (_challengeId == null ||
-        _busy ||
-        _codeUsedUp ||
-        value.length < kMinCodeLength) {
-      return;
-    }
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
-    try {
-      final res = await _api.contactCheck(
-        challengeId: _challengeId!,
-        code: value,
-        sessionId: ref.read(kYCNotifierProvider).sessionId,
-        country: ref.read(kYCNotifierProvider).selectedCountry,
-      );
-      if (!mounted) return;
-      if (res.verified && res.token.isNotEmpty) {
-        // Clear before advancing — a stuck `true` reads as an endless spinner.
-        setState(() => _checking = false);
-        ref
-            .read(kYCNotifierProvider.notifier)
-            .setContactProof(widget.channel, res.token, _destination);
-        _advance();
-      } else {
-        setState(() {
-          _checking = false;
-          _error = context.verificationText('contact.error.invalidCode');
-          _code = '';
-          _wrongEntries++;
-          recordJourneyEvent('code_invalid', detail: widget.channel);
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      if (_endsSession(e)) {
-        setState(() => _checking = false);
-        return;
-      }
-      setState(() {
-        _checking = false;
-        _codeUsedUp = isCodeUsedUp(e);
-        _error = describeCheckError(e, ref.read(verificationTextProvider));
-        // A wrong code clears the field; a network failure keeps what was
-        // typed so the applicant can simply try again.
-        if (isWrongCode(e)) {
-          _code = '';
-          _wrongEntries++;
-          recordJourneyEvent('code_invalid', detail: widget.channel);
-        }
-      });
-    }
-  }
-
-  /// A cancelled or declined session ends the flow on its own screen
-  /// (config/session_declined.dart); this step names the channel it was on.
-  bool _endsSession(Object e) => ref
-      .read(kYCNotifierProvider.notifier)
-      .endOnSessionRefusal(e, channel: widget.channel);
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Listenable.merge([_engine, _testData]),
+      builder: (context, _) => _body());
+
+  Widget _body() {
     final settings = _settings;
     final state = ref.watch(kYCNotifierProvider);
     final verifiedToken = _isPhone ? state.phoneToken : state.emailToken;
 
+    if (_verifiedBeat) {
+      return ContactVerifiedBeat(isPhone: _isPhone);
+    }
     if (verifiedToken != null) {
       return ContactVerifiedView(
         isPhone: _isPhone,
@@ -254,28 +300,30 @@ class _ContactVerificationScreenState
       );
     }
 
-    final hasChallenge = _challengeId != null;
+    _followSendWait();
+    // No code panel while the choice shows again (_rechoose).
+    final hasChallenge = _challengeId != null && !_rechoose;
+    final view = _engine.view;
+    final engine = hasChallenge && view.isEngine ? view : null;
+    final picked = _via ?? settings.defaultChannel ?? '';
+    final shown = _shownChannel(engine, picked);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ContactHeaderSync(
           channel: widget.channel,
-          via: _isPhone ? (_via ?? settings.defaultChannel ?? '') : '',
+          via: !_isPhone ? '' : shown,
           destination: hasChallenge ? _destination : '',
         ),
-        if (_recovery && !hasChallenge) ...[
-          UiAlert(
-            variant: UiAlertVariant.warning,
-            title: context.verificationText('contact.recovery.title'),
-            message: context.verificationText(
-                _isPhone ? 'contact.phone.recovery' : 'contact.email.recovery'),
-          ),
-          const SizedBox(height: 16),
-        ],
         if (!hasChallenge)
           ContactEntryPanel(
             isPhone: _isPhone,
+            recovery: _recovery,
+            copy: contactEntryCopy(context.verificationText,
+                isPhone: _isPhone,
+                offered: settings.offeredChannels,
+                scopedBusiness: context.scopedBusinessFlow),
             emailController: _emailCtrl,
             phoneValue: _phoneSeed,
             defaultCountry: settings.defaultCountry,
@@ -287,42 +335,14 @@ class _ContactVerificationScreenState
               _destination = e164;
               _phoneValid = valid;
             }),
-            offeredChannels: settings.offeredChannels,
-            pickedChannel: _via ?? settings.defaultChannel ?? 'sms',
-            onPickChannel: (c) => setState(() => _via = c),
+            channelRow: _channelRow(settings),
+            phoneController: _phoneInput,
+            focusNode: _fieldFocus,
+            labelAccessory: _testDataControl(),
           )
         else
-          ContactCodePanel(
-            codeLength: _sentCodeLength ?? settings.codeLength,
-            style: settings.inputStyle,
-            alphanumeric: settings.alphanumeric,
-            enabled: !_busy,
-            challengeId: _challengeId!,
-            // Sends and wrong entries both only grow, so the sum changes on
-            // each and remounts the field empty.
-            sendCount: _sends + _wrongEntries,
-            codeUsedUp: _codeUsedUp,
-            expiresAt: _expiresAt,
-            onChanged: (c) => setState(() => _code = c),
-            onCompleted: _check,
-            onResend: _busy ? null : _resend,
-            otherChannel: settings.otherThan(_via),
-          ),
-        ContactActions(
-          error: _error,
-          hasChallenge: hasChallenge,
-          isBusy: _busy,
-          isPhone: _isPhone,
-          codeUsedUp: hasChallenge && _codeUsedUp,
-          onSubmit: _busy
-              ? null
-              : hasChallenge && _codeUsedUp
-                  ? () => _resend(null)
-                  : (hasChallenge ? _canVerify : _canSend)
-                      ? (hasChallenge ? () => _check(_code) : _send)
-                      : null,
-          onSkip: settings.required ? null : _advance,
-        ),
+          _codePanel(settings, engine),
+        _actions(settings, engine, hasChallenge),
       ],
     );
   }

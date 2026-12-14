@@ -3,13 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/id_types.dart';
+import '../config/test_ids.dart';
 import '../config/verification_config.dart';
 import '../config/theme.dart';
 import '../providers/verification_provider.dart';
 import '../providers/step_order.dart';
 import '../services/validators.dart';
 import '../widgets/ui_button.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/ui_input.dart';
+import '../widgets/test_ids_picker.dart';
 import '../i18n/text_scope.dart';
 import '../i18n/translate.dart' show TextFn;
 
@@ -24,7 +27,12 @@ class IdInputScreen extends ConsumerStatefulWidget {
 
 class _IdInputScreenState extends ConsumerState<IdInputScreen> {
   late final TextEditingController _idCtrl;
+  final FocusNode _idFocus = FocusNode();
   String? _idError;
+
+  /// The tester's test IDs for this ID type (config/test_ids.dart); empty
+  /// outside Sandbox and Development and until the server answers.
+  List<SandboxTestId> _testIds = const [];
 
   @override
   void initState() {
@@ -33,11 +41,36 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
     // always types the number manually.
     final s = ref.read(kYCNotifierProvider);
     _idCtrl = TextEditingController(text: s.idNumber ?? '');
+    _loadTestIds();
+  }
+
+  bool get _numberOnly => _idType?.requiresDocumentCapture == false;
+
+  void _loadTestIds() {
+    final idType = _idType;
+    final environment = ref.read(kYCNotifierProvider).serverConfig.environment;
+    if (idType == null || !_numberOnly || !testIdsOffered(environment)) return;
+    loadTestIds(ref.read(kYCNotifierProvider.notifier).api, _country, idType.key).then((rows) {
+      if (mounted) setState(() => _testIds = rows);
+    });
+  }
+
+  /// A picked test ID goes in as if typed: through the field's own formatters.
+  void _fillTestId(String number) {
+    final idType = _idType;
+    final formatters = idType == null ? null : _inputFormatters(idType.key);
+    var value = TextEditingValue(text: number, selection: TextSelection.collapsed(offset: number.length));
+    for (final f in formatters ?? const <TextInputFormatter>[]) {
+      value = f.formatEditUpdate(_idCtrl.value, value);
+    }
+    _idCtrl.value = value;
+    _onIdChanged(value.text);
   }
 
   @override
   void dispose() {
     _idCtrl.dispose();
+    _idFocus.dispose();
     super.dispose();
   }
 
@@ -96,9 +129,14 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
     notifier.nextStep();
   }
 
+  bool get _showTestIds => testIdsControlShown(
+        environment: ref.read(kYCNotifierProvider).serverConfig.environment,
+        numberOnly: _numberOnly,
+        testIds: _testIds,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final text = context.myazaText;
     final state = ref.watch(kYCNotifierProvider);
     final idTypeCfg = state.selectedIdType;
 
@@ -106,13 +144,21 @@ class _IdInputScreenState extends ConsumerState<IdInputScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ── ID number field ────────────────────────────────────────────────────
+        // Plain, as every required field's label: never an asterisk.
+        // The tester's Test data at its end (config/test_ids.dart).
         if (idTypeCfg != null)
-          Text(
-              idTypeCfg.inputLabelIn(context.verificationText) ??
-                  idTypeCfg.labelIn(context.verificationText),
-              style: text.label),
+          LabelWithAccessory(
+            label: UiFieldLabel(
+                idTypeCfg.inputLabelIn(context.verificationText) ??
+                    idTypeCfg.labelIn(context.verificationText),
+                required: true),
+            accessory: _showTestIds
+                ? TestIdsControl(testIds: _testIds, onFill: _fillTestId, focusNode: _idFocus, value: _idCtrl.text)
+                : null,
+          ),
         const SizedBox(height: UiSpacing.sm),
         UiInput(
+          focusNode: _idFocus,
           hint: _hintFor(idTypeCfg, context.verificationText),
           controller: _idCtrl,
           keyboardType: idTypeCfg != null

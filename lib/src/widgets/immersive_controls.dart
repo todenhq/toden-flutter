@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../config/immersive_layout.dart';
 import '../config/theme.dart';
 import '../i18n/text_scope.dart';
+import 'camera_chooser.dart';
 import 'document_info_pill.dart';
 import 'icons/icons.dart';
 import 'immersive_glass.dart';
@@ -35,6 +36,12 @@ const kDocumentSideBadgeKey = ValueKey('kyc.document.sideBadge');
 
 /// Photo mode's close button, at the right of the top bar.
 const kImmersiveCloseKey = ValueKey('kyc.camera.close');
+
+/// The document camera's "Select camera" button, at the right of the top bar.
+const kCameraChooserKey = ValueKey('kyc.camera.chooser');
+
+/// The photo camera's captioned "Switch camera", at the start of the bottom row.
+const kCameraChooserCaptionedKey = ValueKey('kyc.camera.chooserCaptioned');
 
 // Short captions under the side buttons, in English: the screen reads them by
 // key (i18n/defaults_widgets.dart), and these constants stay for tests. The
@@ -118,6 +125,10 @@ class ImmersiveTopBar extends StatelessWidget {
   /// Photo mode: close the whole flow, at the right of the bar.
   final VoidCallback? onClose;
 
+  /// The cameras to choose between ("Select camera"), at the right of the bar
+  /// when there are two or more. Not drawn beside photo mode's close.
+  final CameraChoice? cameraChoice;
+
   const ImmersiveTopBar({
     super.key,
     required this.onBack,
@@ -125,11 +136,17 @@ class ImmersiveTopBar extends StatelessWidget {
     required this.documentLabel,
     this.isBack,
     this.onClose,
+    this.cameraChoice,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Widget? right = onClose != null ? _CloseButton(onTap: onClose!) : null;
+    final choice = cameraChoice;
+    final Widget? right = onClose != null
+        ? _CloseButton(onTap: onClose!)
+        : choice != null && choice.offered
+            ? _CameraChooserButton(choice: choice)
+            : null;
     return CustomMultiChildLayout(
       delegate: _TopBarLayout(),
       children: [
@@ -250,6 +267,21 @@ class _CloseButton extends StatelessWidget {
       );
 }
 
+/// Opens the "Select camera" sheet (camera_chooser.dart).
+class _CameraChooserButton extends StatelessWidget {
+  final CameraChoice choice;
+
+  const _CameraChooserButton({required this.choice});
+
+  @override
+  Widget build(BuildContext context) => _TopBarButton(
+        surfaceKey: kCameraChooserKey,
+        label: context.verificationText('general.camera.switch'),
+        icon: UiIcons.switchCamera,
+        onTap: () => showCameraChooserSheet(context, choice),
+      );
+}
+
 /// An instruction on the glass. The words always say what to do, white and
 /// legible over any scene; colour is never the only signal. The icon shows
 /// only where it adds meaning (2026-12-02): a warning (amber) when the person
@@ -321,9 +353,18 @@ class ImmersiveHintPill extends StatelessWidget {
   }
 }
 
+/// Between upload and the torch when they share the last slot: two 52
+/// buttons 8 apart (112) fit a third of a 375 phone, and their 60 targets
+/// just touch.
+const double _kSidePairGap = 2 * _kSideHitSlop;
+
 /// Upload, shutter and torch in three equal slots, so the shutter stays
 /// centred whether or not the side buttons are shown. Positioned by the
 /// caller, at the full-screen camera's bottom row.
+///
+/// Given a [cameraChoice] with two cameras or more (the photo camera), a
+/// captioned "Switch camera" takes the first slot and upload moves to the
+/// last, beside the torch: the web document camera's desktop row.
 class ImmersiveBottomRow extends StatelessWidget {
   /// The left button. Null leaves that slot empty.
   final VoidCallback? onUpload;
@@ -355,8 +396,13 @@ class ImmersiveBottomRow extends StatelessWidget {
   final bool torchOn;
   final VoidCallback? onToggleTorch;
 
+  /// The cameras to choose between, captioned at the start of the row. Null,
+  /// or one camera, leaves upload there.
+  final CameraChoice? cameraChoice;
+
   const ImmersiveBottomRow({
     super.key,
+    this.cameraChoice,
     required this.onUpload,
     required this.uploadLabel,
     this.uploadHint,
@@ -374,19 +420,64 @@ class ImmersiveBottomRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.verificationText;
+    final choice = cameraChoice;
+    final Widget? chooser = choice != null && choice.offered
+        ? _SideButton(
+            key: kCameraChooserCaptionedKey,
+            icon: UiIcons.switchCamera,
+            caption: t('general.camera.switch'),
+            label: t('general.camera.switch'),
+            onTap: () => showCameraChooserSheet(context, choice),
+          )
+        : null;
+    final Widget? upload = onUpload == null
+        ? null
+        : _SideButton(
+            key: kDocumentUploadKey,
+            icon: UiIcons.image,
+            caption: t('uploadDocument.camera.uploadCaption'),
+            label: uploadLabel,
+            hint: uploadHint ?? t('uploadDocument.camera.uploadHint'),
+            onTap: uploadEnabled ? onUpload : null,
+          );
+    final Widget? torch = onToggleTorch == null
+        ? null
+        : _SideButton(
+            key: kDocumentTorchKey,
+            icon: torchOn ? UiIcons.zap : UiIcons.zapOff,
+            caption: t(torchOn
+                ? 'uploadDocument.camera.torchCaptionOn'
+                : 'uploadDocument.camera.torchCaptionOff'),
+            label: t(torchOn
+                ? 'uploadDocument.camera.torchOff'
+                : 'uploadDocument.camera.torchOn'),
+            lit: torchOn,
+            onTap: onToggleTorch,
+          );
+    final Widget? last = chooser != null && upload != null
+        ? (torch == null
+            ? upload
+            : SizedBox(
+                // The buttons' width, not their targets', so the pair fits the
+                // slot; the outer edges lose their hit slop, the 52 buttons
+                // and the slop between them keep theirs.
+                width: 2 * kImmersiveSideButtonSize + _kSidePairGap,
+                height: kImmersiveSideButtonSize + 2 * _kSideHitSlop,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PositionedDirectional(
+                        start: -_kSideHitSlop, top: 0, child: upload),
+                    PositionedDirectional(
+                        end: -_kSideHitSlop, top: 0, child: torch),
+                  ],
+                ),
+              ))
+        : torch;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _slot(onUpload == null
-            ? null
-            : _SideButton(
-                key: kDocumentUploadKey,
-                icon: UiIcons.image,
-                caption: t('uploadDocument.camera.uploadCaption'),
-                label: uploadLabel,
-                hint: uploadHint ?? t('uploadDocument.camera.uploadHint'),
-                onTap: uploadEnabled ? onUpload : null,
-              )),
+        _slot(chooser ?? upload),
         _slot(_ShutterButton(
           key: kDocumentShutterKey,
           onCapture: onCapture,
@@ -395,20 +486,7 @@ class ImmersiveBottomRow extends StatelessWidget {
           disabledReason: disabledReason,
           icon: shutterIcon,
         )),
-        _slot(onToggleTorch == null
-            ? null
-            : _SideButton(
-                key: kDocumentTorchKey,
-                icon: torchOn ? UiIcons.zap : UiIcons.zapOff,
-                caption: t(torchOn
-                    ? 'uploadDocument.camera.torchCaptionOn'
-                    : 'uploadDocument.camera.torchCaptionOff'),
-                label: t(torchOn
-                    ? 'uploadDocument.camera.torchOff'
-                    : 'uploadDocument.camera.torchOn'),
-                lit: torchOn,
-                onTap: onToggleTorch,
-              )),
+        _slot(last),
       ],
     );
   }

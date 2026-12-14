@@ -87,6 +87,104 @@ void main() {
     });
   });
 
+  // User report 2026-12-12 (iPhone): "the look down ... only counts when you
+  // are taking your head back up". The watch must count a direction on the
+  // way there, the moment it has held past its line, at the iPhone's slower
+  // analysis rate too, and never need the return.
+  group('a direction counts on the way there, never on the way back', () {
+    /// Feeds [pitches] (degrees from a rest of 0) [gapMs] apart and answers
+    /// the index of the frame the watch called done, or null.
+    int? doneAt(LivenessChallenge asked, List<double> pitches,
+        {int gapMs = 33, bool yaw = false}) {
+      final watch = DirectionWatch();
+      for (var i = 0; i < pitches.length; i++) {
+        final face = yaw ? _face(yaw: pitches[i]) : _face(pitch: pitches[i]);
+        if (watch.update(asked, face, 0, atMs: 1000 + i * gapMs) ==
+            DirectionStep.done) {
+          return i;
+        }
+      }
+      return null;
+    }
+
+    // A natural look down and back up: past the 15 degree line at frame 3,
+    // deepest at frame 5, back above the line from frame 8.
+    const lookDownAndBack = <double>[0, -6, -12, -17, -21, -24, -21, -16, -10, -4, 0];
+
+    test('at 30 frames a second: done on the fourth frame past the line', () {
+      expect(doneAt(LivenessChallenge.lookDown, lookDownAndBack), 6);
+    });
+
+    test("at the iPhone plugin's rate (about 12 a second): done on the way down",
+        () {
+      // Frames 3 and 4 are past the line 83 ms apart, frame 5 at 166 ms.
+      final at = doneAt(LivenessChallenge.lookDown, lookDownAndBack, gapMs: 83)!;
+      expect(at, 5);
+      // Still going down (or at the deepest), not on the way back up.
+      expect(lookDownAndBack[at], lessThanOrEqualTo(lookDownAndBack[at - 1]));
+      // Counted in frames alone it waited for frame 6, already coming back.
+      final framesOnly = DirectionWatch();
+      int? byFrames;
+      for (var i = 0; i < lookDownAndBack.length; i++) {
+        if (framesOnly.update(LivenessChallenge.lookDown,
+                _face(pitch: lookDownAndBack[i]), 0) ==
+            DirectionStep.done) {
+          byFrames = i;
+          break;
+        }
+      }
+      expect(byFrames, 6);
+      expect(lookDownAndBack[6], greaterThan(lookDownAndBack[5]));
+    });
+
+    test('a head held down counts without ever coming back', () {
+      final held = List<double>.filled(10, -20);
+      expect(doneAt(LivenessChallenge.lookDown, held), 3);
+      expect(doneAt(LivenessChallenge.lookDown, held, gapMs: 100), 1);
+    });
+
+    test('a small dip never counts, however long it is held', () {
+      final dip = List<double>.filled(60, -14);
+      expect(doneAt(LivenessChallenge.lookDown, dip), isNull);
+      expect(doneAt(LivenessChallenge.lookDown, dip, gapMs: 200), isNull);
+    });
+
+    test('one frame past the line is never a gesture, however slow the next', () {
+      expect(
+          doneAt(LivenessChallenge.lookDown, const [0, -20, 0, -20, 0],
+              gapMs: 400),
+          isNull);
+      // Two frames past the line, but closer together than a tenth of a
+      // second, wait for more.
+      expect(
+          doneAt(LivenessChallenge.lookDown, const [0, -20, -20, 0], gapMs: 50),
+          isNull);
+    });
+
+    test('up, left and right count the same way', () {
+      final up = [for (final p in lookDownAndBack) -p];
+      expect(doneAt(LivenessChallenge.lookUp, up, gapMs: 83), 5);
+      // Yaw: positive is the person's own left; the turn line is 25 degrees.
+      const turn = <double>[0, 10, 20, 27, 31, 34, 30, 24, 15, 5, 0];
+      expect(doneAt(LivenessChallenge.turnLeft, turn, yaw: true, gapMs: 83), 5);
+      expect(
+          doneAt(LivenessChallenge.turnRight, [for (final y in turn) -y],
+              yaw: true, gapMs: 83),
+          5);
+    });
+
+    test('looking down is measured from where the person rests', () {
+      final watch = DirectionWatch();
+      // Resting tipped down at -10: -20 is only 10 down, never a look down.
+      for (var i = 0; i < 20; i++) {
+        expect(
+            watch.update(LivenessChallenge.lookDown, _face(pitch: -20), -10,
+                atMs: i * 100),
+            DirectionStep.waiting);
+      }
+    });
+  });
+
   group('pickDirections', () {
     test('always includes a head turn, and never repeats', () {
       for (var i = 0; i < 300; i++) {

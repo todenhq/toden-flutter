@@ -10,6 +10,7 @@ import '../widgets/ui_button.dart';
 import '../widgets/amount_input_formatter.dart';
 import '../widgets/check_card.dart';
 import '../widgets/country_flag.dart';
+import '../widgets/ui_field.dart';
 import '../widgets/ui_input.dart';
 import '../widgets/ui_select.dart';
 import '../widgets/themed_sheet.dart';
@@ -150,7 +151,9 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
         // of questionnaire.title/description), as on the web.
         for (final f in cfg.fields) ...[
           _FieldLabel(field: f),
-          const SizedBox(height: UiSpacing.xs),
+          SizedBox(
+              height: UiFieldLabel.gapUnder(
+                  optional: !f.required, plain: UiSpacing.xs)),
           _buildField(f),
           ..._detailInput(f),
           // A money field shows its error on the amount itself (red edge and
@@ -188,6 +191,8 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
             ? option.detailPlaceholder!
             : context.verificationText('questionnaire.detailPlaceholder',
                 vars: {'option': option.label}),
+        // An unexplained "Other" does not pass (_validateField).
+        required: true,
         maxLength: 200,
         onChanged: (v) => _answers[otherKeyFor(f)] = v,
       ),
@@ -250,25 +255,27 @@ class _QuestionnaireScreenState extends ConsumerState<QuestionnaireScreen> {
 
 // ─── Field label (+ optional/help) ─────────────────────────────────────────────
 
+/// The business form's label convention (widgets/ui_field.dart): a required
+/// question's label is plain, an optional one carries the "Optional" pill.
 class _FieldLabel extends StatelessWidget {
   final QuestionnaireField field;
   const _FieldLabel({required this.field});
 
   @override
   Widget build(BuildContext context) {
-    final text = context.myazaText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(TextSpan(children: [
-          TextSpan(text: field.label, style: text.label),
-          if (field.required)
-            TextSpan(
-                text: ' *', style: text.label.copyWith(color: UiColors.error)),
-        ])),
+        UiFieldLabel(
+          field.label,
+          required: field.required,
+          optionalTag: field.required
+              ? null
+              : context.verificationText('business.optional'),
+        ),
         if (field.helpText != null)
           Text(field.helpText!,
-              style: text.bodySmall
+              style: context.myazaText.bodySmall
                   .copyWith(color: context.myazaColors.textSecondary)),
       ],
     );

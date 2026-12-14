@@ -7,6 +7,8 @@ import '../config/theme.dart';
 import 'country_flag.dart';
 import 'dial_code_picker.dart';
 import 'ui_input.dart';
+import 'ui_field.dart';
+import 'ui_field_input.dart';
 import 'icons/icons.dart';
 
 // ─── Phone number input ───────────────────────────────────────────────────────
@@ -17,6 +19,30 @@ import 'icons/icons.dart';
 // pure helpers in config/phone_seed.dart). Emits `(e164, isValid)`.
 
 typedef PhoneChanged = void Function(String e164, bool isValid);
+
+/// Lets the field's owner put a whole number in it, dial-code country
+/// included, and know which dial-code country it is on (the tester's Test
+/// data on the contact step lists numbers for that country). Attach it with
+/// [PhoneNumberInput.controller]; [country] is reported once the field is
+/// built and whenever the country changes, always after the frame.
+class PhoneNumberInputController extends ChangeNotifier {
+  String? _country;
+  void Function(String e164, String? country)? _fill;
+
+  /// The field's dial-code country (ISO-2), or null before it is built.
+  String? get country => _country;
+
+  /// Puts [e164] in the field as if typed: the dial code switches to
+  /// [country] when given and on offer (else the number's own), the national
+  /// digits are formatted, and the field emits the new value and validity.
+  void fill(String e164, {String? country}) => _fill?.call(e164, country);
+
+  void _report(String country) {
+    if (country == _country) return;
+    _country = country;
+    notifyListeners();
+  }
+}
 
 class PhoneNumberInput extends StatefulWidget {
   /// Initial dial-code country (ISO-2). Falls back to NG if unknown.
@@ -45,6 +71,14 @@ class PhoneNumberInput extends StatefulWidget {
   /// picker. Mirrors the web SDK's PhoneNumberInput `countries`.
   final List<String>? countries;
 
+  /// Fills the field from above and reports its dial-code country.
+  final PhoneNumberInputController? controller;
+
+  /// The number box's focus, for an owner that gives it back (after the Test
+  /// data sheet closes). The standalone field only: inside a UiField the
+  /// field's own box owns focus.
+  final FocusNode? focusNode;
+
   const PhoneNumberInput({
     super.key,
     required this.defaultCountry,
@@ -53,6 +87,8 @@ class PhoneNumberInput extends StatefulWidget {
     this.autofocus = true,
     this.geoCountry,
     this.countries,
+    this.controller,
+    this.focusNode,
   });
 
   @override
@@ -73,6 +109,31 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
     super.initState();
     _iso = phoneStartCountry(widget.defaultCountry, _offered);
     if ((widget.value ?? '').isNotEmpty) _seedFrom(widget.value!);
+    widget.controller?._fill = _fillFrom;
+    _reportCountry();
+  }
+
+  /// Tells the controller the country after the frame: its listeners may
+  /// rebuild the owner, which cannot happen mid-build.
+  void _reportCountry() {
+    final controller = widget.controller;
+    if (controller == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(widget.controller, controller)) controller._report(_iso);
+    });
+  }
+
+  /// A whole number put in from above ([PhoneNumberInputController.fill]):
+  /// shown, and emitted as if typed.
+  void _fillFrom(String e164, String? country) {
+    final offered = _offered;
+    final iso = country?.toUpperCase();
+    if (iso != null && kDialCodes.containsKey(iso) && (offered == null || offered.contains(iso))) {
+      _iso = iso;
+    }
+    _seedFrom(e164);
+    _emit();
+    _reportCountry();
   }
 
   @override
@@ -81,9 +142,15 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
     // Only an EXTERNAL change re-seeds: our own emit comes straight back as
     // the new `value`, and re-seeding on that would fight the formatter
     // mid-keystroke.
+    if (!identical(widget.controller, oldWidget.controller)) {
+      if (oldWidget.controller?._fill == _fillFrom) oldWidget.controller?._fill = null;
+      widget.controller?._fill = _fillFrom;
+      _reportCountry();
+    }
     final incoming = widget.value ?? '';
     if (incoming != (oldWidget.value ?? '') && incoming != _lastEmitted) {
       _seedFrom(incoming);
+      _reportCountry();
     }
     // The list can arrive after the field (a workflow resolved late): keep
     // the chosen code inside it.
@@ -91,6 +158,7 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
     if (offered != null && !offered.contains(_iso)) {
       setState(() => _iso = offered.first);
       _onTyped(_controller.text);
+      _reportCountry();
     }
   }
 
@@ -117,7 +185,7 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
   /// Emits the E.164 value with REAL validity from the numbering plan.
   void _emit() {
     final digits = _national.replaceAll(RegExp(r'\D'), '');
-    final e164 = '+$_dial$digits';
+    final e164 = phoneE164(digits, _iso);
     _lastEmitted = e164;
     widget.onChanged(e164, phoneDigitsValid(digits, _iso));
   }
@@ -135,11 +203,13 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
       setState(() => _iso = picked);
       // Regroup the existing digits for the new country's plan.
       _onTyped(_controller.text);
+      _reportCountry();
     }
   }
 
   @override
   void dispose() {
+    if (widget.controller?._fill == _fillFrom) widget.controller?._fill = null;
     _controller.dispose();
     super.dispose();
   }
@@ -173,7 +243,9 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
 
     // One country on offer: nothing to choose, so its code is shown fixed.
     final offered = _offered;
-    if (offered != null && offered.length == 1) {
+    final fixed = offered != null && offered.length == 1;
+    if (UiFieldScope.maybeOf(context) != null) return _inFieldBox(fixed);
+    if (fixed) {
       return Row(
         children: [
           Semantics(
@@ -233,8 +305,63 @@ class _PhoneNumberInputState extends State<PhoneNumberInput> {
     );
   }
 
+  /// Inside a UiField: the dial code and the number share the field's box, a
+  /// hairline between them (the web SDK's phone field in its Field).
+  Widget _inFieldBox(bool fixed) {
+    final colors = context.myazaColors;
+    final text = context.myazaText;
+    final dialCode = Container(
+      height: UiSizing.inputHeight - 2,
+      padding: const EdgeInsetsDirectional.only(end: 12),
+      decoration: BoxDecoration(
+        border: BorderDirectional(
+          // Width 0 is a hairline: one physical pixel.
+          end: BorderSide(color: colors.border, width: 0),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          UiCountryFlag(country: _iso, size: 22),
+          const SizedBox(width: 6),
+          Text('+$_dial', style: text.input),
+          if (!fixed) ...[
+            const SizedBox(width: UiSpacing.xs),
+            UiIcon(UiIcons.chevronDown, size: 14, color: colors.textMuted),
+          ],
+        ],
+      ),
+    );
+    return Row(
+      children: [
+        fixed
+            ? Semantics(
+                label: '$_iso +$_dial',
+                excludeSemantics: true,
+                child: dialCode,
+              )
+            : InkWell(onTap: _pickCountry, child: dialCode),
+        const SizedBox(width: 12),
+        Expanded(
+          child: UiFieldInput(
+            controller: _controller,
+            hint: '803 123 4567',
+            keyboardType: TextInputType.phone,
+            // Digits only, but spaces the formatter inserts must survive.
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9 ]')),
+            ],
+            autofocus: widget.autofocus,
+            onChanged: _onTyped,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _numberField() => UiInput(
         controller: _controller,
+        focusNode: widget.focusNode,
         hint: '803 123 4567',
         keyboardType: TextInputType.phone,
         // Digits only, but spaces the formatter inserts must survive.

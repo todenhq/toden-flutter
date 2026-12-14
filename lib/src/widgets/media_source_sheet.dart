@@ -6,6 +6,7 @@ import 'sheet_parts.dart';
 import 'themed_sheet.dart';
 import 'icons/icons.dart';
 import 'ui_button.dart';
+import 'sheet_bar.dart' show UiSheetTitleMarker;
 
 // ─── Media source sheet ───────────────────────────────────────────────────────
 //
@@ -63,14 +64,18 @@ Future<MediaSource?> showMediaSourceSheet(
       ];
       return SafeArea(
         top: false,
-        child: Padding(
-          padding: kSheetBodyPadding,
+        child: SingleChildScrollView(
+        // The body scrolls under the sheet's pinned bar (2026-12-12).
+        child: SheetBodyPadding(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (title != null) ...[
-                Semantics(header: true, child: Text(title, style: sheetContext.myazaText.heading2)),
+                UiSheetTitleMarker(
+                  title: title,
+                  child: Semantics(header: true, child: Text(title, style: sheetContext.myazaText.heading2)),
+                ),
                 const SizedBox(height: UiSpacing.md),
               ],
               SheetCard(
@@ -93,7 +98,7 @@ Future<MediaSource?> showMediaSourceSheet(
               ),
             ],
           ),
-        ),
+        )),
       );
     },
   );

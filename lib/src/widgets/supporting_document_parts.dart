@@ -33,35 +33,6 @@ class DocumentMarker extends StatelessWidget {
       );
 }
 
-/// Required or optional, in a word as well as a colour.
-class DocumentStatePill extends StatelessWidget {
-  const DocumentStatePill({super.key, required this.required});
-
-  final bool required;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.sm, vertical: 2),
-      decoration: BoxDecoration(
-        color: required ? colors.errorBg : colors.background,
-        borderRadius: BorderRadius.circular(UiRadius.full),
-      ),
-      child: Text(
-        context.verificationText(required
-            ? 'supportingDocuments.card.required'
-            : 'supportingDocuments.card.optional'),
-        style: text.bodySmall.copyWith(
-          color: required ? UiColors.error : colors.textSecondary,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
 /// What the server will take off this document, named as the author named it.
 class DocumentReads extends StatelessWidget {
   const DocumentReads({super.key, required this.reads});

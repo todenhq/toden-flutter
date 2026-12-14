@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect, Size;
+import 'dart:ui' show Offset, Rect, Size;
+
+import 'selfie_pick.dart' show kSelfieFaceCentreY, kSelfieFaceShare;
 
 // ─── What the full-screen selfie review shows, and where ─────────────────────
 //
@@ -126,6 +128,51 @@ Rect sceneOnReview(
     height,
   );
 }
+
+/// Where the face sits in a selfie cut to the standard frame
+/// (selfie_pick.dart): centred across, [kSelfieFaceCentreY] down, and
+/// [kSelfieFaceShare] of the width.
+ShareBox standardStillFace(Size still) => faceShareBox(
+      centreX: 0.5,
+      centreY: kSelfieFaceCentreY,
+      width: kSelfieFaceShare,
+      frameWidth: still.width.round(),
+      frameHeight: still.height.round(),
+    );
+
+/// Where the selfie itself goes on the review when the frame it was cut from
+/// is not held (a capture with no frame kept, or an earlier visit's): cover-fit
+/// to the camera area, made smaller only if the face would spill over the
+/// window, and moved so the face's centre is the window's centre. One picture
+/// under the blur and in the window, so the face in the window is the face
+/// round it (user report 2026-12-12: the window showed a different, closer
+/// crop from the picture round it). An edge the picture no longer reaches
+/// fades out, as the scene's do.
+Rect stillOnReview(Size still, Size frame, Size window, double windowTop) {
+  final face = standardStillFace(still);
+  final cover =
+      math.max(frame.width / still.width, frame.height / still.height);
+  final fill = math.max(
+    face.width * still.width * cover / window.width,
+    face.height * still.height * cover / window.height,
+  );
+  final scale = cover * math.min(1.0, kReviewFaceMaxFill / fill);
+  final width = still.width * scale;
+  final height = still.height * scale;
+  return Rect.fromLTWH(
+    frame.width / 2 - (face.x + face.width / 2) * width,
+    windowTop + window.height / 2 - (face.y + face.height / 2) * height,
+    width,
+    height,
+  );
+}
+
+/// The centre of [face] (shares of the picture) on the screen, with the
+/// picture drawn [at].
+Offset faceCentreOnScreen(Rect at, ShareBox face) => Offset(
+      at.left + (face.x + face.width / 2) * at.width,
+      at.top + (face.y + face.height / 2) * at.height,
+    );
 
 /// Which edges of the camera area the picture does not reach.
 ({bool left, bool right, bool top, bool bottom}) uncovered(

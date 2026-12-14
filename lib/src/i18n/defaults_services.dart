@@ -97,7 +97,7 @@ const Map<String, String> kServiceTexts = {
   'contact.error.invalidDestination':
       'That does not look valid. Please check and try again.',
   'contact.error.rateLimited':
-      'Too many codes requested. Please wait a while and try again.',
+      "We can't send a code right now. Please wait a moment and try again.",
   'contact.error.sendFailed': 'We could not send the code. Please try again.',
   'contact.error.network':
       'Network error. Check your connection and try again.',

@@ -39,6 +39,23 @@ void main() {
 
   setUp(StepLog.reset);
 
+  group('the language choice', () {
+    test('is recorded from the language shown to the one picked, and not for the same one', () {
+      StepLog.recordLanguageChange('en', 'fr', now: at(0));
+      StepLog.recordLanguageChange('fr', 'fr', now: at(1));
+      StepLog.recordLanguageChange('fr', 'pt-BR', now: at(2));
+      expect(events(), [
+        ['language_changed', 'en>fr'],
+        ['language_changed', 'fr>pt-BR'],
+      ]);
+    });
+
+    test('is recorded where the language is picked', () {
+      final picker = File('lib/src/widgets/language_picker.dart').readAsStringSync();
+      expect(picker, contains('StepLog.recordLanguageChange(current.code, picked);'));
+    });
+  });
+
   group('the country choice', () {
     test('is selected when none was in place, and changed (from>to) when it replaces one', () {
       StepLog.record(VerificationStep.countrySelect);

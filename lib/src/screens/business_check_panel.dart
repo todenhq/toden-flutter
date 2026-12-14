@@ -32,6 +32,16 @@ class BusinessCheckPanel extends StatelessWidget {
       );
     }
 
+    if (status == 'register_gap') {
+      // The calm note, not the warning: the applicant can go on, typing the
+      // company's details in by hand above
+      // (config/business_register_gap.dart).
+      return _NeutralPanel(
+        title: t('business.check.registerGapTitle'),
+        body: t('business.check.registerGapBody'),
+      );
+    }
+
     if (status == 'limit_reached') {
       // Not a failure: the submission still runs its own check. What it says
       // is "stop re-picking and look at the number", which is the only thing

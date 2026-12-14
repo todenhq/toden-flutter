@@ -155,4 +155,160 @@ void main() {
     );
     expect(proof, isNull);
   });
+
+  group('signed document files (2026-12-13)', () {
+    final depth = 'c' * 64;
+    final d = 'd' * 64;
+    final e = 'e' * 64;
+    String hashOf(String text) => sha256.convert(utf8.encode(text)).toString();
+
+    test('one line each after the liveness lines, sorted by media id, matching the server vector', () {
+      final text = captureDigestText({'selfie': selfie, 'livenessVideo': video},
+          [(mediaId: 'med_b', sha256: d), (mediaId: 'med_a', sha256: e)]);
+      expect(text,
+          'toden-capture-v1\nselfie:$selfie\nlivenessVideo:$video\nfile:med_a:$e\nfile:med_b:$d');
+      expect(hashOf(text), 'e8db1200ce32a0bab451ed26a7522ddeada49f4a9f0f53cae908c1d27fec0519');
+    });
+
+    test('documents alone keep the empty liveness lines, matching the server vector', () {
+      final text = captureDigestText(const {}, [(mediaId: 'med_a', sha256: e)]);
+      expect(text, 'toden-capture-v1\nselfie:\nlivenessVideo:\nfile:med_a:$e');
+      expect(hashOf(text), '536e672b83a9cc1d04fb2ddce9453e0fc8bcd66abbe991154cb328d03ec61251');
+    });
+
+    test('the files follow the depth line, matching the server vector', () {
+      final text = captureDigestText(
+          {'selfie': selfie, 'livenessVideo': video, 'livenessDepth': depth},
+          [(mediaId: 'med_a', sha256: e)]);
+      expect(hashOf(text), '550c4e972e464f1e423bb511f2d1019e23241c8f52ebc138a2077baadd37f8cb');
+    });
+
+    test('no files reads exactly as before', () {
+      expect(captureDigestText({'selfie': selfie, 'livenessVideo': video}, const []),
+          captureDigestText({'selfie': selfie, 'livenessVideo': video}));
+    });
+
+    test('an id that could break a line is skipped, a repeat kept once, hashes lowercased', () {
+      expect(
+        normalisedSignedFiles([
+          (mediaId: 'med_b', sha256: d.toUpperCase()),
+          (mediaId: 'med:a', sha256: e),
+          (mediaId: 'med_a\nfile', sha256: e),
+          (mediaId: '', sha256: e),
+          (mediaId: 'med_a', sha256: e),
+          (mediaId: 'med_a', sha256: d),
+        ]),
+        [(mediaId: 'med_a', sha256: e), (mediaId: 'med_b', sha256: d)],
+      );
+    });
+
+    test('only the documents the request carries that this camera took are signed', () {
+      expect(
+        documentFilesToSign(
+          sent: {'med_front', 'med_picked', 'med_back'},
+          cameraHashes: {'med_front': e, 'med_back': d, 'med_old_retake': e},
+        ),
+        [(mediaId: 'med_back', sha256: d), (mediaId: 'med_front', sha256: e)],
+      );
+    });
+
+    test("a request's document ids: ID sides, checks, address proof and photo, supporting and company documents", () {
+      final ids = requestDocumentMediaIds({
+        'mediaIds': {
+          'documentFront': 'm_front',
+          'documentBack': 'm_back',
+          'selfie': 'm_selfie',
+          'livenessVideo': 'm_video',
+          'documentFrontVideo': 'm_front_video',
+          'proofOfAddress': 'm_poa',
+          'addressPhoto': 'm_entrance',
+          'silentCapture1': 'm_silent',
+        },
+        'idChecks': [
+          {'idType': 'passport', 'documentFront': 'm_c1_front', 'documentFrontVideo': 'm_c1_video'},
+          {'idType': 'nin', 'documentFront': 'm_c2_front', 'documentBack': 'm_c2_back'},
+        ],
+        'supportingDocuments': [
+          {'type': 'payslip', 'mediaId': 'm_support'},
+        ],
+        'business': {
+          'registrationNumber': 'RC0000000',
+          'documents': [
+            {'group': 'incorporation', 'mediaId': 'm_company'},
+          ],
+        },
+      });
+      expect(ids, {
+        'm_front', 'm_back', 'm_poa', 'm_entrance', 'm_c1_front', 'm_c2_front', 'm_c2_back', 'm_support', 'm_company',
+      });
+    });
+
+    test("a request's liveness ids, by slot", () {
+      expect(requestLivenessMediaIds({'mediaIds': {'selfie': 'm_s', 'addressPhoto': 'm_a'}}),
+          {'selfie': 'm_s', 'livenessVideo': null, 'livenessDepth': null});
+      expect(requestLivenessMediaIds(const {}), {'selfie': null, 'livenessVideo': null, 'livenessDepth': null});
+    });
+
+    test('one attestation covers the liveness uploads and the documents together', () async {
+      final native = FakeNative();
+      final files = [(mediaId: 'med_b', sha256: d), (mediaId: 'med_a', sha256: e)];
+      final proof = await signCapture(
+        media: {'selfie': selfie, 'livenessVideo': video},
+        files: files,
+        platform: 'ios',
+        native: native,
+        fetchChallenge: fetcher(),
+      );
+      final text = captureDigestText({'selfie': selfie, 'livenessVideo': video}, files);
+      expect(native.lastHash, sha256.convert(boundChallenge(challengeBytes, text)).bytes);
+      expect(proof?['media'], {'selfie': selfie, 'livenessVideo': video});
+      expect(proof?['files'], [
+        {'mediaId': 'med_a', 'sha256': e},
+        {'mediaId': 'med_b', 'sha256': d},
+      ]);
+    });
+
+    test('documents alone still get a proof, with empty media', () async {
+      final native = FakeNative();
+      final proof = await signCapture(
+        media: const {},
+        files: [(mediaId: 'med_a', sha256: e)],
+        platform: 'android',
+        native: native,
+        cloudProjectNumber: '42',
+        fetchChallenge: fetcher(),
+      );
+      final text = captureDigestText(const {}, [(mediaId: 'med_a', sha256: e)]);
+      expect(native.lastRequestHash, sha256.convert(boundChallenge(challengeBytes, text)).toString());
+      expect(proof?['media'], isEmpty);
+      expect(proof?['files'], [
+        {'mediaId': 'med_a', 'sha256': e},
+      ]);
+    });
+
+    test('a proof without documents carries no files key', () async {
+      final proof = await signCapture(
+        media: {'selfie': selfie},
+        platform: 'ios',
+        native: FakeNative(),
+        fetchChallenge: fetcher(),
+      );
+      expect(proof?.containsKey('files'), isFalse);
+    });
+
+    test('the proof goes beside the liveness claim in the device block', () {
+      final device = <String, dynamic>{
+        'flowLanguage': 'en',
+        'integrity': {'liveness': 'gestures'},
+      };
+      addCaptureProof(device, {'media': const {}});
+      expect(device['integrity'], {
+        'liveness': 'gestures',
+        'captureProof': {'media': const {}},
+      });
+      final untouched = <String, dynamic>{'flowLanguage': 'en'};
+      addCaptureProof(untouched, null);
+      expect(untouched, {'flowLanguage': 'en'});
+    });
+  });
 }

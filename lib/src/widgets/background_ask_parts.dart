@@ -10,7 +10,8 @@ import 'sheet_parts.dart';
 // screens/BackgroundAskParts.tsx; keep the two in lockstep.
 
 class AskReason {
-  const AskReason(this.icon, this.title, this.caption, {this.done = false, this.stage});
+  const AskReason(this.icon, this.title, this.caption,
+      {this.done = false, this.stage, this.glyph, this.trailing});
 
   final UiIconData icon;
   final String title;
@@ -22,18 +23,30 @@ class AskReason {
   /// When it happens, small above the title ("Today", "Then"): the success
   /// screen's address check, where the steps are a timeline (2026-12-02).
   final String? stage;
+
+  /// A glyph that is not a [UiIconData] (the WhatsApp mark), drawn in the
+  /// tile in place of [icon] (the contact code screen, 2026-12-13).
+  final Widget? glyph;
+
+  /// An action at the row's end (the code screen's Change). The row is then
+  /// not one semantics node: its words are, and the action is reached on its
+  /// own.
+  final Widget? trailing;
 }
 
 /// An icon in two soft rings. The radar (the area around the address being
 /// watched) by default; the chip intro (nfc_intro_view.dart) shows the NFC
 /// phone.
 class AskHero extends StatelessWidget {
-  const AskHero({super.key, this.icon = UiIcons.radar});
+  const AskHero({super.key, this.icon = UiIcons.radar, this.glyph});
 
   final UiIconData icon;
 
+  /// A glyph that is not a [UiIconData] (the WhatsApp mark), in place of [icon].
+  final Widget? glyph;
+
   @override
-  Widget build(BuildContext context) => SheetHero(icon: icon);
+  Widget build(BuildContext context) => SheetHero(icon: icon, glyph: glyph);
 }
 
 /// The reasons as one grouped card, so they read as a single answer.
@@ -48,63 +61,73 @@ class AskReasons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
     return SheetCard(
       children: [
         for (var i = 0; i < reasons.length; i++) ...[
           if (i > 0) const SheetHairline(),
-          Semantics(
-            label: '${numbered ? '${i + 1}. ' : ''}'
-                '${reasons[i].stage != null ? '${reasons[i].stage}, ' : ''}'
-                '${reasons[i].title}. ${reasons[i].caption}'
-                '${reasons[i].done ? ' ${context.verificationText('address.presence.reasonDone')}' : ''}',
-            excludeSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.all(UiSpacing.md),
-              child: Row(
-                children: [
-                  SheetTile(
-                    icon: reasons[i].done ? UiIcons.badgeCheck : reasons[i].icon,
-                    success: reasons[i].done,
-                    badge: numbered ? SheetNumberBadge(number: i + 1) : null,
-                  ),
-                  const SizedBox(width: UiSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (reasons[i].stage case final String stage) ...[
-                          Text(
-                            stage,
-                            style: text.bodySmall.copyWith(
-                              color: reasons[i].done ? UiColors.success : colors.textSecondary,
-                              fontSize: 12,
-                              height: 16 / 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                        ],
-                        Text(
-                          reasons[i].title,
-                          style: text.heading3.copyWith(color: colors.textDark),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          reasons[i].caption,
-                          style: text.bodySmall.copyWith(color: colors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _row(context, reasons[i], i),
         ],
       ],
     );
+  }
+
+  /// A reason read aloud as one line: its place, stage, title and caption,
+  /// and whether it is done.
+  String _label(BuildContext context, AskReason r, int i) =>
+      '${numbered ? '${i + 1}. ' : ''}'
+      '${r.stage != null ? '${r.stage}, ' : ''}'
+      '${r.title}. ${r.caption}'
+      '${r.done ? ' ${context.verificationText('address.presence.reasonDone')}' : ''}';
+
+  Widget _row(BuildContext context, AskReason r, int i) {
+    final colors = context.myazaColors;
+    final text = context.myazaText;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (r.stage case final String stage) ...[
+          Text(
+            stage,
+            style: text.bodySmall.copyWith(
+              color: r.done ? UiColors.success : colors.textSecondary,
+              fontSize: 12,
+              height: 16 / 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 1),
+        ],
+        Text(r.title, style: text.heading3.copyWith(color: colors.textDark)),
+        const SizedBox(height: 2),
+        Text(r.caption, style: text.bodySmall.copyWith(color: colors.textSecondary)),
+      ],
+    );
+    final trailing = r.trailing;
+    final row = Padding(
+      padding: const EdgeInsets.all(UiSpacing.md),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            excluding: trailing != null,
+            child: SheetTile(
+              icon: r.done ? UiIcons.badgeCheck : r.icon,
+              glyph: r.done ? null : r.glyph,
+              success: r.done,
+              badge: numbered ? SheetNumberBadge(number: i + 1) : null,
+            ),
+          ),
+          const SizedBox(width: UiSpacing.md),
+          Expanded(
+            child: trailing == null
+                ? words
+                : Semantics(label: _label(context, r, i), excludeSemantics: true, child: words),
+          ),
+          if (trailing != null) ...[const SizedBox(width: UiSpacing.sm), trailing],
+        ],
+      ),
+    );
+    if (trailing != null) return row;
+    return Semantics(label: _label(context, r, i), excludeSemantics: true, child: row);
   }
 }
 

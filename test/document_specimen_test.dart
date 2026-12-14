@@ -54,7 +54,7 @@ void main() {
       'national-id': SpecimenKind.nationalId,
       'nin': SpecimenKind.nationalId,
       'nin-slip': SpecimenKind.ninSlip,
-      'ghana-card': SpecimenKind.nationalId,
+      'ghana-card': SpecimenKind.ghanaCard,
       'cni': SpecimenKind.nationalId,
       'pvc': SpecimenKind.pvc,
       'voters': SpecimenKind.voterCard,
@@ -121,8 +121,10 @@ void main() {
       expect(printedText(xml).join(' '), contains('00000000000'));
       // The landscape slip's left crest (top-left corner, centre 90, 92, radius
       // 38) lands top-right: turned clockwise, the slip's top faces right.
-      final crest = parsed.paths.map((p) => p.bounds()).where((b) =>
-          (b.width - 76).abs() < 8 && (b.height - 76).abs() < 8).toList();
+      final crest = parsed.paths
+          .map((p) => p.bounds())
+          .where((b) => (b.width - 76).abs() < 8 && (b.height - 76).abs() < 8)
+          .toList();
       expect(
           crest.any((b) =>
               (b.left + b.width / 2 - (483 - 92)).abs() < 4 &&
@@ -176,8 +178,8 @@ void main() {
     }
 
     test('keeps every machine-readable character inside a passport', () {
-      final xml = documentSpecimen(
-          _with(kind: SpecimenKind.passport, aspect: 1.42));
+      final xml =
+          documentSpecimen(_with(kind: SpecimenKind.passport, aspect: 1.42));
       final cells = RegExp(
               r'<text x="([\d.]+)"[^>]*text-anchor="middle"[^>]*>([A-Z0-9])</text>')
           .allMatches(xml)
@@ -189,9 +191,10 @@ void main() {
     });
 
     test('marks a passport with the e-passport symbol', () {
-      final xml = documentSpecimen(
-          _with(kind: SpecimenKind.passport, aspect: 1.42));
-      expect(xml, contains('<rect x="468.0" y="46.0" width="84.0" height="56"'));
+      final xml =
+          documentSpecimen(_with(kind: SpecimenKind.passport, aspect: 1.42));
+      expect(
+          xml, contains('<rect x="468.0" y="46.0" width="84.0" height="56"'));
       expect(xml, contains('<circle cx="510" cy="74" r="14.0"'));
     });
   });
@@ -199,7 +202,8 @@ void main() {
   test('every back differs from its front', () {
     // A passport page and a NIN slip are one-sided: both sides draw the same.
     const oneSided = {SpecimenKind.passport, SpecimenKind.ninSlip};
-    for (final kind in SpecimenKind.values.where((k) => !oneSided.contains(k))) {
+    for (final kind
+        in SpecimenKind.values.where((k) => !oneSided.contains(k))) {
       expect(documentSpecimen(_with(kind: kind, side: SpecimenSide.back)),
           isNot(documentSpecimen(_with(kind: kind))));
     }
@@ -228,14 +232,18 @@ void main() {
     for (final bar in bars) {
       expect(bar.$2, lessThan(height * 0.55));
     }
-    final linearFoot = linear.map((bar) => bar.$2).reduce((a, b) => a > b ? a : b);
+    final linearFoot =
+        linear.map((bar) => bar.$2).reduce((a, b) => a > b ? a : b);
     for (final bar in stacked) {
       expect(bar.$1, greaterThanOrEqualTo(linearFoot));
     }
   });
 
-  test("draws no barcode on a PVC's front: both of the card's barcodes are on its back", () {
-    expect(barcodeBars(documentSpecimen(_with(kind: SpecimenKind.pvc))), isEmpty);
+  test(
+      "draws no barcode on a PVC's front: both of the card's barcodes are on its back",
+      () {
+    expect(
+        barcodeBars(documentSpecimen(_with(kind: SpecimenKind.pvc))), isEmpty);
   });
 
   test(
@@ -264,8 +272,10 @@ void main() {
   });
 
   test("draws a licence as Nigeria's own card only for Nigeria", () {
-    expect(specimenKind('drivers-license', 'NG'), SpecimenKind.driversLicenseNg);
-    expect(specimenKind('drivers-license', 'ng'), SpecimenKind.driversLicenseNg);
+    expect(
+        specimenKind('drivers-license', 'NG'), SpecimenKind.driversLicenseNg);
+    expect(
+        specimenKind('drivers-license', 'ng'), SpecimenKind.driversLicenseNg);
     expect(specimenKind('drivers-license', 'GH'), SpecimenKind.driversLicense);
     expect(specimenKind('drivers-license', null), SpecimenKind.driversLicense);
     expect(specimenKind('drivers-license'), SpecimenKind.driversLicense);
@@ -295,6 +305,113 @@ void main() {
     for (final bar in bars) {
       expect(bar.$1, greaterThan(height / 2));
     }
+  });
+
+  group("Ghana's card", () {
+    final ghana = _with(kind: SpecimenKind.ghanaCard, title: 'Ghana Card');
+    final height = (1000 / _base.aspect).round();
+
+    /// The photo boxes, from the drawn person's panel: (x, width).
+    List<(double, double)> photos(String xml) => RegExp(
+            r'<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" rx="18" fill="#E4E6EE"/>')
+        .allMatches(xml)
+        .map((m) => (double.parse(m[1]!), double.parse(m[2]!)))
+        .toList();
+
+    test('is chosen for the Ghana Card, and for a national ID from Ghana only',
+        () {
+      expect(specimenKind('ghana-card'), SpecimenKind.ghanaCard);
+      expect(specimenKind('ghana-card', 'GH'), SpecimenKind.ghanaCard);
+      expect(specimenKind('ghana_card'), SpecimenKind.ghanaCard);
+      expect(specimenKind('national-id', 'GH'), SpecimenKind.ghanaCard);
+      expect(specimenKind('national-id', 'gh'), SpecimenKind.ghanaCard);
+      expect(specimenKind('national-id', 'KE'), SpecimenKind.nationalId);
+      expect(specimenKind('national-id'), SpecimenKind.nationalId);
+      expect(specimenKind('voters', 'GH'), SpecimenKind.voterCard);
+      expect(
+          specimenKind('drivers-license', 'GH'), SpecimenKind.driversLicense);
+      expect(specimenKind('passport', 'GH'), SpecimenKind.passport);
+    });
+
+    test('says what the real card says across its top, not the generic band',
+        () {
+      final text = printedText(documentSpecimen(ghana)).join(' ');
+      expect(text, contains('ECOWAS IDENTITY CARD'));
+      expect(text, contains('REPUBLIC OF GHANA'));
+      expect(text, isNot(contains('GHANA CARD')));
+    });
+
+    test('puts the photo on the right and the chip on the left', () {
+      final xml = documentSpecimen(ghana);
+      final found = photos(xml);
+      final ghost = found[0];
+      final main = found[1];
+      expect(main.$1, greaterThan(600));
+      expect(main.$1 + main.$2, lessThanOrEqualTo(956));
+      expect(ghost.$1, lessThan(200));
+      expect(ghost.$2, lessThan(main.$2 / 2));
+      final chip = RegExp(
+              r'<rect x="([\d.]+)" y="[\d.]+" width="104" height="80" rx="14" fill="#E9C46A"')
+          .firstMatch(xml)!;
+      expect(double.parse(chip[1]!), lessThan(200));
+    });
+
+    test('prints no value: no digits on the front, SPECIMEN lines on the back',
+        () {
+      expect(printedText(documentSpecimen(ghana)).join(),
+          isNot(matches(RegExp(r'\d'))));
+      // Read off the drawing in order: the parser keeps each piece of text once.
+      final back = RegExp(r'<text[^>]*>([^<]*)</text>')
+          .allMatches(documentSpecimen(
+              _with(kind: SpecimenKind.ghanaCard, side: SpecimenSide.back)))
+          .map((m) => m[1])
+          .join();
+      expect(back, matches(RegExp(r'^I0+SPECIMENSAMPLE$')));
+    });
+
+    test('keeps its three machine lines on the card, in its lower half', () {
+      final back = documentSpecimen(
+          _with(kind: SpecimenKind.ghanaCard, side: SpecimenSide.back));
+      final cells = RegExp(
+              r'<text x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="middle"[^>]*>[A-Z0-9]</text>')
+          .allMatches(back)
+          .toList();
+      expect(cells.map((c) => c[2]).toSet(), hasLength(3));
+      for (final cell in cells) {
+        expect(double.parse(cell[1]!), inExclusiveRange(44, 956));
+        expect(
+            double.parse(cell[2]!), inExclusiveRange(height / 2, height - 6));
+      }
+    });
+
+    test('leaves every other card as it was, photo on the left', () {
+      final card = documentSpecimen(_with(kind: SpecimenKind.nationalId));
+      expect(card, isNot(contains('ECOWAS')));
+      expect(photos(card).first.$1, 44);
+    });
+
+    testWidgets('the guide draws it for a Ghana Card', (tester) async {
+      await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+          body: DocumentGhost(
+            aspect: 1.586,
+            accent: Color(0xFF5645F5),
+            subject: DocumentSpecimenSubject(
+              idType: 'ghana-card',
+              title: 'Ghana Card',
+              country: 'Ghana',
+              countryCode: 'GH',
+              side: SpecimenSide.front,
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
+      final drawn = (picture.bytesLoader as SvgStringLoader).provideSvg(null);
+      expect(drawn, contains('ECOWAS IDENTITY CARD'));
+      await tester.pump(kDocumentGhostDuration + kDocumentGhostFade);
+    });
   });
 
   group('specimenTitle', () {
@@ -362,7 +479,8 @@ void main() {
 
       await tester.pump(kGhostTurnDelay);
       await tester.pump(kGhostTurn);
-      final state = tester.state<DocumentGhostState>(find.byType(DocumentGhost));
+      final state =
+          tester.state<DocumentGhostState>(find.byType(DocumentGhost));
       expect(state.turned, isTrue);
       expect(drawn(tester), isNot(front));
       expect(tester.getRect(find.byType(SvgPicture)), placed);
@@ -372,7 +490,8 @@ void main() {
         (tester) async {
       await pumpGhost(tester, holding: true);
       await tester.pump(kDocumentGhostDuration + const Duration(seconds: 1));
-      final state = tester.state<DocumentGhostState>(find.byType(DocumentGhost));
+      final state =
+          tester.state<DocumentGhostState>(find.byType(DocumentGhost));
       expect(state.leaving, isFalse, reason: 'held through the turn-over');
 
       // The back's scan starts: it stays for its own time, then fades.
@@ -402,7 +521,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(drawn(tester), contains('svg'));
-      final front = specimenSvg(back, SpecimenSide.front, 1.586, const Color(0xFF5645F5));
+      final front =
+          specimenSvg(back, SpecimenSide.front, 1.586, const Color(0xFF5645F5));
       expect(drawn(tester), isNot(front));
     });
   });

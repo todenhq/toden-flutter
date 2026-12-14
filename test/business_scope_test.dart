@@ -6,6 +6,7 @@ import 'package:toden_flutter/src/i18n/translate.dart';
 import 'package:toden_flutter/src/providers/step_order.dart';
 import 'package:toden_flutter/src/screens/consent_process_steps.dart';
 import 'package:toden_flutter/src/widgets/flow_step_meta.dart';
+import 'package:toden_flutter/src/config/contact_code_screen.dart' show contactEntryCopy;
 
 // ─── Scoped BUSINESS workflows ────────────────────────────────────────────────
 //
@@ -128,7 +129,12 @@ void main() {
           );
       final contact = _config(scope: 'contact', email: true, phone: true);
       expect(meta(VerificationStep.contactEmail, contact).title, 'Verify your business email');
-      expect(meta(VerificationStep.contactPhone, contact).description, contains('belongs to your business'));
+      // The contact steps' line sits beside the hero on the screen, not in the header.
+      expect(meta(VerificationStep.contactPhone, contact).description, isNull);
+      final entry = contactEntryCopy(defaultTextFn,
+          isPhone: true, offered: const ['whatsapp', 'sms'], scopedBusiness: true);
+      expect(entry.title, 'Confirm your business phone number');
+      expect(entry.intro, "We'll send a one-time code.");
       expect(meta(VerificationStep.questionnaire, _config(scope: 'questionnaire')).title,
           'A few questions about your business');
       expect(

@@ -7,17 +7,16 @@ import '../config/theme.dart';
 import '../config/upload_limits.dart';
 import '../i18n/text_scope.dart';
 import '../utils/display_file_name.dart';
-import '../widgets/dashed_border.dart';
-import '../widgets/icons/icons.dart';
-import '../widgets/ui_spinner.dart';
-import 'business_document_thumb.dart';
-import 'business_document_uploaded_status.dart';
+import 'business_document_thumb.dart' show businessDocumentSizeLabel;
+import '../widgets/uploaded_document_card.dart';
+import 'proof_of_address_parts.dart';
+import '../config/supporting_documents.dart' show documentTileCapture;
 
 // ─── The one upload a business document group needs ──────────────────────────
 //
-// Empty, the whole tall dashed area is the one control ("Tap to choose a file";
-// the source sheet offers the photo library, the camera and Files), so Continue
-// is the only primary button. Filled, the file with Replace and Remove.
+// Empty, proof of address's two tiles: "Take a photo" (the SDK's camera) and
+// "Upload a file" (the source sheet without the camera; 2026-12-12). Filled,
+// the file with Replace and Remove.
 //
 // MIRRORS the web SDK's steps/business-documents/DocumentDropZone.
 
@@ -31,8 +30,15 @@ class BusinessDocumentUploadCard extends StatelessWidget {
     required this.previewBytes,
     required this.isPdf,
     required this.onChoose,
+    this.onTakePhoto,
+    this.onUpload,
     required this.onRemove,
+    this.pending,
   });
+
+  /// A camera photo being saved (widgets/photo_saving_preview.dart), shown in
+  /// place of the tiles or the file until its upload lands.
+  final Widget? pending;
 
   /// The group, for labels read out with the controls.
   final String title;
@@ -44,6 +50,12 @@ class BusinessDocumentUploadCard extends StatelessWidget {
 
   /// Choose (or replace) the file.
   final VoidCallback onChoose;
+
+  /// "Take a photo": the SDK's own camera. Default onChoose.
+  final VoidCallback? onTakePhoto;
+
+  /// "Upload a file": the source sheet without the camera. Default onChoose.
+  final VoidCallback? onUpload;
   final VoidCallback onRemove;
 
   @override
@@ -52,7 +64,11 @@ class BusinessDocumentUploadCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        uploaded == null ? _empty(context) : _filled(context, uploaded!),
+        pending ??
+            // Replacing a file shows the progress row, as the first upload does.
+            (uploaded == null || uploading
+                ? _empty(context)
+                : _filled(context, uploaded!)),
         if (error != null) ...[
           const SizedBox(height: UiSpacing.sm),
           Semantics(
@@ -65,123 +81,58 @@ class BusinessDocumentUploadCard extends StatelessWidget {
     );
   }
 
+  // Two ways in, side by side, as proof of address and the supporting
+  // documents have them (user, 2026-12-12): the SDK's own camera and the
+  // source sheet without it. The company documents ask with no capture
+  // setting, so both show (documentTileCapture).
   Widget _empty(BuildContext context) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
     final t = context.verificationText;
-    final headline = t(uploading
-        ? 'business.documents.uploading'
-        : 'business.documents.drop.tap');
-    return Semantics(
-      button: true,
-      enabled: !uploading,
-      label: t('business.documents.drop.label',
-          vars: {'action': headline, 'title': title}),
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: uploading ? null : onChoose,
-        borderRadius: BorderRadius.circular(UiRadius.sm),
-        child: CustomPaint(
-          painter: DashedRoundedBorder(
-            color: error != null
-                ? UiColors.error
-                : colors.primary.withValues(alpha: 0.4),
-            radius: UiRadius.sm,
-            strokeWidth: 1,
-          ),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 176),
-            padding: const EdgeInsets.symmetric(
-                horizontal: UiSpacing.lg - 4, vertical: UiSpacing.xl),
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.03),
-              borderRadius: BorderRadius.circular(UiRadius.sm),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: uploading
-                      ? SizedBox.square(
-                          dimension: 20,
-                          child:
-                              UiSpinner(strokeWidth: 2, color: colors.primary))
-                      : UiIcon(UiIcons.imageUp,
-                          size: 20, color: colors.primary),
-                ),
-                const SizedBox(height: UiSpacing.sm + 4),
-                Text(headline,
-                    textAlign: TextAlign.center,
-                    style: text.label.copyWith(fontWeight: FontWeight.w600)),
-                const SizedBox(height: UiSpacing.xs),
-                Text(context.verificationText(kUploadHintKey),
-                    textAlign: TextAlign.center,
-                    style:
-                        text.bodySmall.copyWith(color: colors.textSecondary)),
-              ],
-            ),
-          ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PoaUploadActions(
+          capture: documentTileCapture(null),
+          uploading: uploading,
+          uploadingLabel: t('business.documents.uploading'),
+          onCamera: onTakePhoto ?? onChoose,
+          onFile: onUpload ?? onChoose,
         ),
-      ),
+        if (!uploading) ...[
+          const SizedBox(height: UiSpacing.sm),
+          // What the upload takes, under both.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: UiSpacing.xs),
+            child: Text(t(kUploadHintKey),
+                style: context.myazaText.bodySmall
+                    .copyWith(color: context.myazaColors.textSecondary)),
+          ),
+        ],
+      ],
     );
   }
 
+  // Proof of address's own uploaded card (widgets/uploaded_document_card;
+  // user, 2026-12-12: "the preview should look like the preview from POA"):
+  // the ticked page, the file's name, its size under it,
+  // Replace and Remove as its foot.
   Widget _filled(BuildContext context, BusinessDocumentUpload doc) {
-    final colors = context.myazaColors;
-    final text = context.myazaText;
     final t = context.verificationText;
     final size = businessDocumentSizeLabel(doc.size);
-    return Container(
-      padding: const EdgeInsets.all(UiSpacing.sm + 4),
-      decoration: BoxDecoration(
-        color: UiColors.success.withValues(alpha: 0.06),
-        border: Border.all(color: UiColors.success.withValues(alpha: 0.3)),
-        borderRadius: BorderRadius.circular(UiRadius.sm),
-      ),
-      child: Row(
-        children: [
-          BusinessDocumentThumb(
-            uploading: uploading,
-            bytes: previewBytes,
-            path: doc.previewPath,
-            isPdf: isPdf || doc.isPdf,
-            label: title,
-          ),
-          const SizedBox(width: UiSpacing.sm + 4),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(displayFileName(doc.fileName) ?? title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.label),
-                const SizedBox(height: 2),
-                BusinessDocumentUploadedStatus(size: size),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: uploading ? null : onChoose,
-            tooltip: '${t('business.documents.replace')}: $title',
-            icon: UiIcon(UiIcons.refreshCcw,
-                size: 18, color: colors.textSecondary),
-          ),
-          IconButton(
-            onPressed: uploading ? null : onRemove,
-            tooltip: '${t('business.documents.remove')}: $title',
-            icon: UiIcon(UiIcons.x, size: 18, color: colors.textSecondary),
-          ),
-        ],
-      ),
+    return UploadedDocumentCard(
+      fileName: displayFileName(doc.fileName) ?? title,
+      label: title,
+      previewBytes: previewBytes,
+      previewPath: doc.previewPath,
+      mediaId: doc.mediaId,
+      isPdf: isPdf || doc.isPdf,
+      // The group is the panel's own heading: the line under the name says
+      // the size.
+      detail: size == null ? null : Text(size),
+      replaceLabel: '${t('business.documents.replace')}: $title',
+      removeLabel: '${t('business.documents.remove')}: $title',
+      onReplace: onChoose,
+      onRemove: onRemove,
     );
   }
 }

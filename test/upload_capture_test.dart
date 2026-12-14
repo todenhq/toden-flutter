@@ -162,8 +162,11 @@ void main() {
     final src = _read('lib/src/screens/proof_of_address_upload.dart');
 
     test('the SDK camera photo is camera', () {
-      expect(src,
-          contains('() => readPoaImage(shot.photo!), UploadCapture.camera);'));
+      // Saved behind its preview (config/photo_save.dart), still as camera.
+      expect(
+          src,
+          contains(
+              'await _upload(picked.bytes, picked.mime, picked.name, UploadCapture.camera);'));
     });
 
     test('the library photo, a Files image and a PDF are upload', () {
@@ -187,7 +190,7 @@ void main() {
       expect(
           pick,
           contains(
-              '_readImage(shot.photo!, slotKey, t, UploadCapture.camera)'));
+              'await shot.prepare(), slotKey, t, UploadCapture.camera)'));
       expect(pick,
           contains('_readImage(picked, slotKey, t, UploadCapture.upload)'));
       expect(pick, contains('capture: UploadCapture.upload,'));
@@ -201,7 +204,8 @@ void main() {
         'the address photo is camera from the SDK camera, upload from the library',
         () {
       final pick = _read('lib/src/screens/address/address_photo_picker.dart');
-      expect(pick, contains('_vet(shot.photo!, t, UploadCapture.camera)'));
+      expect(pick,
+          contains('_vet(await shot.prepare(), t, UploadCapture.camera)'));
       expect(pick, contains('_vet(picked, t, UploadCapture.upload)'));
       expect(_read('lib/src/screens/address/address_photo_actions.dart'),
           contains('MediaType.addressPhoto,\n          capture: capture)'));

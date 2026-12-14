@@ -46,9 +46,19 @@ enum AppAttest {
     DCAppAttestService.shared.generateAssertion(keyId, clientDataHash: clientDataHash) {
       assertion, error in
       guard let assertion, error == nil else {
-        // A key the device no longer holds can never assert again: forget it,
-        // so the next submission attests a fresh one.
-        if (error as? DCError)?.code == .invalidKey { KeychainItem.delete(account) }
+        // A key this install can no longer use (the device answers invalidKey,
+        // or invalidInput for a key left over from an earlier install or
+        // signing) can never assert again. Forget it and attest a fresh key
+        // over the same challenge: Core takes an attestation whatever it asked
+        // for, so this submission is still signed (2026-12-13, a stale key
+        // left every capture unsigned). Any other error (the service is down)
+        // keeps the key for next time.
+        let code = (error as? DCError)?.code
+        if code == .invalidKey || code == .invalidInput {
+          KeychainItem.delete(account)
+          attestKey(existing: nil, clientDataHash: clientDataHash, done: done)
+          return
+        }
         done(nil)
         return
       }

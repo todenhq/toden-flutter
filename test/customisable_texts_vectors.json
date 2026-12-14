@@ -2477,9 +2477,20 @@
       }
     },
     {
-      "key": "business.search.manualEntry",
+      "key": "business.search.notListedTitle",
       "group": "business",
-      "default": "Enter the details myself",
+      "default": "Not in the registry?",
+      "availability": {
+        "subject": "business",
+        "scopes": [
+          "full"
+        ]
+      }
+    },
+    {
+      "key": "business.search.notListedBody",
+      "group": "business",
+      "default": "Enter the details yourself.",
       "availability": {
         "subject": "business",
         "scopes": [

@@ -11,7 +11,9 @@ import '../config/verification_config.dart';
 import '../config/trust_attribution.dart';
 import 'powered_by.dart';
 import 'step_header.dart';
+import 'step_footer.dart';
 import 'icons/icons.dart';
+import 'test_result_sheet.dart';
 import 'language_picker.dart';
 
 // ─── Bottom sheet container ───────────────────────────────────────────────────
@@ -23,6 +25,10 @@ import 'language_picker.dart';
 class VerificationBottomSheet extends StatelessWidget {
   /// Server-reported environment, for the sandbox strip. Null hides it.
   final String? environment;
+
+  /// The tester's Test result pick, named in the sandbox strip while it is
+  /// set (config/test_result.dart). Null: the strip's usual note.
+  final String? testOutcome;
   final String title;
   final String? description;
 
@@ -73,6 +79,10 @@ class VerificationBottomSheet extends StatelessWidget {
   /// Shows the language picker (widgets/language_picker.dart) beside the
   /// theme toggle: the config's `languageSelector`.
   final bool languageSelector;
+
+  /// Shows the tester's Test result control first in the header's capsule
+  /// (widgets/test_result_sheet.dart TestResultControl).
+  final bool testerControl;
 
   /// Org logo network URL (resolved from `appearance.logo`, including the
   /// `'default'` server-config case). Rendered in the persistent brand bar.
@@ -136,6 +146,7 @@ class VerificationBottomSheet extends StatelessWidget {
 
   const VerificationBottomSheet({
     this.environment,
+    this.testOutcome,
     super.key,
     required this.title,
     this.description,
@@ -152,6 +163,7 @@ class VerificationBottomSheet extends StatelessWidget {
     this.headerSurface,
     this.onToggleTheme,
     this.languageSelector = false,
+    this.testerControl = false,
     this.logoUrl,
     this.logoAsset,
     this.companyName,
@@ -215,6 +227,8 @@ class VerificationBottomSheet extends StatelessWidget {
             color: colors.background,
             borderRadius: borderRadius,
           ),
+          // What a step pins above PoweredBy (step_footer.dart).
+          child: StepFooterHost(
           child: Column(
             // max on full-screen so the column fills the Scaffold body;
             // min on sheet so it respects the outer SizedBox constraint.
@@ -228,7 +242,7 @@ class VerificationBottomSheet extends StatelessWidget {
               // is one colour.
               // Above the header so a capture step that hides the chrome
               // still says the session is not live.
-              SandboxBanner(environment: environment),
+              SandboxBanner(environment: environment, testOutcome: testOutcome),
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
@@ -271,7 +285,7 @@ class VerificationBottomSheet extends StatelessWidget {
                           ),
                           // The header's controls share one soft capsule, as
                           // on the other SDKs; nothing when none is shown.
-                          if (languageSelector || onToggleTheme != null || canDismiss)
+                          if (testerControl || languageSelector || onToggleTheme != null || canDismiss)
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 // A tint of the text colour: the secondary
@@ -288,6 +302,13 @@ class VerificationBottomSheet extends StatelessWidget {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    // The tester's Test result control
+                                    // (widgets/test_result_sheet.dart).
+                                    if (testerControl) ...[
+                                      const TestResultControl(),
+                                      if (languageSelector || onToggleTheme != null || canDismiss)
+                                        const SizedBox(width: 2),
+                                    ],
                                     if (languageSelector) ...[
                                       const LanguageHeaderButton(),
                                       if (onToggleTheme != null || canDismiss)
@@ -445,9 +466,16 @@ class VerificationBottomSheet extends StatelessWidget {
                 ),
               ),
 
+              // What the step pins (StepFooter): "Use a sample document" on
+              // proof of address and the supporting and company documents. A
+              // sibling of the body like PoweredBy, so it never scrolls away
+              // and never lies over the step's content, which scrolls clear.
+              const StepFooterOutlet(),
+
               // Vendor attribution, pinned while a long step scrolls under it.
               PoweredBy(attribution: trustAttribution, dark: isDark),
             ],
+          ),
           ),
         ),
         ),

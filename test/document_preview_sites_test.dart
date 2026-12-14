@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toden_flutter/src/config/theme.dart';
 import 'package:toden_flutter/src/screens/business_document_slot.dart';
+import 'package:toden_flutter/src/config/business_application.dart';
 import 'package:toden_flutter/src/screens/business_document_thumb.dart';
+import 'package:toden_flutter/src/screens/business_document_upload_card.dart';
 import 'package:toden_flutter/src/screens/proof_of_address_uploaded_row.dart';
+import 'package:toden_flutter/src/screens/supporting_document_card.dart';
 import 'package:toden_flutter/src/widgets/document_card.dart';
 import 'package:toden_flutter/src/widgets/document_fitted_card.dart';
 import 'package:toden_flutter/src/widgets/document_viewer.dart';
+import 'package:toden_flutter/src/widgets/uploaded_document_page.dart';
 
 // ─── Every document preview is the card, and opens the viewer ────────────────
 //
@@ -54,11 +58,12 @@ void main() {
       (tester) async {
     var replaced = 0;
     await tester.pumpWidget(_host(Center(
-      child: PoaPage(
+      child: UploadedDocumentPage(
         bytes: _png,
         isPdf: false,
         label: 'Utility bill',
         onReplace: () => replaced++,
+        replaceLabel: 'Replace',
       ),
     )));
     expect(find.byType(DocumentCard), findsOneWidget);
@@ -71,7 +76,7 @@ void main() {
 
   testWidgets('a proof of address PDF keeps its page', (tester) async {
     await tester.pumpWidget(_host(const Center(
-      child: PoaPage(bytes: null, isPdf: true, label: 'Bank statement'),
+      child: UploadedDocumentPage(isPdf: true, label: 'Bank statement'),
     )));
     expect(find.byType(DocumentCard), findsNothing);
     expect(find.text('PDF'), findsOneWidget);
@@ -116,5 +121,143 @@ void main() {
 
     await _opens(tester, find.byType(DocumentCard));
     expect(picks, 1);
+  });
+
+  // ─── One uploaded page everywhere (user, 2026-12-11) ───────────────────────
+  //
+  // Proof of address, the business slot, the upload card and the supporting
+  // document all show their file as the same ticked 88 × 114 page, on every
+  // SDK, and the row still fits a 320-wide phone.
+
+  Widget narrow(Widget child, {double width = 320}) => MaterialApp(
+        theme: ThemeData(extensions: const [UiColorScheme.light]),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(width: width - 32, child: child),
+          ),
+        ),
+      );
+
+  void isThePage(WidgetTester tester, {required String where}) {
+    final page = find.byType(UploadedDocumentPage);
+    expect(page, findsOneWidget, reason: where);
+    expect(tester.getSize(page), const Size(88, 114), reason: where);
+    expect(UploadedDocumentPage.width, 88);
+    expect(UploadedDocumentPage.height, 114);
+    expect(
+        find.descendant(
+            of: page,
+            matching:
+                find.byKey(const ValueKey('kyc.uploadedDocumentPage.tick'))),
+        findsOneWidget,
+        reason: '$where: ticked');
+    expect(tester.takeException(), isNull, reason: '$where: no overflow');
+  }
+
+  for (final (kind, bytes, pdf) in [
+    ('photo', _png, false),
+    ('PDF', null, true),
+  ]) {
+    testWidgets('proof of address shows a $kind as the page', (tester) async {
+      await tester.pumpWidget(narrow(PoaUploadedCard(
+        fileName: 'bill.jpg',
+        typeLabel: 'Utility bill',
+        previewBytes: bytes,
+        isPdf: pdf,
+        onReplace: () {},
+        onRemove: () {},
+      )));
+      isThePage(tester, where: 'proof of address');
+      expect(find.byType(DocumentCard), pdf ? findsNothing : findsOneWidget);
+    });
+
+    testWidgets('a business document slot shows a $kind as the page',
+        (tester) async {
+      await tester.pumpWidget(narrow(BusinessDocumentSlot(
+        label: 'Certificate of incorporation',
+        required: true,
+        fileName: 'a-rather-long-certificate-file-name.pdf',
+        uploading: false,
+        previewBytes: bytes,
+        isPdf: pdf,
+        onTap: () {},
+        onRemove: () {},
+      )));
+      isThePage(tester, where: 'business slot');
+      expect(find.text('Replace'), findsOneWidget);
+      expect(find.byTooltip('Remove Certificate of incorporation'),
+          findsOneWidget);
+    });
+
+    testWidgets('the upload card shows a picked $kind as the page',
+        (tester) async {
+      await tester.pumpWidget(narrow(BusinessDocumentUploadCard(
+        title: 'Proof of registration',
+        uploaded: BusinessDocumentUpload(
+          type: 'certificate_of_incorporation',
+          mediaId: 'm1',
+          fileName: 'registration-certificate-scan.jpg',
+          size: 240 * 1024,
+          isPdf: pdf,
+        ),
+        uploading: false,
+        error: null,
+        previewBytes: bytes,
+        isPdf: pdf,
+        onChoose: () {},
+        onRemove: () {},
+      )));
+      isThePage(tester, where: 'upload card');
+    });
+
+    testWidgets(
+        'a supporting document shows a $kind as the page, in a 320-wide card',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(narrow(SupportingDocumentCard(
+        position: 1,
+        total: 2,
+        label: 'Bank statement',
+        description: 'From the last three months.',
+        required: true,
+        reads: const ['Account name'],
+        fileName: 'statement-november-2026-final.jpg',
+        uploading: false,
+        previewBytes: bytes,
+        isPdf: pdf,
+        onTap: () {},
+        onRemove: () {},
+      )));
+      isThePage(tester, where: 'supporting document');
+      expect(find.text('Replace'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a file still uploading keeps the spinner, not the ticked page',
+      (tester) async {
+    await tester.pumpWidget(_host(const Center(
+      child: BusinessDocumentThumb(
+          uploading: true, bytes: null, path: null, isPdf: false),
+    )));
+    expect(find.byType(UploadedDocumentPage), findsNothing);
+  });
+
+  testWidgets('a page with no file left is the tilted page, still ticked',
+      (tester) async {
+    await tester.pumpWidget(
+        _host(const Center(child: UploadedDocumentPage(label: 'Lease'))));
+    expect(find.byType(DocumentCard), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byType(UploadedDocumentPage),
+            matching: find.byWidgetPredicate((w) =>
+                w is Transform &&
+                w.transform.getRotation().entry(1, 0).abs() > 0.01)),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('kyc.uploadedDocumentPage.tick')),
+        findsOneWidget);
   });
 }

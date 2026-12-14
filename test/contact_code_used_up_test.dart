@@ -46,6 +46,7 @@ class _Api extends VerificationApiService {
     int? codeLength,
     int? maxAttempts,
     String? sessionId,
+    Map<String, dynamic>? consent,
   }) async {
     sends.add(destination);
     return ContactSendResponse(challengeId: 'chal_${sends.length}');

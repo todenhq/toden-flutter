@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../config/photo_mode.dart';
+import '../config/photo_save.dart';
 import '../config/upload_capture.dart';
 import '../i18n/translate.dart' show TextFn;
 import '../widgets/media_source_sheet.dart';
@@ -47,13 +48,19 @@ class PickedDocument {
   final String? previewPath;
 }
 
-/// The outcome of one pick. Both fields null = the applicant cancelled, which
+/// The outcome of one pick. All fields null = the applicant cancelled, which
 /// is not a failure and must not paint an error.
 class DocumentPickResult {
-  const DocumentPickResult({this.file, this.error});
+  const DocumentPickResult({this.file, this.error, this.photo});
 
   final PickedDocument? file;
   final String? error;
+
+  /// A photo off the SDK's camera, handed back the moment it exists: the
+  /// caller shows it at once and saves it behind that preview
+  /// (config/photo_save.dart). Its prepare re-encodes and reads it, throwing a
+  /// [PhotoSaveException] it can show.
+  final PendingPhoto<PickedDocument>? photo;
 
   static const cancelled = DocumentPickResult();
 }
@@ -106,7 +113,17 @@ Future<DocumentPickResult> pickDocument(
         case PhotoCameraExit.cancelled:
           return DocumentPickResult.cancelled;
         case PhotoCameraExit.photo:
-          return _readImage(shot.photo!, slotKey, t, UploadCapture.camera);
+          return DocumentPickResult(
+            photo: PendingPhoto(shot.still!.path, () async {
+              final read = await _readImage(
+                  await shot.prepare(), slotKey, t, UploadCapture.camera);
+              final file = read.file;
+              if (file == null) {
+                throw PhotoSaveException(read.error ?? t(_kPhotoReadError));
+              }
+              return file;
+            }),
+          );
         case PhotoCameraExit.upload:
           if (!context.mounted) return DocumentPickResult.cancelled;
           final instead =

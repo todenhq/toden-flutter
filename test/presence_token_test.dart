@@ -148,9 +148,13 @@ void main() {
     });
 
     test('the contact step names the session and sizes the field from the response', () {
-      final screen = read('lib/src/screens/contact_verification_screen.dart');
+      // The calls are a part of the screen; with the phone code engine the
+      // length comes from the reduced answer's view (4.9.0).
+      final screen = read('lib/src/screens/contact_verification_screen.dart') +
+          read('lib/src/screens/contact_verification_calls.dart') +
+          read('lib/src/screens/contact_verification_engine.dart');
       expect(screen, contains('sessionId: ref.read(kYCNotifierProvider).sessionId'));
-      expect(screen, contains('sentCodeLength(res.codeLength, settings.codeLength)'));
+      expect(screen, contains('sentCodeLength(view.codeLength, settings.codeLength)'));
     });
 
     test('the native stores persist it', () {

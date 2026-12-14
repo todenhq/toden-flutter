@@ -82,6 +82,8 @@ Future<WorkflowGateResult> resolveWorkflowResult(VerificationConfig config) asyn
         addressBook: res.addressBook,
         // The platform's switch, never merged into the config a host shapes.
         cameraColourCheck: res.cameraColourCheck,
+        // Whether Core offers the tester's Test result card (config/test_result.dart).
+        testResultPicker: res.testResultPicker,
       ),
     );
   } on VerificationApiException catch (e) {

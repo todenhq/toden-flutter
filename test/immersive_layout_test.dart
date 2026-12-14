@@ -33,10 +33,10 @@ double _turnedHintDepth(Rect guide) => guide.left < 0 ? 0 : guide.left;
 void main() {
   group('the layout rhythm', () {
     test(
-        'puts the top bar 8 under the safe inset and the instruction 12 '
+        'puts the top bar 16 under the safe inset, as far as the sides, and the instruction 12 '
         'under the bar', () {
-      expect(immersiveTopBarTop(56), 64);
-      expect(immersiveHintTop(56), 64 + kImmersiveTopBarHeight + 12);
+      expect(immersiveTopBarTop(56), 72);
+      expect(immersiveHintTop(56), 72 + kImmersiveTopBarHeight + 12);
       expect(kImmersiveHintMaxHeight,
           2 * kImmersiveHintLineHeight + 2 * kImmersiveHintPaddingV);
     });

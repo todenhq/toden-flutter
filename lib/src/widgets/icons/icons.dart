@@ -46,6 +46,11 @@ class UiIcons {
   static const UiIconData calendar = HugeIcons.strokeRoundedCalendar01;
   static const UiIconData camera = HugeIcons.strokeRoundedCamera01;
   static const UiIconData cameraOff = HugeIcons.strokeRoundedCameraOff01;
+
+  /// Switching camera ("Select camera", widgets/camera_chooser.dart): just the
+  /// switch, two half-circle arrows (Refresh04), as web and React Native
+  /// (user, 2026-12-11).
+  static const UiIconData switchCamera = HugeIcons.strokeRoundedRefresh04;
   static const UiIconData check = HugeIcons.strokeRoundedCheck;
   static const UiIconData chevronDown = HugeIcons.strokeRoundedChevronDown;
 
@@ -138,6 +143,10 @@ class UiIcons {
   static const UiIconData userRoundPlus = HugeIcons.strokeRoundedUserAdd01;
   static const UiIconData usersRound = HugeIcons.strokeRoundedUserGroup;
   static const UiIconData videoOff = HugeIcons.strokeRoundedVideoOff;
+
+  /// No connection: the upload error sheet's offline hero
+  /// (widgets/upload_error_sheet.dart).
+  static const UiIconData wifiOff = HugeIcons.strokeRoundedWifiOff01;
   static const UiIconData x = HugeIcons.strokeRoundedCancel01;
   static const UiIconData zap = HugeIcons.strokeRoundedFlash;
   static const UiIconData zapOff = HugeIcons.strokeRoundedFlashOff;

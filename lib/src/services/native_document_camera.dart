@@ -1,8 +1,12 @@
 import 'dart:async';
 
+import 'package:camera/camera.dart'
+    show CameraDescription, CameraLensDirection, CameraLensType;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
+import '../config/camera_choice.dart'
+    show CombinedCameraDescription, CombinedCameraKind;
 import 'document_corners.dart';
 
 /// One analysed frame's text: the recognized lines, plus the normalised (0..1)
@@ -79,6 +83,24 @@ class NativeDocumentCamera {
   int previewWidth = 0;
   int previewHeight = 0;
 
+  /// The device's cameras for "Select camera" (valid after [start]), named
+  /// by config/camera_choice.dart as the plugin's are. Empty from a native
+  /// build too old to list them, which offers no choice.
+  List<CameraDescription> cameras = const [];
+
+  /// The id of the camera open (valid after [start]): the one picked when it
+  /// could be opened, else the default back camera's.
+  String? cameraId;
+
+  /// The open camera's description, or null when the native side did not
+  /// say which it is.
+  CameraDescription? get currentCamera {
+    for (final c in cameras) {
+      if (c.name == cameraId) return c;
+    }
+    return null;
+  }
+
   /// Starts the camera + preview + analysis. Returns the preview texture id.
   /// [onText] receives each analysed frame's recognized text (empty when
   /// nothing was read).
@@ -87,19 +109,27 @@ class NativeDocumentCamera {
   /// only. The native side binds no frame analysis, so no text, corners or
   /// clip, and [onText] is never called. A native build too old to know the
   /// flag analyses anyway, which nothing here listens to.
+  ///
+  /// [cameraId] opens that camera (an id from [cameras], the "Select camera"
+  /// pick); null, or an id the device no longer has, opens the default back
+  /// camera.
   Future<int> start({
     void Function(RecognizedFrame)? onText,
     bool analyze = true,
+    String? cameraId,
   }) async {
     final info = await _method.invokeMapMethod<String, dynamic>(
       'start',
-      analyze ? null : const {'analyze': false},
+      startArguments(analyze: analyze, cameraId: cameraId),
     );
     final id = (info?['textureId'] as num?)?.toInt() ?? -1;
     _textureId = id;
     rotationDegrees = (info?['rotation'] as num?)?.toInt() ?? 0;
     previewWidth = (info?['previewWidth'] as num?)?.toInt() ?? 0;
     previewHeight = (info?['previewHeight'] as num?)?.toInt() ?? 0;
+    cameras = parseCameras(info?['cameras']);
+    final bound = info?['cameraId'];
+    this.cameraId = bound is String && bound.isNotEmpty ? bound : null;
 
     if (analyze && onText != null) {
       _textSub = _textEvents.receiveBroadcastStream().listen(
@@ -155,6 +185,63 @@ class NativeDocumentCamera {
   /// Returns null if the capture failed — the caller lets the user retake.
   Future<Uint8List?> captureStill({int quality = 95}) =>
       _method.invokeMethod<Uint8List>('captureStill', {'quality': quality});
+
+  /// PURE. The `start` call's arguments: none for the scan's default camera,
+  /// so an older native build reads what it always did.
+  @visibleForTesting
+  static Map<String, Object>? startArguments(
+      {required bool analyze, String? cameraId}) {
+    final args = <String, Object>{
+      if (!analyze) 'analyze': false,
+      if (cameraId != null && cameraId.isNotEmpty) 'cameraId': cameraId,
+    };
+    return args.isEmpty ? null : args;
+  }
+
+  /// PURE. The native camera list read strictly, as camera descriptions the
+  /// "Select camera" list names (config/camera_choice.dart cameraOptions): a
+  /// logical back camera over 2, 3 or 4 lenses is a combined camera (dual,
+  /// triple, quad), a single lens keeps its type. An entry with no id is
+  /// left out and an id seen twice is kept once.
+  @visibleForTesting
+  static List<CameraDescription> parseCameras(Object? raw) {
+    if (raw is! List) return const [];
+    final seen = <String>{};
+    final cameras = <CameraDescription>[];
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final id = entry['id'];
+      if (id is! String || id.isEmpty || !seen.add(id)) continue;
+      final direction = switch (entry['facing']) {
+        'back' => CameraLensDirection.back,
+        'front' => CameraLensDirection.front,
+        _ => CameraLensDirection.external,
+      };
+      final combined = direction == CameraLensDirection.back
+          ? _combinedKinds[entry['lens']]
+          : null;
+      cameras.add(combined != null
+          ? CombinedCameraDescription(name: id, kind: combined)
+          : CameraDescription(
+              name: id,
+              lensDirection: direction,
+              sensorOrientation: 90,
+              lensType: switch (entry['lens']) {
+                'wide' => CameraLensType.wide,
+                'ultraWide' => CameraLensType.ultraWide,
+                'telephoto' => CameraLensType.telephoto,
+                _ => CameraLensType.unknown,
+              },
+            ));
+    }
+    return cameras;
+  }
+
+  static const Map<String, CombinedCameraKind> _combinedKinds = {
+    'dual': CombinedCameraKind.dual,
+    'triple': CombinedCameraKind.triple,
+    'quad': CombinedCameraKind.quad,
+  };
 
   @visibleForTesting
   static RecognizedFrame parseFrame(Map<dynamic, dynamic> m) {

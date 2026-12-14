@@ -6,6 +6,7 @@ import '../config/screen_corners.dart';
 import '../config/theme.dart';
 import 'icons/icons.dart';
 import '../i18n/text_scope.dart';
+import 'sheet_bar.dart';
 
 // ─── Themed bottom sheet ──────────────────────────────────────────────────────
 //
@@ -55,128 +56,47 @@ double myazaSheetRadius(BuildContext context) {
       : kUiSheetRadius;
 }
 
-/// The house sheet header: the grab handle at the lip and the round close
-/// button, with the sheet's title (and a line under it) when it has one. One
-/// header for every sheet, so the close button looks and sits the same
-/// wherever a sheet opens. Mirrors the web SDK's `SheetHeader`
-/// (components/ui/drawer.tsx) and the RN FloatingSheet.
+/// The classic sheet header (the select and the country picker keep their
+/// own style, user 2026-12-02): the handle, the small title and the close in
+/// one row that never scrolls. Every other sheet opens under the pinned bar
+/// ([UiSheetFrame], sheet_bar.dart), its large title scrolling in its body.
 ///
 /// Flutter's sheet is drag-dismissible by default, but nothing on screen SAID
 /// so: the handle and the close are what tell people. The header is also the
 /// drag surface: it is the one part of the panel that never scrolls, so a
 /// downward swipe on it reaches the sheet instead of the list.
-class _UiSheetHeader extends StatelessWidget {
-  const _UiSheetHeader({
-    this.title,
-    this.description,
-    this.classic = false,
-    this.closeLabel,
-  });
+class _UiClassicSheetHeader extends StatelessWidget {
+  const _UiClassicSheetHeader({required this.title, this.description, this.closeLabel});
 
-  final String? title;
+  final String title;
   final String? description;
 
   /// The close button's accessible name, when not the plain "Close".
   final String? closeLabel;
 
-  /// The header as it was before the 2026-12-02 redesign: the select and the
-  /// country picker keep their own style (user).
-  final bool classic;
-
   @override
   Widget build(BuildContext context) {
     final colors = context.myazaColors;
     final text = context.myazaText;
-    final handle = Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        // Keyed so a test can measure where it sits. The layout that put it
-        // halfway down the panel read as correct in review.
-        key: kUiSheetHandleKey,
-        width: 36,
-        height: 5,
-        decoration: BoxDecoration(
-          color: myazaHandleColor(colors, light: colors.border),
-          borderRadius: BorderRadius.circular(UiRadius.full),
-        ),
-      ),
-    );
-    final title = this.title;
-
-    if (title == null) {
-      // Concentric corners put the panel's edge further in, so the button
-      // follows the curve rather than sitting on it.
-      final inset = (myazaSheetRadius(context) * 0.42).clamp(16.0, 26.0);
-      // A STACK, not a row: in a row the handle centres against the close
-      // button's 44pt touch box and rides halfway down the panel.
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: inset - 6),
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            handle,
-            Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: Padding(
-                padding: EdgeInsets.only(top: (inset - 12).clamp(2.0, 12.0)),
-                child: UiSheetCloseButton(label: closeLabel),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (!classic) {
-      // Drawn as the chip intro's title is (2026-12-02): the larger heading
-      // and its line in the softer text, with room under them.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(child: handle),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(UiSpacing.lg, 6, 6, UiSpacing.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Semantics(
-                          header: true,
-                          child: Text(title, style: text.heading2),
-                        ),
-                        if (description != null) ...[
-                          const SizedBox(height: UiSpacing.xs),
-                          Text(
-                            description!,
-                            style: text.bodyMedium.copyWith(color: colors.textSecondary),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                UiSheetCloseButton(label: closeLabel),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    // The header as it was, for the select and the country picker
-    // (user, 2026-12-02).
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: handle),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Container(
+              // Keyed so a test can measure where it sits.
+              key: kUiSheetHandleKey,
+              width: 36,
+              height: 5,
+              decoration: BoxDecoration(
+                color: myazaHandleColor(colors, light: colors.border),
+                borderRadius: BorderRadius.circular(UiRadius.full),
+              ),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 6, 8),
           child: Row(
@@ -261,6 +181,13 @@ Future<T?> showUiSheet<T>(
   /// What a screen reader calls the header's close button, when it should
   /// say more than "Close" (the language picker's "Close language picker").
   String? closeLabel,
+
+  /// A glyph in two soft rings (SheetHero) above [title], the close level
+  /// with it: the opening of the explaining sheets, for a titled sheet.
+  UiIconData? heroIcon,
+
+  /// Beside the title, with [heroIcon]: a small tag.
+  Widget? titleTrailing,
 }) {
   final theme = Theme.of(context);
   final colors = context.myazaColors;
@@ -319,21 +246,32 @@ Future<T?> showUiSheet<T>(
             removeBottom: true,
             child: inFlowScope(scope, Theme(
               data: theme,
-              child: showHeader
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _UiSheetHeader(
-                          title: title,
-                          description: description,
-                          classic: classicHeader,
+              child: !showHeader
+                  ? Builder(builder: builder)
+                  : title != null && classicHeader
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _UiClassicSheetHeader(title: title, description: description, closeLabel: closeLabel),
+                            Flexible(child: Builder(builder: builder)),
+                          ],
+                        )
+                      // The pinned bar (user, 2026-12-12): the handle and the
+                      // close never scroll; a titled sheet's hero, title and
+                      // line scroll in its body ([UiSheetLargeTitle]).
+                      : UiSheetFrame(
+                          largeTitle: title == null
+                              ? null
+                              : UiSheetLargeTitleData(
+                                  title: title,
+                                  description: description,
+                                  heroIcon: heroIcon,
+                                  titleTrailing: titleTrailing,
+                                ),
                           closeLabel: closeLabel,
+                          body: Builder(builder: builder),
                         ),
-                        Flexible(child: Builder(builder: builder)),
-                      ],
-                    )
-                  : Builder(builder: builder),
             )),
           ),
         ),
@@ -381,19 +319,32 @@ Future<DateTime?> showUiDatePicker(
       ),
       child: SafeArea(
         top: false,
-        // The calendar on the chip intro's soft card (2026-12-02).
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
-          padding: const EdgeInsets.all(UiSpacing.sm + 4),
-          decoration: BoxDecoration(
-            color: colors.surfaceSoft,
-            borderRadius: BorderRadius.circular(UiRadius.lg),
-          ),
-          child: CalendarDatePicker(
-            initialDate: initial,
-            firstDate: firstDate,
-            lastDate: lastDate,
-            onDateChanged: (date) => Navigator.of(sheetContext).pop(date),
+        // The title scrolls with the calendar, under the pinned bar
+        // (2026-12-12).
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const UiSheetLargeTitle(
+                padding: EdgeInsetsDirectional.fromSTEB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.md),
+              ),
+              // The calendar on the chip intro's soft card (2026-12-02).
+              Container(
+                margin: const EdgeInsets.fromLTRB(UiSpacing.lg, 0, UiSpacing.lg, UiSpacing.lg),
+                padding: const EdgeInsets.all(UiSpacing.sm + 4),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSoft,
+                  borderRadius: BorderRadius.circular(UiRadius.lg),
+                ),
+                child: CalendarDatePicker(
+                  initialDate: initial,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
+                  onDateChanged: (date) => Navigator.of(sheetContext).pop(date),
+                ),
+              ),
+            ],
           ),
         ),
       ),

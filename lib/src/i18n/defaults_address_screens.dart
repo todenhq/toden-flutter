@@ -7,8 +7,9 @@
 const Map<String, String> kAddressScreenTexts = {
   // The edit-details sheet (address_details_sheet.dart,
   // address_area_fields.dart, address_detail_fields.dart).
+  // Required fields have plain labels; the others carry the "Optional" pill.
   'address.details.hint.required':
-      'Correct anything the map got wrong. Fields marked * are required.',
+      'Correct anything the map got wrong. Fields marked Optional can be left empty.',
   'address.details.streetSection': 'Street and building',
   'address.details.number': 'Number',
   'address.details.number.placeholder': 'e.g. 11',
@@ -19,11 +20,7 @@ const Map<String, String> kAddressScreenTexts = {
   'address.details.building': 'Building name',
   'address.details.building.placeholder': 'e.g. Sunrise Villa',
   'address.details.directions': 'Directions to this address',
-  'address.details.directions.optional':
-      'Directions to this address (optional)',
   'address.details.directions.business': 'Directions to the entrance',
-  'address.details.directions.business.optional':
-      'Directions to the entrance (optional)',
   'address.details.directions.placeholder':
       'e.g. black gate opposite the kiosk, second building after the junction',
   'address.details.areaSection': 'Area and region',
