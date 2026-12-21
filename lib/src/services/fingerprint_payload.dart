@@ -13,6 +13,7 @@ import 'fingerprint_service.dart';
 const List<String> kFingerprintExtraKeys = [
   'stableId',
   'integrity',
+  'network',
   'attestation'
 ];
 
@@ -46,6 +47,24 @@ Future<Map<String, dynamic>?> collectFingerprint({
       if (more[key] != null) key: more[key],
   };
 }
+
+/// The quick fingerprint `/session/start` carries (2026-12-18): the base alone
+/// (the install id, the model, the OS, the clock's time zone, the screen, the
+/// languages). Until then the device went up only with the submission, so a
+/// session declined before it submits had a Device & Network Intelligence
+/// report with the network and nothing of the phone. Never the integrity
+/// heuristics or the attestation (bound to a single-use challenge the
+/// submission spends): both still go with the submission. Null when Device
+/// Intelligence is off or the base could not be read.
+Future<Map<String, dynamic>?> sessionStartFingerprint({
+  required bool deviceIntelligence,
+  required Future<Map<String, dynamic>> Function() base,
+}) =>
+    collectFingerprint(
+      deviceIntelligence: deviceIntelligence,
+      base: base,
+      extras: () async => const <String, dynamic>{},
+    );
 
 /// What the API client reads the upload header from: the same per-install id
 /// the fingerprint carries, or nothing at all while Device Intelligence is off.

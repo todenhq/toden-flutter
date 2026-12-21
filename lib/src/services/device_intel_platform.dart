@@ -21,6 +21,10 @@ abstract class DeviceIntelPlatform {
   /// `{ rooted, hooked, signals }` straight from the heuristics, or null.
   Future<Map<String, dynamic>?> integrity();
 
+  /// `{ vpn, simCountry?, carrierCountry?, regionCountry? }` as the phone reports its network
+  /// (NetworkSignals.swift / NetworkSignals.kt), or null.
+  Future<Map<String, dynamic>?> network();
+
   /// iOS: `{ supported, keyId? }`, the stored App Attest key. Null elsewhere.
   Future<Map<String, dynamic>?> appAttestState();
 
@@ -63,6 +67,9 @@ class MethodChannelDeviceIntel implements DeviceIntelPlatform {
 
   @override
   Future<Map<String, dynamic>?> integrity() => _map('integrity');
+
+  @override
+  Future<Map<String, dynamic>?> network() => _map('network');
 
   @override
   Future<Map<String, dynamic>?> appAttestState() => _map('appAttestState');

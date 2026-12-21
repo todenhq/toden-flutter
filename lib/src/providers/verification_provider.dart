@@ -2329,7 +2329,16 @@ class VerificationNotifier extends _$VerificationNotifier {
       // What this phone is, sent up front: the dashboard's in-progress row
       // shows Device and Source from the moment the SDK loads.
       final device = await DeviceMetadataService.instance.collect().catchError((_) => <String, dynamic>{});
-      final res = await _mintSession(deviceRef: deviceRef, device: device);
+      // And its quick fingerprint, so a session declined before it submits
+      // still has a device report (services/fingerprint_payload.dart).
+      final fingerprint = await sessionStartFingerprint(
+        deviceIntelligence: _config.deviceIntelligence,
+        base: FingerprintService.instance.collect,
+      );
+      final res = await _mintSession(
+        deviceRef: deviceRef,
+        device: {...device, if (fingerprint != null) 'fingerprint': fingerprint},
+      );
       state = state.copyWith(
         sessionId: res.sessionId,
         sessionUrl: res.url,

@@ -56,7 +56,7 @@ part 'api_session_media.dart';
 // which SDK versions are in the wild and gate breaking API changes by version.
 // Keep in sync with pubspec.yaml `version`.
 
-const String kSdkVersion = '4.9.0';
+const String kSdkVersion = '4.10.0';
 
 // ─── Exception ────────────────────────────────────────────────────────────────
 

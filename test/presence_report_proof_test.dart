@@ -9,6 +9,9 @@ import 'package:toden_flutter/src/services/device_attestation.dart';
 import 'package:toden_flutter/src/services/device_intel_platform.dart';
 
 class _Native implements DeviceIntelPlatform {
+  @override
+  Future<Map<String, dynamic>?> network() async => null;
+
   String? requestHash;
   Uint8List? clientDataHash;
 

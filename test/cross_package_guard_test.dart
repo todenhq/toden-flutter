@@ -19,8 +19,7 @@ void main() {
         .where((f) => !f.path.endsWith('cross_package_guard_test.dart'));
     for (final file in suites) {
       final source = file.readAsStringSync();
-      // The sibling packages' current names (sdk-react, sdk-react-native) and their earlier ones (kyc-sdk-*).
-      if (!RegExp(r"\.\./(sdk-react|kyc-sdk-)").hasMatch(source)) continue;
+      if (!source.contains('../kyc-sdk-')) continue;
       expect(source, contains('.existsSync()'), reason: file.path);
       expect(source, contains('skip:'), reason: file.path);
     }

@@ -29,6 +29,8 @@ final class DeviceIntelChannel: NSObject {
       work.async { reply(Self.stableId()) }
     case "integrity":
       work.async { reply(DeviceIntegrity.check()) }
+    case "network":
+      work.async { reply(NetworkSignals.read()) }
     case "appAttestState":
       reply(AppAttest.state())
     case "appAttest":

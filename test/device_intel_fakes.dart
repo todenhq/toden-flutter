@@ -24,6 +24,12 @@ class FakeNative implements DeviceIntelPlatform {
   bool? lastAttest;
   String? lastRequestHash;
 
+  /// The phone's network report; null (no answer) unless a test sets one.
+  Map<String, dynamic>? networkOut;
+
+  @override
+  Future<Map<String, dynamic>?> network() async => networkOut;
+
   @override
   Future<Map<String, dynamic>?> appAttestState() async => state;
 

@@ -12,7 +12,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  toden_flutter: ^4.9.0
+  toden_flutter: ^4.10.0
 ```
 
 Then run `flutter pub get`.
@@ -28,7 +28,7 @@ Android) and uses the camera, so it has native platform minimums:
 | **iOS** deployment target | **13.0** |
 | **Android** `minSdkVersion` | **24** (Android 7.0) · `compileSdk` 36 |
 
-**Upgrading to 4.9.0: rebuild the app**, as native code changed (the camera list and the signed document photos), and on Android set `minSdkVersion` to at least 24 (Android 7.0), up from 21. A hot restart is not enough. On Android the SDK now uses Play Integrity 1.6.0.
+**Upgrading to 4.10.0: rebuild the app**, as native code changed (the plugin's network report on iOS and Android). A hot restart is not enough. Coming from 4.8 or earlier, also set `minSdkVersion` to at least 24 (Android 7.0), as 4.9.0 asked; the SDK uses Play Integrity 1.6.0 on Android.
 
 > ML Kit is pulled **Android-only** (native Gradle) — there is no cross-platform
 > ML Kit iOS pod, so the SDK builds and runs on Apple-Silicon iOS simulators.
@@ -140,7 +140,14 @@ platform supports it, an attestation that the app and device are genuine. None
 of these prompts the user or needs a permission, and none can block or slow a
 submission by more than about 5 seconds: whatever cannot be read is left out.
 The upload requests also carry the same per-install id in a device ID
-header.
+header. From 4.10.0 the submission also carries the phone's own report of its
+network: whether a VPN is up (iOS and Android), the SIM card's country and the
+country of the mobile network the phone is on (Android), and the country chosen
+in the iPhone's Region setting (iOS no longer tells apps the SIM's country). A
+VPN hides the address but not these, so Toden can say where a person behind a
+VPN most likely is. No permission and no prompt. The quick fingerprint also
+goes with the session start, so a session declined before it submits still
+gets a device report.
 
 The same platform proof also signs the capture, whether or not Device
 Intelligence is on: the selfie, the liveness video and the document photos the

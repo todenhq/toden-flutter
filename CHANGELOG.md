@@ -1,3 +1,11 @@
+## 4.10.0 (2026-12-21)
+
+No breaking changes and no public API changes. **Flutter: rebuild the app.** Native code changed (the plugin's new `network` method on iOS and Android), so a hot restart is not enough: run `pod install` and make a new build.** Deploy Toden Core before this release: it reads the network report and the device fingerprint the session start now carries.
+
+- **Added: the device fingerprint goes with the session start.** With Device Intelligence on, `/session/start` now carries the quick fingerprint (the install id, the clock's time zone, the screen, the languages, the model), so a session declined before it submits (the liveness limit, a used-up code) still gets a device report. The attestation and the integrity checks still go only with the submission. Nothing is sent when Device Intelligence is off.
+- **Added: the phone's own report of its network.** With Device Intelligence on, the fingerprint now carries `network`: whether a VPN is up (iOS and Android) and, on Android, the SIM card's country and the country of the mobile network the phone is on, and on iOS the country chosen in the phone's Region setting (iOS stopped telling apps the SIM's country in iOS 16.4, and the Region setting is kept apart from the language, so a phone in Lagos set to English (US) usually still says Nigeria). A VPN hides the address but not these, and Core uses them to say where a person behind a VPN most likely is. No new permission and no prompt: on Android the VPN is read from the connectivity service when the app already holds `ACCESS_NETWORK_STATE`, and otherwise from the network interface names. **Native code changed (the plugin's `network` method on iOS and Android): rebuild the app.**
+- **Fixed: the flash could stay on a dark screen for good.** Before the first colour the SDK raises the screen and locks the camera, and it waited for both with no limit. A camera that never answers left 3D Flash Check and 3D Max dark, and the step could not finish. Each now waits at most 0.6 seconds, then the flash goes ahead untuned. A raise or lock that lands later is undone when it lands, and the screen raise is restored exactly once. Dart only: no rebuild needed.
+
 ## 4.9.0 (2026-12-14)
 
 No breaking changes to the public API. **Native changes that host apps must take up:**

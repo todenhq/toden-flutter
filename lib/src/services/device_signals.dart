@@ -5,7 +5,7 @@ import 'device_intel_platform.dart';
 
 // ─── Mobile fingerprint additions ────────────────────────────────────────────
 //
-// `stableId`, `integrity` and `attestation` of the device-intel wire contract
+// `stableId`, `integrity`, `network` and `attestation` of the device-intel wire contract
 // (kyc-core docs/DEVICE_INTEL_WIRE.md §2). They ride BESIDE `components`, never
 // inside it: the server hashes `components`, and a new key there would move
 // every device's hash.
@@ -62,6 +62,7 @@ class DeviceSignals {
     final results = await Future.wait<Object?>([
       _readStableId(),
       _readIntegrity(),
+      _readNetwork(),
       collectAttestation(
         platform: _platform,
         native: _native,
@@ -71,10 +72,12 @@ class DeviceSignals {
     ]);
     final stableId = results[0] as String?;
     final integrity = results[1] as Map<String, dynamic>?;
-    final attestation = results[2] as Map<String, dynamic>?;
+    final network = results[2] as Map<String, dynamic>?;
+    final attestation = results[3] as Map<String, dynamic>?;
     return {
       if (stableId != null) 'stableId': stableId,
       if (integrity != null) 'integrity': integrity,
+      if (network != null) 'network': network,
       if (attestation != null) 'attestation': attestation,
     };
   }
@@ -97,6 +100,10 @@ class DeviceSignals {
     if (normalised != null) _integrity = normalised;
     return normalised;
   }
+
+  /// Read fresh every time: a VPN goes on and off.
+  Future<Map<String, dynamic>?> _readNetwork() async =>
+      normaliseNetwork(await _bounded(_native.network()));
 
   static Future<T?> _bounded<T>(Future<T?> work) async {
     try {
@@ -133,4 +140,31 @@ Map<String, dynamic>? normaliseIntegrity(Map<String, dynamic>? raw) {
     'hooked': hooked is bool ? hooked : null,
     'signals': signals,
   };
+}
+
+/// The phone's own report of its network (user request 2026-12-21), as the
+/// wire carries it: `vpnActive` only when the phone could tell, and each
+/// country only as ISO-2 upper case. Null when nothing is left. A VPN hides
+/// the address, not these; the server reads them as soft clues. On iOS it also
+/// carries the country chosen in the Region setting, which is apart from the
+/// language (Android has no such setting).
+Map<String, dynamic>? normaliseNetwork(Map<String, dynamic>? raw) {
+  if (raw == null) return null;
+  String? iso2(Object? v) {
+    final s = v is String ? v.trim().toUpperCase() : '';
+    return RegExp(r'^[A-Z]{2}$').hasMatch(s) ? s : null;
+  }
+
+  final vpn = raw['vpn'];
+  final sim = iso2(raw['simCountry']);
+  final carrier = iso2(raw['carrierCountry']);
+  final region = iso2(raw['regionCountry']);
+  final out = <String, dynamic>{
+    if (vpn == 'active') 'vpnActive': true,
+    if (vpn == 'inactive') 'vpnActive': false,
+    if (sim != null) 'simCountry': sim,
+    if (carrier != null) 'carrierCountry': carrier,
+    if (region != null) 'regionCountry': region,
+  };
+  return out.isEmpty ? null : out;
 }

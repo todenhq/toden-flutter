@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
  *  - `stableId`: `Settings.Secure.ANDROID_ID` (per signing key + user + device,
  *    survives a reinstall on Android 8+). No permission.
  *  - `integrity`: root / hook heuristics ([DeviceIntegrity]), off the main thread.
+ *  - `network`: a VPN up, the SIM's and mobile network's countries ([NetworkSignals]), off the main thread.
  *  - `playIntegrityToken`: a Play Integrity Standard API token ([PlayIntegrity]).
  *  - `playIntegrityWarm`: start preparing that token provider, as soon as the config names the project.
  *
@@ -48,6 +49,10 @@ class DeviceIntelHandler(context: Context, messenger: BinaryMessenger) :
       "integrity" -> worker.execute {
         val answer = try { DeviceIntegrity.check(appContext) } catch (_: Throwable) { null }
         main.post { result.success(answer) }
+      }
+      "network" -> worker.execute {
+        val out = NetworkSignals.read(appContext)
+        main.post { result.success(out) }
       }
       "playIntegrityToken" -> {
         val project = call.argument<String>("cloudProjectNumber")?.toLongOrNull()

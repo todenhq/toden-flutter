@@ -42,15 +42,9 @@ Widget _host(Widget child) => ProviderScope(
       ),
     );
 
-/// React Native's document tile source. The public mirror (todenhq/toden-flutter) carries this package alone, so the
-/// tests that compare against it skip there (cross_package_guard_test.dart).
-final _rnTile = File('../sdk-react-native/src/lib/documentTile.ts');
-final _rnPresent = _rnTile.existsSync();
-const _needsMonorepo = 'needs the monorepo: the React Native SDK is not here';
-
 /// React Native's ring constant [name], as written in its lib/documentTile.ts.
 CardRingSpec _rnRing(String name) {
-  final rn = _rnTile.readAsStringSync();
+  final rn = File('../sdk-react-native/src/lib/documentTile.ts').readAsStringSync();
   final m = RegExp('export const $name: TileRing = \\{ line: ([\\d.]+), gap: ([\\d.]+), partGap: ([\\d.]+) \\};')
       .firstMatch(rn);
   expect(m, isNotNull, reason: '$name in React Native');
@@ -72,10 +66,10 @@ void main() {
     }
     final tile = _rnRing('TILE_RING');
     expect([kTileRing.line, kTileRing.gap], [tile.line, tile.gap]);
-  }, skip: _rnPresent ? false : _needsMonorepo);
+  });
 
   test("the ring is chosen by width at React Native's breakpoints", () {
-    final rn = _rnTile.readAsStringSync();
+    final rn = File('../sdk-react-native/src/lib/documentTile.ts').readAsStringSync();
     expect(rn, contains('if (width < 72) return THUMB_RING;'));
     expect(rn, contains('if (width < 160) return SMALL_RING;'));
     expect(cardRingFor(48), kThumbRing);
@@ -85,7 +79,7 @@ void main() {
     expect(cardRingFor(159.9), kSmallRing);
     expect(cardRingFor(160), kTileRing);
     expect(kSmallRing.reach, 5);
-  }, skip: _rnPresent ? false : _needsMonorepo);
+  });
 
   testWidgets(
       "the page's photo has the small ring round it, the card inside its reach, the tick on its corner",
